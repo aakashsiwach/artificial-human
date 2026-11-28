@@ -262,10 +262,14 @@ The latest merged foundation includes:
 - **PR #64 / Issue #37:** immutable proposal, patch-validation, sandbox-evidence and human-approval contracts.
 - **PR #67 / Issue #37:** optional Linux Bubblewrap executor with real namespace/filesystem/network/credential-isolation probes and bounded execution; verified by an Ubuntu integration test.
 - **PR #69 / Issue #37:** optional injected ChatProvider authoring from a measured evaluation gap and selected source context; the generated source diff and regression test are validated before Bubblewrap execution. The issue's proposal-and-evidence acceptance criteria are complete; the workflow remains opt-in and owner-reviewed.
+- **PR #71 / Issue #40:** a deterministic 5,000-tick soak, repeated from two independent clean runtimes, verifies bounded memory, traces, neural state, homeostatic gains, queues and simulated-world values.
 
-The project is still in active research and implementation. Issue #37 is closed after PRs #67 and #69 delivered the safe proposal and isolated-execution workflow. The provider and executor remain optional and are not enabled in the continuous runtime by default; source adoption still requires explicit human review.
-- **[Issue #40 — Living-organism completion gate](https://github.com/aakashsiwach/artificial-human/issues/40):** the complete end-to-end system, clean-checkout behaviour, long-running stability, and every acceptance criterion must be verified with reproducible evidence.
-- **[Issue #16 — Parent programme](https://github.com/aakashsiwach/artificial-human/issues/16):** remains open until the completion gate is satisfied.
+The project remains an active computational-neuroscience research platform, but its defined roadmap completion gate is now closed:
+- **Issue #37 — safe self-development:** completed by PRs #67 and #69. Provider authoring and Bubblewrap execution remain opt-in, and source adoption requires explicit human review.
+- **Issue #40 — living-organism completion gate:** completed by PR #71 after a reproducible 5,000-tick stability soak and green main-branch CI.
+- **Issue #16 — parent programme:** closed after all required child packages and the completion gate were verified on main.
+
+This completion is against the repository's documented computational scope. The organism uses synthetic event inputs and a scalar simulated body; it does not ingest live camera/microphone data or control physical actuators. It is not a complete human mind, an anatomical brain replica, or evidence of consciousness or human-level intelligence.
 
 See the [development roadmap](docs/ROADMAP.md) and [research charter](docs/RESEARCH_CHARTER.md) for the authoritative sequence and scientific direction.
 
