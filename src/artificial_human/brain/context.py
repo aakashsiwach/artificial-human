@@ -26,12 +26,13 @@ class _Session:
 class ConversationContextSessions:
     """Bounded RAM-only conversation transcript and checkpoint sessions."""
     def __init__(self, *, max_sessions: int = 128, max_recent_turns: int = 12,
-                 checkpoint_token_limit: int = 1_500) -> None:
-        if min(max_sessions, max_recent_turns, checkpoint_token_limit) < 1:
+                 checkpoint_token_limit: int = 1_500, max_turn_characters: int = 6_000) -> None:
+        if min(max_sessions, max_recent_turns, checkpoint_token_limit, max_turn_characters) < 1:
             raise ValueError("Conversation context limits must be positive")
         self.max_sessions = max_sessions
         self.max_recent_turns = max_recent_turns
         self.checkpoint_token_limit = checkpoint_token_limit
+        self.max_turn_characters = max_turn_characters
         self._sessions: OrderedDict[tuple[str, str], _Session] = OrderedDict()
         self._lock = RLock()
 
@@ -71,8 +72,10 @@ class ConversationContextSessions:
         now = datetime.now(UTC).isoformat()
         with self._lock:
             session = self._get(owner_id, session_id)
-            session.turns.extend((ConversationTurn("user", user_message, now),
-                                  ConversationTurn("assistant", assistant_message, now)))
+            session.turns.extend((
+                ConversationTurn("user", user_message[:self.max_turn_characters], now),
+                ConversationTurn("assistant", assistant_message[:self.max_turn_characters], now),
+            ))
             self._compact(session)
 
     def prompt_context(self, owner_id: str, session_id: str | None, *,

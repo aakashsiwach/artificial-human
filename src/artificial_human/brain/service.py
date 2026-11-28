@@ -374,13 +374,13 @@ class BrainService:
 
     def clear_owner_sessions(self, owner_id: str) -> int:
         """Clear volatile working and associative context when owner data or consent changes."""
-        self.conversation_contexts.clear_owner(owner_id)
+        cleared_conversations = self.conversation_contexts.clear_owner(owner_id)
         cleared_workspaces = self.working_memory_sessions.clear_owner(owner_id)
         prefix = self._associative_owner_context_prefix(owner_id)
         self.knowledge_network.forget_contexts(prefix)
         self.architecture.relational_memory.forget_contexts(prefix)
         self.architecture.episodic_memory.forget_contexts(prefix)
-        return cleared_workspaces
+        return max(cleared_conversations, cleared_workspaces)
 
     def conversation_snapshot(self, owner_id: str, session_id: str) -> dict[str, object]:
         """Return volatile transcript/checkpoint for one authenticated owner session."""

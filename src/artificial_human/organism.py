@@ -96,6 +96,7 @@ class ArtificialOrganism:
 
     def reset_volatile_state(self) -> None:
         """Clear all process-local personal memory and derived cognitive state."""
+        self.cognitive_brain.clear_owner_sessions(self.owner_id)
         self.memory.reset()
         self.cognitive_memory.reset()
         self.sleep.clear_owner(self.owner_id)

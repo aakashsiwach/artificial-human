@@ -69,9 +69,9 @@ layer separate from consented long-term personal memory:
 - Control Room stores only a browser-generated session identifier in
   localStorage, shared by tabs/windows in the same browser profile. It is not
   an authentication credential; API access remains owner-authenticated.
-- The backend keeps a bounded recent transcript and deterministic extractive
-  checkpoint per owner/session in process RAM. Older turns are compacted while
-  the newest turns remain available.
+- The backend keeps a bounded recent transcript (12 turns by default, 6,000
+  characters per turn) and deterministic extractive checkpoint per owner/session
+  in process RAM. Older turns are compacted while the newest turns remain available.
 - Before provider invocation, the service estimates prompt tokens, reserves
   output headroom, and includes only checkpoint/recent turns that fit the
   remaining budget. The estimate is approximate; provider token accounting is
