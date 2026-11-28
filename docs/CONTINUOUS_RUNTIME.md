@@ -131,6 +131,8 @@ actions are simulated and constrained to `{-1, 0, 1}`.
 pytest -q tests/test_organism_loop.py tests/test_continuous_runtime.py tests/test_runtime_api.py tests/test_brain_api.py
 ```
 
+The continuous-runtime suite also includes a deterministic **5,000-tick soak**. It runs the same synthetic organism loop twice in 1,000-tick batches and compares the final organism and neural snapshots. At every checkpoint it asserts that the 128-episode store, seven-item working memory, 128-tick trace, neural population/synapse counts, pending-event queue, simulated position, world-model weights and homeostatic input gains remain within their declared bounds. It is a reproducible accelerated simulation soak, not a wall-clock uptime test, physical sensor test or biological stability study.
+
 The tests cover deterministic accelerated execution, autonomous idle
 proprioception, bounded memory and queues, drop-newest backpressure, per-tick
 budgets, independent developmental and neural clocks, pause/resume/stop/reset,
