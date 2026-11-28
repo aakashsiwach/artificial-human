@@ -222,7 +222,7 @@ def test_5000_tick_soak_is_deterministic_and_keeps_every_state_bound() -> None:
             assert -2.0 <= organism["position"] <= 2.0
             assert math.isfinite(organism["working_memory_focus"])
 
-            neural_state = runtime.organism.organism.neural_development.simulation.snapshot().as_dict()
+            neural_state = runtime.organism.neural_development.simulation.snapshot().as_dict()
             assert neural_state["pending_events"] <= neural_state["queue_capacity"]
             assert neural_state["neuron_count"] == 12
             assert neural_state["synapse_count"] <= 16
@@ -232,7 +232,7 @@ def test_5000_tick_soak_is_deterministic_and_keeps_every_state_bound() -> None:
                 assert 0.1 <= neuron["input_gain"] <= 1.0
 
         final = runtime.snapshot()
-        final_neural = runtime.organism.organism.neural_development.simulation.snapshot().as_dict()
+        final_neural = runtime.organism.neural_development.simulation.snapshot().as_dict()
         return final.organism, final_neural
 
     first_organism, first_neural = run_soak()
