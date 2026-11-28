@@ -30,6 +30,15 @@ def test_monitor_overview_returns_only_aggregate_development_state(tmp_path) -> 
     assert "private prompt" not in response.text
     assert "memory content" not in response.text
     assert "cognitive_systems" in payload
+    live = client.get("/monitor/neural")
+    assert live.status_code == 200
+    live_payload = live.json()
+    live_neural = live_payload["organism"]["continuous_runtime"]["organism"]["neural"]["network"]
+    assert live_neural["neuron_count"] == 12
+    assert len(live_neural["neurons"]) == live_neural["neuron_count"]
+    assert len(live_neural["synapses"]) == live_neural["synapse_count"]
+    assert "memory" not in live_neural
+    assert "content" not in live_neural
     neural = payload["organism"]["continuous_runtime"]["organism"]["neural"]["network"]
     assert neural["neuron_count"] == 12
     assert len(neural["neurons"]) == neural["neuron_count"]
@@ -59,6 +68,7 @@ def test_public_deployment_requires_bearer_token_and_hides_docs(
     assert client.get("/docs", headers=headers).status_code == 404
     assert client.get("/openapi.json", headers=headers).status_code == 404
     assert client.get("/monitor/overview", headers=headers).status_code == 200
+    assert client.get("/monitor/neural", headers=headers).status_code == 200
     assert client.get("/status", headers=headers).status_code == 200
 
 
@@ -81,6 +91,7 @@ def test_monitor_only_deployment_hides_every_other_api_route(tmp_path, monkeypat
 
     assert client.get("/health").status_code == 200
     assert client.get("/monitor/overview", headers=headers).status_code == 200
+    assert client.get("/monitor/neural", headers=headers).status_code == 200
     assert client.get("/status", headers=headers).status_code == 404
     assert client.get("/consents", headers=headers).status_code == 404
 
