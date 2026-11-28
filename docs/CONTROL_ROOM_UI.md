@@ -22,7 +22,7 @@ A selectable neuron inspector shows the exact runtime values, and an anatomical 
 - [Allen Human Reference Atlas 3D v2](https://alleninstitute.github.io/CCF-MAP/descriptions/human_ccf.html) provides a spatial reference framework and parcellations for adult human cortical and subcortical anatomy.
 - [NCBI Neuroanatomy — Cerebral Hemisphere](https://www.ncbi.nlm.nih.gov/books/NBK549789/) outlines the hemispheres, four cerebral lobes, and folded cortex.
 
-The UI therefore includes hemispheric separation, folded cortical surfaces, cerebellar folia-like texture, a brainstem form, and lateral/frontal/medial/superior camera presets. The geometry is a locally generated visualization mesh, not the Allen atlas, an MRI-derived surface, a patient image, or a biological connectome. Anatomical labels and 12 computational nodes are only approximate display overlays.
+The UI therefore includes hemispheric separation, folded cortical surfaces, cerebellar folia-like texture, a brainstem form, and lateral/frontal/posterior/superior camera presets. The geometry is a locally generated visualization mesh, not the Allen atlas, an MRI-derived surface, a patient image, or a biological connectome. Anatomical labels and 12 computational nodes are only approximate display overlays.
 
 ### Developing
 
