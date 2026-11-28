@@ -662,6 +662,7 @@
   if (slider) slider.addEventListener("input", () => { zoom = Number(slider.value); });
 
   window.addEventListener("organism:snapshot", (event) => setSnapshot(event.detail || {}));
+  window.addEventListener("organism:signed-out", () => setSnapshot({}));
   window.addEventListener("pagehide", () => {
     if (frameHandle) window.cancelAnimationFrame(frameHandle);
   });
