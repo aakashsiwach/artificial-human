@@ -632,7 +632,8 @@
     const setText = (id,value) => { const node=byId(id); if(node) node.textContent=value; };
     setText("brain-simulation-time", network ? "SIM " + network.simulation_step + " · " + Number(network.time_ms).toFixed(0) + " ms" : "SIGN IN TO LOAD NETWORK");
     setText("brain-neuron-count", network?.neuron_count ?? "—");
-    setText("brain-active-synapses", network ? Number(network.active_synapse_count || 0).toLocaleString() + " / " + Number(network.synapse_count || 0).toLocaleString() : "—");
+    setText("brain-synapse-count", network?.synapse_count ?? "—");
+    setText("brain-active-synapses", network ? Number(network.active_synapse_count || 0).toLocaleString() + " active" : "—");
     setText("brain-spike-count", Number(network?.total_spikes || 0).toLocaleString());
     setText("brain-learning-count", network ? Number(network.changed_synapse_count || 0).toLocaleString() + " changed" : "—");
     setText("brain-weight-change", network ? Number(network.total_absolute_weight_change || 0).toFixed(3) : "—");
