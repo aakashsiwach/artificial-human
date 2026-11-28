@@ -62,6 +62,7 @@ def test_public_deployment_requires_bearer_token_and_hides_docs(
     assert client.get("/docs").status_code == 401
     assert client.get("/openapi.json").status_code == 401
     assert client.get("/monitor/overview").status_code == 401
+    assert client.get("/monitor/neural").status_code == 401
     assert client.get("/status").status_code == 401
 
     headers = {"Authorization": "Bearer monitor-test-secret"}
@@ -81,6 +82,7 @@ def test_public_deployment_fails_closed_when_token_is_missing(
 
     assert client.get("/health").status_code == 200
     assert client.get("/monitor/overview").status_code == 503
+    assert client.get("/monitor/neural").status_code == 503
 
 def test_monitor_only_deployment_hides_every_other_api_route(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("ARTIFICIAL_HUMAN_PUBLIC_DEPLOYMENT", "true")
