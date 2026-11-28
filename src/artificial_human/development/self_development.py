@@ -396,6 +396,12 @@ class SafeSelfDevelopment:
             or not _SHA256.fullmatch(proposal.trigger_evidence_digest)
         ):
             raise ValueError("proposal benchmark provenance is invalid")
+        if proposal.author_model is not None and (
+            not isinstance(proposal.author_model, str)
+            or not proposal.author_model.strip()
+            or len(proposal.author_model) > 128
+        ):
+            raise ValueError("proposal author model is invalid")
 
     def propose_from_gap(
         self,
