@@ -31,6 +31,32 @@ deployment capability.
    verified evidence can produce a `HumanApprovalRecord`, whose scope is
    `commit_only`. Deployment is not covered by that approval.
 
+## Optional provider-backed proposal authoring
+
+For a measured gap, a caller may opt into
+`SafeSelfDevelopment.propose_from_gap_with_provider` with an explicitly
+injected `ChatProvider` and a tuple of caller-selected
+`ProposalSourceSnippet` values. The method sends only the bounded gap
+metadata and selected source text to that provider; it does not read a
+repository, discover files, run tools, or access the host filesystem itself.
+
+The provider must return strict JSON containing exactly a hypothesis and a
+unified diff. The method then:
+- rejects source snippets outside the approved `src/` and `tests/` roots,
+  duplicate paths, oversized context, and credential-like content;
+- restricts source modifications to files explicitly included in the context;
+- validates the generated patch through the same path, mode, binary, secret,
+  prohibited-primitive, file-count and changed-line checks as caller-supplied
+  proposals;
+- requires both a source change and a regression test file;
+- binds the provider model identifier, benchmark ID, evidence digest, base
+  revision and patch digest into the immutable proposal identity.
+
+The provider is never configured by default. A generated proposal remains
+`awaiting_human_review`; it must still pass the explicitly injected isolated
+sandbox, and human approval is required before any separate commit workflow.
+The LLM output is untrusted and is not proof that the hypothesis is correct.
+
 ## Default-deny execution boundary
 
 The repository deliberately ships **no default sandbox executor**. Calling
