@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
  <script src="./mind-ui.js" defer></script>
+  <script src="./living.js" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -30,14 +31,30 @@
 <main id="public-home" class="public-home">
  <section class="brain-home" aria-label="Artificial Human neural core">
   <div class="brain-home-label">
-   <div><span class="eyebrow">ARTIFICIAL HUMAN · NEURAL CORE</span><h1>See the code <em>come alive.</em></h1><p>Rotate the anatomical-inspired model. Sign in to inspect live neural activity and learning from the running LIF network.</p></div>
-   <span class="home-state"><i></i> MODEL PREVIEW</span>
+   <div><span class="eyebrow">ARTIFICIAL HUMAN · NEURAL CORE</span><h1>See the code <em>come alive.</em></h1><p>Artificial Human runs continuously: its neurons fire, its synapses learn and its source code keeps evolving. Every pulse on this page is a real signal — nothing moves without an event behind it.</p></div>
+   <span class="home-state"><i></i> LIVE SIGNALS</span>
   </div>
   <div id="public-brain-host" class="brain-visual-host"><div id="brain-visual" class="neural-workbench">
   <div class="workbench-heading">
    <div><p class="eyebrow">NEURAL SUBSTRATE · LIVE OBSERVABILITY</p><h2>Artificial Human <em>brain model</em></h2><p class="workbench-intro">Anatomy-inspired surface with the source-defined LIF network mapped onto it. Rotate, zoom, and select any implemented neuron.</p></div>
    <span id="brain-live-badge" class="brain-live-badge preview">PREVIEW</span>
   </div>
+  <section id="vitals" class="vitals" data-mode="connecting" aria-label="Vital signs">
+   <div class="vital-state" aria-live="polite">
+    <span class="vital-orb" aria-hidden="true"><i></i></span>
+    <div><small>BRAIN STATE</small><strong id="vital-mode">Connecting</strong><p id="vital-detail">Listening for a heartbeat…</p></div>
+   </div>
+   <div class="vital-trace">
+    <canvas id="vital-canvas" aria-hidden="true"></canvas>
+    <span id="vital-trace-label">HEARTBEAT · ONE BEAT PER VERIFIED /health REPLY</span>
+   </div>
+   <dl class="vital-stats">
+    <div><dt>Heartbeat</dt><dd id="vital-last">—</dd></div>
+    <div><dt>Latency</dt><dd id="vital-latency">—</dd></div>
+    <div><dt>Runtime tick</dt><dd id="vital-tick">owner only</dd></div>
+    <div><dt>Code changed</dt><dd id="vital-code">—</dd></div>
+   </dl>
+  </section>
   <div class="workbench-toolbar" aria-label="Brain model controls">
    <button id="brain-rotate" class="brain-control is-active" type="button" aria-pressed="true">AUTO ROTATE · ON</button>
    <button id="brain-connections" class="brain-control is-active" type="button" aria-pressed="true">SYNAPSES</button>
@@ -55,6 +72,7 @@
     <div class="brain-canvas-wrap">
      <canvas id="brain-canvas" class="brain-canvas" tabindex="0" role="img" aria-label="Interactive rotatable 3D anatomy-inspired model with live computational neural units. Drag to rotate, use the mouse wheel to zoom, and select a neuron to inspect it. Keyboard: arrow keys rotate, plus and minus zoom, Home resets the view."></canvas>
      <div class="brain-canvas-hint"><span>DRAG TO ROTATE</span><span>SCROLL TO ZOOM</span><span>SELECT A NODE</span></div>
+     <ol id="cycle-rail" class="cycle-rail" aria-label="Cognitive cycle"></ol>
     </div>
     <div class="brain-legend">
      <span><i class="legend-dot neuron-dot"></i> Active / spiking neuron</span>
@@ -62,8 +80,37 @@
      <span><i class="legend-line inhibitory-line"></i> Inhibitory synapse</span>
      <span><i class="legend-dot learning-dot"></i> Changed synaptic weight</span>
     </div>
+    <form id="mind-ask" class="mind-ask" autocomplete="off">
+     <label class="sr-only" for="mind-ask-input">Ask the brain</label>
+     <input id="mind-ask-input" type="text" maxlength="20000" placeholder="Ask it something and watch it think…" disabled>
+     <button id="mind-ask-send" class="primary-button" type="submit" disabled>Ask <span aria-hidden="true">→</span></button>
+     <button id="mind-ask-login" class="secondary-button mind-ask-login" type="button">Sign in to talk</button>
+     <p id="mind-ask-note" class="mind-ask-note">Owner sign-in required to talk to the brain.</p>
+    </form>
    </div>
-   <aside class="brain-inspector">
+   <aside class="mind-side" aria-label="Live signals">
+    <section class="side-card senses-card">
+     <p class="eyebrow">SENSES &amp; CHANNELS</p>
+     <ul class="senses">
+      <li><b>Heartbeat</b><span id="sense-heartbeat">checking</span></li>
+      <li><b>Neural feed</b><span id="sense-neural">owner only</span></li>
+      <li><b>Language</b><span id="sense-chat">owner only</span></li>
+      <li><b>Camera</b><span id="sense-camera">off</span></li>
+     </ul>
+    </section>
+    <section class="side-card stream-card">
+     <div class="side-heading"><div><p class="eyebrow">STREAM OF THOUGHT</p><h3>What it is doing now</h3></div><span class="live-dot" aria-hidden="true"></span></div>
+     <ol id="thought-feed" class="thought-feed" aria-live="polite"></ol>
+    </section>
+    <section class="side-card evolution-card">
+     <div class="side-heading"><div><p class="eyebrow">CODE EVOLUTION</p><h3>Its source keeps changing</h3></div><span id="evolution-count" class="inspector-readonly">—</span></div>
+     <ol id="evolution-list" class="evolution-list"><li class="evolution-empty">Reading the latest changes from GitHub…</li></ol>
+    </section>
+   </aside>
+  </div>
+  <details class="inspector-drawer" open>
+   <summary><span><b>Inspect the network</b><small>Neurons, synapses and learning counters from the live LIF runtime</small></span><i aria-hidden="true">⌄</i></summary>
+   <div class="brain-inspector">
     <div class="inspector-title"><div><p class="eyebrow">OBSERVED MODEL STATE</p><h3>Neural activity</h3></div><span class="inspector-readonly">READ ONLY</span></div>
     <div class="brain-metric-grid">
      <article><span>NEURONS</span><strong id="brain-neuron-count">—</strong></article>
@@ -93,8 +140,8 @@
      <div id="selected-synapse" class="selected-synapse"><span>Sign in to inspect connection weights.</span></div>
      <div id="synapse-list" class="synapse-list"><span class="neuron-list-empty">Live synapse list appears after sign-in.</span></div>
     </div>
-   </aside>
-  </div>
+   </div>
+  </details>
   <section class="region-board-section">
    <div class="region-board-heading"><div><p class="eyebrow">ANATOMICAL ORIENTATION · IMPLEMENTATION STATUS</p><h3>What is mapped — and what is not</h3></div><p>Positions are visual guides, not anatomical localization claims.</p></div>
    <div id="region-board" class="region-board"></div>

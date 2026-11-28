@@ -183,6 +183,21 @@
   let pixelWidth = 900;
   let pixelHeight = 600;
   let lastFrameTime = 0;
+  // Brain state from living.js. Pulses are drawn only for real events (heartbeat
+  // replies, processing stages of an in-flight request, weight changes, commits).
+  let brainMode = "connecting";
+  let pulses = [];
+  const MODE_TINT = {
+    connecting: [120, 160, 170], waking: [110, 150, 175], thinking: [96, 200, 176],
+    processing: [128, 150, 255], learning: [232, 192, 120], evolving: [176, 150, 240],
+    flatline: [120, 124, 130]
+  };
+  const STAGE_POSITIONS = {
+    perceive: [-0.66, 0.18, 0.02], recall: [-0.22, -0.12, 0.30], attend: [0.08, 0.52, 0.02],
+    hold: [0.40, 0.36, 0.0], predict: [0.58, 0.22, 0.0], decide: [0.70, 0.08, 0.0],
+    speak: [-0.05, -0.06, 0.48]
+  };
+  let lastStage = null;
 
   const makeEllipsoid = (center, radii, material, foldScale, bands) => {
     const rows = 20;
@@ -225,12 +240,12 @@
     const sides = 24;
     for (let r = 0; r <= rings; r++) {
       const t = r / rings;
-      const y = -0.43 - 0.64 * t;
-      const rx = 0.145 * (1 - 0.34 * t) + 0.018 * Math.sin(t * Math.PI);
-      const rz = 0.135 * (1 - 0.27 * t);
+      const y = -0.28 - 0.56 * t;
+      const rx = 0.115 * (1 - 0.30 * t) + 0.012 * Math.sin(t * Math.PI);
+      const rz = 0.105 * (1 - 0.22 * t);
       for (let s = 0; s <= sides; s++) {
         const a = 2 * Math.PI * s / sides;
-        vertices.push([-0.20 + 0.025 * Math.sin(t * Math.PI) + rx * Math.cos(a), y, rz * Math.sin(a), 0]);
+        vertices.push([-0.16 - 0.06 * t + rx * Math.cos(a), y, rz * Math.sin(a), 0]);
       }
     }
     for (let r = 0; r < rings; r++) {
@@ -247,7 +262,7 @@
   [-1, 1].forEach((side) => {
     meshes.push(makeEllipsoid([0.03, 0.12, side * 0.38], [0.81, 0.57, 0.36], side < 0 ? "cortexA" : "cortexB", 0.045, 13));
   });
-  meshes.push(makeEllipsoid([-0.57, -0.49, 0], [0.36, 0.265, 0.34], "cerebellum", 0.058, 24));
+  meshes.push(makeEllipsoid([-0.55, -0.40, 0], [0.31, 0.20, 0.52], "cerebellum", 0.05, 26));
   meshes.push(makeBrainStem());
 
   function resizeCanvas() {
@@ -275,7 +290,8 @@
   function projectRotated(p) {
     const camera = 4.1;
     const factor = camera / Math.max(2.0, camera - p[2]);
-    const scale = Math.min(pixelWidth, pixelHeight) * 0.53 * zoom;
+    // Fit whichever dimension is tighter; the model is ~1.8 units wide and ~1.5 tall.
+    const scale = Math.min(pixelWidth * 0.42, pixelHeight * 0.53) * zoom;
     return {x:pixelWidth/2+p[0]*scale*factor,y:pixelHeight*0.49-p[1]*scale*factor,z:p[2],scale:factor};
   }
 
@@ -320,7 +336,8 @@
 
   function drawScene(now, deltaMs = 16) {
     if (!canvas || !ctx) return;
-    if (autoRotate && !drag) yaw += deltaMs * 0.000085;
+    const rotationRate = brainMode === "flatline" ? 0 : brainMode === "processing" ? 0.00019 : 0.000085;
+    if (autoRotate && !drag) yaw += deltaMs * rotationRate;
     ctx.clearRect(0, 0, pixelWidth, pixelHeight);
     const glow = ctx.createRadialGradient(pixelWidth * 0.51, pixelHeight * 0.47, 12, pixelWidth * 0.51, pixelHeight * 0.47, Math.min(pixelWidth, pixelHeight) * 0.62);
     glow.addColorStop(0, "rgba(93,144,145,.15)");
@@ -345,12 +362,21 @@
         const ny = uz * vx - ux * vz;
         const nz = ux * vy - uy * vx;
         const length = Math.hypot(nx, ny, nz) || 1;
-        const diffuse = Math.max(0, (nx * -0.28 + ny * 0.66 + nz * 0.70) / length);
+        const diffuse = Math.max(0, (nx * -0.28 + ny * 0.66 + Math.abs(nz) * 0.70) / length);
+        const rim = 1 - Math.abs(nz) / length;
         const material = tri[3];
-        const base = material === "stem" ? "#837d74" : material === "cerebellum" ? "#a49d91" : material === "cortexA" ? "#9b978c" : "#aaa397";
-        const relief = ((mesh.vertices[tri[0]][3] + mesh.vertices[tri[1]][3] + mesh.vertices[tri[2]][3]) / 3) * 840;
-        const brightness = Math.round(-17 + diffuse * 58 + relief * 0.12);
-        triangles.push({depth, pa, pb, pc, fill:shade(base, brightness)});
+        const modeTint = MODE_TINT[brainMode] || MODE_TINT.thinking;
+        const tint = material === "stem" ? modeTint.map((v) => v * 0.85)
+          : material === "cerebellum" ? modeTint.map((v, i) => v * (i === 2 ? 1.05 : 0.9)) : modeTint;
+        const relief = (mesh.vertices[tri[0]][3] + mesh.vertices[tri[1]][3] + mesh.vertices[tri[2]][3]) / 3;
+        const light = 0.55 + 0.45 * diffuse + relief * 4;
+        const back = depth < 0 ? 0.55 : 1;
+        const vitality = brainMode === "flatline" ? 0.45 : brainMode === "connecting" || brainMode === "waking" ? 0.7 : 1;
+        const alpha = (0.035 + 0.20 * rim * rim + 0.05 * diffuse) * back * vitality;
+        const rgb = tint.map((v) => Math.round(Math.min(255, v * light)));
+        triangles.push({depth, pa, pb, pc,
+          fill:"rgba(" + rgb.join(",") + "," + alpha.toFixed(3) + ")",
+          edge:"rgba(" + rgb.join(",") + "," + ((0.035 + 0.16 * rim) * back).toFixed(3) + ")"});
       });
     });
     triangles.sort((a, b) => a.depth - b.depth);
@@ -362,14 +388,70 @@
       ctx.closePath();
       ctx.fillStyle = tri.fill;
       ctx.fill();
-      ctx.strokeStyle = "rgba(40,48,52,.13)";
-      ctx.lineWidth = 0.34;
+      ctx.strokeStyle = tri.edge;
+      ctx.lineWidth = 0.5;
       ctx.stroke();
     });
+    drawPulses(now);
     drawConnections(now);
     drawNeurons();
     drawAnatomyLabels();
   }
+
+  function drawPulses(now) {
+    pulses = pulses.filter((pulse) => now - pulse.start < pulse.duration);
+    const base = Math.min(pixelWidth, pixelHeight);
+    pulses.forEach((pulse) => {
+      const t = (now - pulse.start) / pulse.duration;
+      const p = project(pulse.position);
+      const colour = pulse.colour;
+      if (pulse.kind === "ripple") {
+        const radius = base * (0.04 + pulse.reach * t);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(" + colour + "," + (0.55 * (1 - t)).toFixed(3) + ")";
+        ctx.lineWidth = 2.2 * (1 - t) + 0.4;
+        ctx.stroke();
+      } else {
+        const radius = base * 0.11 * (0.6 + 0.4 * Math.sin(Math.PI * t));
+        const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
+        glow.addColorStop(0, "rgba(" + colour + "," + (0.55 * (1 - t * 0.6)).toFixed(3) + ")");
+        glow.addColorStop(1, "rgba(" + colour + ",0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        if (pulse.from) {
+          const q = project(pulse.from);
+          const u = Math.min(1, t * 1.8);
+          ctx.beginPath();
+          ctx.arc(q.x + (p.x - q.x) * u, q.y + (p.y - q.y) * u, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(" + colour + "," + (1 - t).toFixed(3) + ")";
+          ctx.fill();
+        }
+      }
+    });
+  }
+
+  function addPulse(detail) {
+    const now = performance.now();
+    if (pulses.length > 24) pulses.shift();
+    const kind = detail?.kind;
+    if (kind === "heartbeat") pulses.push({kind: "ripple", position: [0.02, 0.12, 0], colour: "142,227,190", start: now, duration: 1500, reach: 0.42});
+    if (kind === "learning") pulses.push({kind: "ripple", position: [0.02, 0.2, 0], colour: "240,201,126", start: now, duration: 1800, reach: 0.5});
+    if (kind === "evolve") {
+      pulses.push({kind: "ripple", position: [0.02, 0.12, 0], colour: "190,165,255", start: now, duration: 2200, reach: 0.6});
+      pulses.push({kind: "ripple", position: [0.02, 0.12, 0], colour: "190,165,255", start: now + 400, duration: 2200, reach: 0.6});
+    }
+    if (kind === "answer") pulses.push({kind: "ripple", position: STAGE_POSITIONS.speak, colour: "159,180,255", start: now, duration: 1600, reach: 0.35});
+    if (kind === "stage" && STAGE_POSITIONS[detail.stage]) {
+      pulses.push({kind: "glow", position: STAGE_POSITIONS[detail.stage], from: lastStage ? STAGE_POSITIONS[lastStage] : null,
+        colour: "159,180,255", start: now, duration: 900});
+      lastStage = detail.stage;
+    }
+    syncRenderLoop();
+  }
+
 
   function drawConnections(now) {
     projectedEdges = [];
@@ -431,6 +513,16 @@
     const neurons = neuronData();
     if (!network || neurons.length === 0) {
       projectedNodes = [];
+      Object.values(nodePositions).forEach((position) => {
+        const p = project(position);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(160,190,196,.22)";
+        ctx.strokeStyle = "rgba(205,225,228,.45)";
+        ctx.lineWidth = 0.8;
+        ctx.fill();
+        ctx.stroke();
+      });
       return;
     }
     projectedNodes = neurons.map((neuron) => {
@@ -469,18 +561,29 @@
       ["PARIETAL", [0.08, 0.60, 0.02]],
       ["OCCIPITAL", [-0.66, 0.18, 0.02]],
       ["TEMPORAL", [-0.12, -0.10, 0.54]],
-      ["CEREBELLUM", [-0.57, -0.55, 0.10]],
-      ["BRAINSTEM", [-0.20, -0.88, 0.02]]
+      ["CEREBELLUM", [-0.62, -0.46, 0.36]],
+      ["BRAINSTEM", [-0.20, -0.80, 0.06]]
     ];
     ctx.save();
-    ctx.font = "8px ui-monospace, monospace";
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textBaseline = "middle";
     landmarks.forEach(([label, point]) => {
       const projected = project(point);
-      ctx.fillStyle = "rgba(19,29,35,.78)";
-      ctx.fillRect(projected.x - 2, projected.y - 10, label.length * 5.3 + 6, 13);
-      ctx.fillStyle = "rgba(229,235,226,.9)";
-      ctx.fillText(label, projected.x + 1, projected.y - 1);
+      const facing = Math.max(0.25, Math.min(1, 0.6 + projected.z));
+      const width = ctx.measureText(label).width + 12;
+      ctx.globalAlpha = facing;
+      ctx.fillStyle = "rgba(8,18,26,.72)";
+      ctx.strokeStyle = "rgba(120,190,175,.35)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(projected.x - width / 2, projected.y - 9, width, 18, 9);
+      else ctx.rect(projected.x - width / 2, projected.y - 9, width, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "rgba(214,234,228,.92)";
+      ctx.fillText(label, projected.x - width / 2 + 6, projected.y + 0.5);
     });
+    ctx.globalAlpha = 1;
     ctx.restore();
   }
 
@@ -922,6 +1025,11 @@
     updateNeuralTrace(payload);
   });
   window.addEventListener("organism:overview", (event) => updateOverviewTrace(event.detail || {}));
+  window.addEventListener("organism:mode", (event) => {
+    brainMode = String(event.detail?.mode || "thinking");
+    if (brainMode !== "processing") lastStage = null;
+  });
+  window.addEventListener("organism:pulse", (event) => addPulse(event.detail || {}));
   window.addEventListener("organism:signed-out", () => {
     setSnapshot({});
     selectedSynapse = null;
