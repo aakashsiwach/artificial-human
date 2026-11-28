@@ -49,7 +49,7 @@ PROGRAMS = ("bca", "mca", "btech-cse", "mtech-cse")
 
 def get_course_map(program: str, semester: int | None = None) -> tuple[CourseModule, ...]:
     """Return the suggested course sequence for a degree and optional semester."""
-    normalized = program.casefold().replace(" ", "-").replace("_", "-")
+    normalized = program.casefold().replace(".", "").replace(" ", "-").replace("_", "-")
     aliases = {
         "btech": "btech-cse", "mtech": "mtech-cse",
         "btech-computer-science": "btech-cse", "mtech-computer-science": "mtech-cse",
