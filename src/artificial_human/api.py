@@ -281,7 +281,9 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             ("POST", "/auth/passkey/verify"),
         }
         auth_public = (request.method, request.url.path) in auth_public_routes
-        monitor_route = request.method == "GET" and request.url.path == "/monitor/overview"
+        monitor_route = request.method == "GET" and request.url.path in {
+            "/monitor/overview", "/monitor/neural",
+        }
         interactive_enabled = os.getenv("ARTIFICIAL_HUMAN_INTERACTIVE_MODE", "").lower() in {
             "1", "true", "yes",
         }
@@ -705,6 +707,43 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                     "Deterministic engineering snapshot, not a biological fetal-brain model. "
                     "No exposure history or stimulus content is returned."
                 ),
+            },
+        }
+
+    @app.get("/monitor/neural")
+    def monitor_neural() -> dict[str, Any]:
+        """Compact live neural telemetry; contains no prompts or memory records."""
+        snapshot = runtime_organism.runtime.snapshot()
+        organism = snapshot.organism
+        neural = organism.get("neural", {})
+        working = organism.get("working_memory", {})
+        action = organism.get("action_selection", {})
+        if not isinstance(neural, dict):
+            neural = {}
+        if not isinstance(working, dict):
+            working = {}
+        if not isinstance(action, dict):
+            action = {}
+
+        def count(value: object) -> int:
+            return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+        return {
+            "observed_at": datetime.now().astimezone().isoformat(),
+            "organism": {
+                "continuous_runtime": {
+                    "state": snapshot.state.value,
+                    "health": snapshot.health.value,
+                    "tick_count": snapshot.tick_count,
+                    "organism": {
+                        "neural": neural,
+                        "observability": {
+                            "episodic_memory_count": count(organism.get("episodes", 0)),
+                            "working_memory_items": count(working.get("item_count", 0)),
+                            "action_learning_updates": count(action.get("updates", 0)),
+                        },
+                    },
+                },
             },
         }
 

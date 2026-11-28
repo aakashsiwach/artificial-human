@@ -184,6 +184,7 @@
     dashboard.hidden = false;
     setConnection("connected", " CONNECTED");
     refreshButton.disabled = false;
+    window.dispatchEvent(new CustomEvent("organism:overview", {detail: payload}));
     window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
   };
 
@@ -236,10 +237,11 @@
     logoutButton.hidden = false;
     setError("");
     setConnection("connected", " CONNECTED");
-    await refresh();
+    await refresh(true);
   };
   const showSignedOut = (message = "") => {
     activeSession = false;
+    window.dispatchEvent(new CustomEvent("organism:signed-out"));
     dashboard.hidden = true;
     loginPanel.hidden = true;
     logoutButton.hidden = true;
@@ -471,8 +473,10 @@
     }
   });
 
-  const refresh = async () => {
-    if (!activeSession) return;
+  let refreshInFlight = false;
+  const refresh = async (includeProviderStatus = false) => {
+    if (!activeSession || refreshInFlight) return;
+    refreshInFlight = true;
     refreshButton.disabled = true;
     setError("");
     try {
@@ -486,12 +490,12 @@
         throw new Error(payload.detail || "Monitor API returned HTTP " + response.status + ".");
       }
       render(payload);
-      await loadProviderStatus();
+      if (includeProviderStatus) await loadProviderStatus();
     } catch (error) {
       setConnection("failed", " CONNECTION ISSUE");
       setError(error instanceof Error ? error.message : "Unable to reach the monitor API.");
-      if (!dashboard.hidden) refreshButton.disabled = false;
     } finally {
+      refreshInFlight = false;
       refreshButton.disabled = false;
     }
   };
@@ -575,10 +579,40 @@
     simulationDayValue.textContent = simulationDay.value + " / 280 days";
     if (activeSession) refresh();
   });
-  refreshButton.addEventListener("click", refresh);
+  let neuralRefreshInFlight = false;
+  const refreshNeural = async () => {
+    if (!activeSession || neuralRefreshInFlight || document.hidden) return;
+    neuralRefreshInFlight = true;
+    try {
+      const response = await apiFetch("/monitor/neural");
+      const payload = await responsePayload(response);
+      if (!response.ok) {
+        if (response.status === 401) {
+          showSignedOut("Your session expired. Sign in again.");
+          return;
+        }
+        throw new Error(payload.detail || "Live neural telemetry returned HTTP " + response.status + ".");
+      }
+      window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
+      setConnection("connected", " CONNECTED");
+      setError("");
+    } catch (error) {
+      setConnection("failed", " NEURAL FEED ISSUE");
+      setError(error instanceof Error ? error.message : "Unable to refresh live neural telemetry.");
+    } finally {
+      neuralRefreshInFlight = false;
+    }
+  };
+
+  refreshButton.addEventListener("click", () => refresh(true));
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && activeSession) refresh();
+    if (!document.hidden && activeSession) refreshNeural();
   });
+  // Poll only the compact read-only LIF snapshot. The larger overview and
+  // prenatal reference model are loaded on session start/manual refresh only.
+  window.setInterval(() => {
+    if (activeSession && !document.hidden) refreshNeural();
+  }, 1100);
   window.addEventListener("pagehide", () => {
     stopCamera();
     providerReady = false;

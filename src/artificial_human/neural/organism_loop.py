@@ -323,6 +323,7 @@ class OrganismLoop:
     tick_index: int = 0
     episode_count: int = 0
     paused: bool = False
+    last_activity: dict[str, object] = field(default_factory=dict)
 
     @staticmethod
     def _state_id(
@@ -592,6 +593,22 @@ class OrganismLoop:
             "stage": stage.value,
             "neural": neural_outcome,
         }
+        observed_spikes = neural_outcome.get("spikes", ())
+        spike_ids = (
+            [item for item in observed_spikes if isinstance(item, str)]
+            if isinstance(observed_spikes, (tuple, list))
+            else []
+        )
+        self.last_activity = {
+            "tick": self.tick_index,
+            "modality": event.modality.value,
+            "spikes": spike_ids,
+            "input_intensity": neural_outcome.get("input_intensity", 0.0),
+            "weight_change": neural_outcome.get("total_weight_change", 0.0),
+            "prediction_error": error,
+            "action": action,
+            "reward": reward,
+        }
         self.tick_index += 1
         return result
 
@@ -615,6 +632,7 @@ class OrganismLoop:
         self.controller.gain = 0.1
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
+        self.last_activity = {}
         self.tick_index, self.episode_count, self.paused = 0, 0, False
 
     def snapshot(self) -> dict[str, object]:
@@ -644,6 +662,8 @@ class OrganismLoop:
                 "total_spikes": development.total_spikes,
                 "experience_count": development.experience_count,
                 "mean_conduction_delay_steps": development.mean_conduction_delay_steps,
+                "network": self.neural_development.visualization_snapshot(),
+                "last_activity": dict(self.last_activity),
             },
         }
 

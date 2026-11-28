@@ -430,6 +430,62 @@ class DevelopmentalProgram:
             total_spikes=self.total_spikes,
         )
 
+    def visualization_snapshot(self) -> dict[str, object]:
+        """Return a bounded, read-only view of the active neural substrate.
+
+        Identifiers and topology come directly from the live source-defined
+        LIF simulation. The frontend may map units onto approximate cortical
+        coordinates for orientation, but those coordinates do not imply that
+        an anatomical brain region is itself implemented.
+        """
+        neuron_states = self.simulation.snapshot().neuron_states
+        neurons = [
+            {
+                "id": state.identifier,
+                "membrane_potential_mV": state.membrane_potential_mV,
+                "spike_count": state.spike_count,
+                "last_spike_time_ms": state.last_spike_time_ms,
+                "refractory_until_ms": state.refractory_until_ms,
+                "input_gain": state.input_gain,
+            }
+            for state in neuron_states
+        ]
+        synapses = []
+        absolute_weight_change = 0.0
+        changed_synapses = 0
+        for synapse in sorted(self.simulation.synapses.values(), key=lambda item: item.identifier):
+            initial_weight = self._blueprints[synapse.identifier].weight
+            weight_delta = synapse.weight - initial_weight
+            absolute_weight_change += abs(weight_delta)
+            changed_synapses += int(abs(weight_delta) > 1e-9)
+            synapses.append({
+                "id": synapse.identifier,
+                "source": synapse.source,
+                "target": synapse.target,
+                "weight": round(synapse.weight, 8),
+                "initial_weight": round(initial_weight, 8),
+                "weight_delta": round(weight_delta, 8),
+                "polarity": synapse.polarity.value,
+                "delay_steps": synapse.delay_steps,
+                "active": synapse.weight > 0.0,
+            })
+        return {
+            "simulation_step": self.simulation.step_index,
+            "time_ms": round(self.simulation.time_ms, 8),
+            "neuron_count": len(neurons),
+            "synapse_count": len(synapses),
+            "active_synapse_count": sum(item["active"] is True for item in synapses),
+            "total_spikes": self.total_spikes,
+            "experience_count": self.experience_count,
+            "maturity": round(self.maturity, 8),
+            "plasticity_gate": round(self.plasticity_gate, 8),
+            "plasticity_enabled": self.plasticity_enabled,
+            "changed_synapse_count": changed_synapses,
+            "total_absolute_weight_change": round(absolute_weight_change, 8),
+            "neurons": neurons,
+            "synapses": synapses,
+        }
+
 
 def run_developmental_comparison(
     *, training_trials: int = 60,

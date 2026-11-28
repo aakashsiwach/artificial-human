@@ -4,21 +4,31 @@
 
 The Control Room is an operator-facing window into Artificial Human's implemented code. It is not the organism itself and is not a place where a language model invents subsystem status. Status labels are maintained from the verified repository implementation and must be revised with code/documentation changes.
 
-The public landing page and the first authenticated tab show the neural core only. The authenticated workspace has three tabs: **Brain**, **Developing**, and **Other**.
+The public landing page and the first authenticated tab show the same anatomy-inspired, procedurally rendered 3D model. The authenticated **Brain** tab overlays the live source-defined LIF neurons and synapses, with drag rotation, wheel/slider zoom, auto-rotation, node inspection, and a read-only status board. The authenticated workspace has three tabs: **Brain**, **Developing**, and **Other**.
 
 ## Navigation
 
 ### Brain
 
-The default first page is an abstract animated neural-core illustration. The same SVG is moved between the public landing surface and the authenticated Brain tab; the UI does not create a second simulation. The illustration is deliberately schematic and is not a brain scan, anatomical atlas, connectome, or literal visualisation of a human brain.
+The public landing and signed-in Brain tab use one movable workbench (the same DOM component is moved between hosts; no duplicate visual runtime is created). It renders a procedural 3D-inspired surface with two cerebral hemispheres, gyri/sulci-like folds, cerebellum, and brainstem. The model supports pointer-drag rotation, wheel/slider zoom, auto-rotation, reset, and toggles for synapses and neurons. The geometry is an orientation aid, not an anatomical scan, atlas mesh, connectome, or biological simulation.
 
-The authenticated Brain view displays a concise runtime state/tick label. It does not show memory content, personal data, a conversation, or a detailed metrics dashboard.
+After sign-in, the initial dashboard loads through the authenticated /monitor/overview path. A compact authenticated /monitor/neural endpoint then supplies the read-only LIF snapshot while the owner session is active and the tab is visible. The payload includes the current 12 LIF neuron states (membrane voltage, spike count, last spike time and input gain), active synapse topology/weights/polarity/delay, synapse weight deltas from source-defined initial values, plasticity gate, developmental maturity, total spikes, experience count, simulation time and the latest sensory/action outcome. Privacy-safe aggregate counters also expose episodic memory count, working-memory item count and action-learning update count; no memory records or text are included. The renderer maps these identifiers to approximate display coordinates; the connections and live metrics themselves come from the actual runtime snapshot. Recent spikes illuminate corresponding nodes; connected pathways brighten when either endpoint has recently spiked; E/I polarity uses separate colors; and changed weights are called out as learning changes. The polling route returns only numeric neural telemetry and source-defined identifiers; it submits no events and does not modify the organism. The larger overview is fetched on sign-in or manual refresh, not on every neural poll.
+
+A selectable neuron inspector shows the exact runtime values, and an anatomical orientation board classifies named regions as partial or dormant. **No cortical lobe, hippocampus, cerebellum, brainstem, hypothalamus, or insula is claimed to be implemented as a biological or region-specific circuit.** Display mappings are approximate labels; only the named source-defined 12-unit LIF network and its actual synapses are live in this view. The model does not expose prompts, personal memory content or conversations.
+
+#### Visual research basis
+
+- [NCBI Bookshelf — The External Anatomy of the Brain: Some General Points](https://www.ncbi.nlm.nih.gov/books/NBK11138/) describes the two cerebral hemispheres, the cerebellum and brainstem, and the folded cortical surface: gyri are ridges and sulci are grooves. It also notes that different anatomical views are useful for appreciating structure.
+- [Allen Human Reference Atlas 3D v2](https://alleninstitute.github.io/CCF-MAP/descriptions/human_ccf.html) provides a spatial reference framework and parcellations for adult human cortical and subcortical anatomy.
+- [NCBI Neuroanatomy — Cerebral Hemisphere](https://www.ncbi.nlm.nih.gov/books/NBK549789/) outlines the hemispheres, four cerebral lobes, and folded cortex.
+
+The UI therefore includes hemispheric separation, folded cortical surfaces, cerebellar folia-like texture, a brainstem form, and lateral/frontal/posterior/superior camera presets. The geometry is a locally generated visualization mesh, not the Allen atlas, an MRI-derived surface, a patient image, or a biological connectome. Anatomical labels and 12 computational nodes are only approximate display overlays.
 
 ### Developing
 
 The Developing tab contains:
 
-1. A read-only runtime activity stream populated from the authenticated /monitor/overview response.
+1. A read-only runtime activity stream populated from authenticated runtime snapshots.
 2. Source-verified module cards separated into **Active**, **Partial**, and **Dormant** groups.
 3. The existing developmental model slider, population/projection snapshot, cognitive-system status, and scientific limitation note.
 
@@ -83,6 +93,8 @@ The page only copies commands to the local clipboard. It never executes shell co
 ## Runtime data and privacy
 
 The authenticated dashboard reads GET /monitor/overview. The endpoint deliberately returns operational snapshots and subsystem status, not prompts or memory content. The browser uses the same-origin /api/* proxy to reach Render. Owner authentication and server-side authorisation remain mandatory for protected routes.
+
+The live neural visualisation exposes only numeric state, source-defined unit/synapse identifiers and aggregate counts for episodic memory, working-memory occupancy and action-learning updates. It does not return memory records, message text, prompts or personal information.
 
 The UI does not:
 - request camera permission until the explicit camera control is pressed;

@@ -243,3 +243,40 @@ def test_sensory_attention_weight_is_not_replaced_by_a_higher_episode_score() ->
     assert result["attended"][0]["reference_id"] == "episode:0"
     assert result["sensory_attention_weight"] == pytest.approx(0.1)
     assert result["neural"]["input_intensity"] == pytest.approx(0.055)
+
+
+def test_neural_visualization_snapshot_matches_live_lif_topology_and_learning_state() -> None:
+    loop = OrganismLoop()
+    before = loop.snapshot()["neural"]["network"]
+
+    assert before["neuron_count"] == 12
+    assert before["synapse_count"] >= 4
+    assert {item["id"] for item in before["neurons"]} == set(
+        loop.neural_development.simulation.neurons
+    )
+    assert {item["id"] for item in before["synapses"]} == set(
+        loop.neural_development.simulation.synapses
+    )
+    assert all(item["polarity"] in {"excitatory", "inhibitory"} for item in before["synapses"])
+
+    loop.tick()
+    after = loop.snapshot()["neural"]["network"]
+    activity = loop.snapshot()["neural"]["last_activity"]
+    assert after["simulation_step"] > before["simulation_step"]
+    assert after["total_spikes"] >= before["total_spikes"]
+    assert after["experience_count"] == 1
+    assert activity["tick"] == 0
+    assert isinstance(activity["spikes"], list)
+    assert after["changed_synapse_count"] >= 0
+    assert after["total_absolute_weight_change"] >= 0.0
+
+
+def test_reset_clears_last_neural_visualization_activity() -> None:
+    loop = OrganismLoop()
+    loop.tick()
+    assert loop.snapshot()["neural"]["last_activity"]
+
+    loop.reset()
+    snapshot = loop.snapshot()
+    assert snapshot["neural"]["last_activity"] == {}
+    assert snapshot["neural"]["network"]["simulation_step"] == 0
