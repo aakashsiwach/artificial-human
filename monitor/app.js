@@ -33,6 +33,13 @@
   const cameraPlaceholder = byId("camera-placeholder");
   const cameraState = byId("camera-state");
   const cameraError = byId("camera-error");
+  const identityName = byId("identity-name");
+  const identityDescription = byId("identity-description");
+  const identityAssertion = byId("identity-assertion");
+  const identityConsent = byId("identity-consent");
+  const identityEnroll = byId("identity-enroll");
+  const identityEnrollmentState = byId("identity-enrollment-state");
+  const identityEnrollmentList = byId("identity-enrollment-list");
 
   const apiBase = "/api";
   let providerReady = false;
@@ -196,6 +203,7 @@
     });
     byId("last-updated").textContent = "UPDATED " + new Date(payload.observed_at || Date.now()).toLocaleString();
     dashboard.hidden = false;
+    renderIdentityEnrollments().catch((error) => { identityEnrollmentState.textContent = error instanceof Error ? error.message : "Unable to load identity memories."; });
     setConnection("connected", " CONNECTED");
     refreshButton.disabled = false;
     window.dispatchEvent(new CustomEvent("organism:overview", {detail: payload}));
@@ -553,6 +561,7 @@
     cameraStop.disabled = true;
     cameraStart.disabled = false;
     cameraState.textContent = "CAMERA OFF";
+    updateIdentityEnrollEnabled();
     window.dispatchEvent(new CustomEvent("organism:sense", {detail:{camera:false}}));
     if (capturedImageUrl) {
       URL.revokeObjectURL(capturedImageUrl);
@@ -581,6 +590,7 @@
       cameraCaptureButton.disabled = false;
       cameraStop.disabled = false;
       cameraState.textContent = "CAMERA ACTIVE · LOCAL ONLY";
+      updateIdentityEnrollEnabled();
       window.dispatchEvent(new CustomEvent("organism:sense", {detail:{camera:true}}));
     } catch (error) {
       stopCamera();
@@ -609,12 +619,71 @@
       capturedImageUrl = URL.createObjectURL(blob);
       cameraCapture.src = capturedImageUrl;
       cameraCapture.hidden = false;
+      updateIdentityEnrollEnabled();
       setCameraError("Snapshot is only in this tab's memory. It has not been uploaded or stored.");
     }, "image/jpeg", 0.88);
     canvas.width = 0;
     canvas.height = 0;
   });
   cameraStop.addEventListener("click", stopCamera);
+
+  const renderIdentityEnrollments = async () => {
+    if (!activeSession) return;
+    const response = await apiFetch("/identity/enrollment");
+    const payload = await responsePayload(response);
+    if (!response.ok) throw new Error(payload.detail || "Unable to load identity memories.");
+    identityEnrollmentList.replaceChildren();
+    payload.forEach((item) => {
+      const row = safeNode("div", "identity-enrollment-item");
+      row.append(safeNode("span", "", item.content || "Owner-asserted identity"));
+      const remove = safeNode("button", "secondary-button", "Delete");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          const deleted = await apiFetch("/identity/enrollment/" + encodeURIComponent(item.id), {method:"DELETE"});
+          const result = await responsePayload(deleted);
+          if (!deleted.ok) throw new Error(result.detail || "Unable to delete identity memory.");
+          identityEnrollmentState.textContent = "Identity memory deleted and its consent revoked.";
+          await renderIdentityEnrollments();
+        } catch (error) {
+          remove.disabled = false;
+          identityEnrollmentState.textContent = error instanceof Error ? error.message : "Delete failed.";
+        }
+      });
+      row.append(remove);
+      identityEnrollmentList.append(row);
+    });
+  };
+  const updateIdentityEnrollEnabled = () => {
+    identityEnroll.disabled = !(activeSession && cameraStream && capturedImageUrl
+      && identityName.value.trim() && identityAssertion.checked && identityConsent.checked);
+  };
+  [identityName, identityDescription, identityAssertion, identityConsent].forEach((control) => {
+    control.addEventListener("input", updateIdentityEnrollEnabled);
+    control.addEventListener("change", updateIdentityEnrollEnabled);
+  });
+  identityEnroll.addEventListener("click", async () => {
+    if (!cameraStream || !capturedImageUrl || !identityAssertion.checked || !identityConsent.checked) return;
+    identityEnroll.disabled = true;
+    identityEnrollmentState.textContent = "Saving only your owner-authored text…";
+    try {
+      const response = await apiFetch("/identity/enrollment", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({display_name:identityName.value.trim(),
+          description:identityDescription.value.trim(),
+          asserted_identity:identityAssertion.checked, consent_confirmed:identityConsent.checked})
+      });
+      const payload = await responsePayload(response);
+      if (!response.ok) throw new Error(payload.detail || "Identity enrollment failed.");
+      identityEnrollmentState.textContent = "Saved as an owner assertion. No image was uploaded, processed, or stored.";
+      identityName.value = ""; identityDescription.value = "";
+      identityAssertion.checked = false; identityConsent.checked = false;
+      await renderIdentityEnrollments();
+    } catch (error) {
+      identityEnrollmentState.textContent = error instanceof Error ? error.message : "Identity enrollment failed.";
+    } finally { updateIdentityEnrollEnabled(); }
+  });
 
   simulationDay.addEventListener("input", () => {
     simulationDayValue.textContent = simulationDay.value + " / 280 days";

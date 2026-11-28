@@ -57,6 +57,14 @@ class ConsentRequest(BaseModel):
     purpose: str = "personal_memory"
 
 
+class IdentityEnrollmentRequest(BaseModel):
+    display_name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=2_000)
+    asserted_identity: bool
+    consent_confirmed: bool
+    model_config = {"extra": "forbid"}
+
+
 class MemoryRequest(BaseModel):
     kind: MemoryKind
     content: str = Field(min_length=1, max_length=20_000)
@@ -290,6 +298,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         interactive_route = interactive_enabled and (
             (request.method == "GET" and request.url.path == "/brain/status")
             or (request.method == "POST" and request.url.path == "/brain/respond")
+            or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
+            or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
             or (
                 request.method == "DELETE"
                 and request.url.path.startswith("/brain/sessions/")
@@ -866,6 +876,71 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             },
             "conversation_saved": False,
         }
+
+
+    @app.post("/identity/enrollment", status_code=201)
+    def create_identity_enrollment(payload: IdentityEnrollmentRequest) -> dict[str, Any]:
+        """Store only the owner's explicit text assertion; no image payload is accepted."""
+        if not payload.asserted_identity or not payload.consent_confirmed:
+            raise HTTPException(status_code=400, detail="Explicit owner identity assertion and dedicated consent are required.")
+        organism_ref = get_organism()
+        identity_grant = None
+        memory_grant = None
+        record = None
+        try:
+            identity_grant = organism_ref.memory.grant_consent(organism_ref.owner_id, "identity_enrollment")
+            memory_grant = organism_ref.memory.grant_consent(organism_ref.owner_id, "personal_memory")
+            description = payload.description.strip()
+            content = f"Owner-asserted identity: {payload.display_name.strip()}."
+            if description:
+                content += f" Owner-provided description: {description}"
+            record, outcome = organism_ref.long_term_memory.add(
+                owner_id=organism_ref.owner_id, kind=MemoryKind.SEMANTIC,
+                content=content, source="local_camera_owner_assertion",
+                consent_id=memory_grant.id,
+                metadata={"identity_enrollment": True, "identity_consent_id": identity_grant.id,
+                          "identity_asserted_by_owner": True, "visual_inference_used": False,
+                          "camera_frame_uploaded": False, "camera_frame_stored": False},
+                fact_key="owner.identity", epistemic_status="asserted",
+            )
+            organism_ref.cognitive_memory.ingest(record)
+        except (ConsentRequiredError, ValueError) as error:
+            if record is not None:
+                organism_ref.memory.delete(organism_ref.owner_id, record.id)
+            if memory_grant is not None:
+                organism_ref.memory.revoke_consent(organism_ref.owner_id, memory_grant.id)
+            if identity_grant is not None:
+                organism_ref.memory.revoke_consent(organism_ref.owner_id, identity_grant.id)
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return {**_memory_payload(record), "identity_consent_id": identity_grant.id,
+                "memory_consent_id": memory_grant.id, "index": _index_payload(outcome),
+                "image_processed": False}
+
+    @app.get("/identity/enrollment")
+    def list_identity_enrollments() -> list[dict[str, Any]]:
+        organism_ref = get_organism()
+        return [_memory_payload(item) for item in organism_ref.memory.list(organism_ref.owner_id, limit=500)
+                if item.metadata.get("identity_enrollment") is True]
+
+    @app.delete("/identity/enrollment/{memory_id}")
+    def delete_identity_enrollment(memory_id: str) -> dict[str, bool]:
+        organism_ref = get_organism()
+        try:
+            record = organism_ref.memory.get(organism_ref.owner_id, memory_id)
+        except MemoryNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Identity enrollment not found.") from error
+        if record.metadata.get("identity_enrollment") is not True:
+            raise HTTPException(status_code=404, detail="Identity enrollment not found.")
+        identity_consent_id = record.metadata.get("identity_consent_id")
+        organism_ref.memory.delete(organism_ref.owner_id, memory_id)
+        organism_ref.cognitive_memory.forget_consent(organism_ref.owner_id, record.consent_id)
+        organism_ref.cognitive_brain.clear_owner_sessions(organism_ref.owner_id)
+        organism_ref.sleep.clear_consent(organism_ref.owner_id, record.consent_id)
+        organism_ref.schema_extraction.clear_consent(organism_ref.owner_id, record.consent_id)
+        organism_ref.memory.revoke_consent(organism_ref.owner_id, record.consent_id)
+        if isinstance(identity_consent_id, str):
+            organism_ref.memory.revoke_consent(organism_ref.owner_id, identity_consent_id)
+        return {"deleted": True}
 
     @app.post("/consents", status_code=201)
     def grant_consent(payload: ConsentRequest) -> dict[str, Any]:
