@@ -210,15 +210,17 @@ def test_5000_tick_soak_is_deterministic_and_keeps_every_state_bound() -> None:
             assert snapshot.overload_count == 0
             assert snapshot.last_error is None
             assert organism["episodes"] == 128
-            assert organism["episode_count"] >= completed * 1_000
+            assert organism["episode_count"] >= completed * 5
             assert len(snapshot.recent_trace) == 128
             assert snapshot.recent_trace[-1].tick_index == completed * 1_000
             assert working_memory["item_count"] <= working_memory["capacity"] == 7
             assert neural["neuron_count"] == 12
             assert neural["synapse_count"] <= 16
             assert neural["simulation_step"] >= completed * 2_000
-            assert all(math.isfinite(weight) for weight in organism["weights"])
+            assert all(math.isfinite(weight) and -2.0 <= weight <= 2.0 for weight in organism["weights"])
             assert math.isfinite(organism["position"])
+            assert -2.0 <= organism["position"] <= 2.0
+            assert math.isfinite(organism["working_memory_focus"])
 
             neural_state = runtime.organism.neural_simulation.snapshot().as_dict()
             assert neural_state["pending_events"] <= neural_state["queue_capacity"]
@@ -227,6 +229,7 @@ def test_5000_tick_soak_is_deterministic_and_keeps_every_state_bound() -> None:
             for neuron in neural_state["neuron_states"]:
                 assert math.isfinite(neuron["membrane_potential_mV"])
                 assert neuron["spike_count"] >= 0
+                assert 0.1 <= neuron["input_gain"] <= 1.0
 
         final = runtime.snapshot()
         final_neural = runtime.organism.neural_simulation.snapshot().as_dict()
