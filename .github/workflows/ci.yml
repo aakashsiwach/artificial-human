@@ -114,7 +114,7 @@ jobs:
               "public-home", "public-brain-host", "login-panel", "dashboard", "brain-view",
               "brain-view-host", "brain-visual", "brain-canvas", "brain-live-badge",
               "brain-simulation-time", "brain-rotate", "brain-connections", "brain-neurons",
-              "brain-reset", "brain-view-lateral", "brain-view-frontal", "brain-view-medial",
+              "brain-reset", "brain-view-lateral", "brain-view-frontal", "brain-view-posterior",
               "brain-view-superior", "brain-zoom", "brain-neuron-count", "brain-synapse-count",
               "brain-spike-count", "brain-experience-count", "brain-learning-count",
               "brain-weight-change", "brain-plasticity-gate", "brain-activity-line",
