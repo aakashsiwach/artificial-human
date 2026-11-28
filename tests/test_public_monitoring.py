@@ -30,6 +30,12 @@ def test_monitor_overview_returns_only_aggregate_development_state(tmp_path) -> 
     assert "private prompt" not in response.text
     assert "memory content" not in response.text
     assert "cognitive_systems" in payload
+    neural = payload["organism"]["continuous_runtime"]["organism"]["neural"]["network"]
+    assert neural["neuron_count"] == 12
+    assert len(neural["neurons"]) == neural["neuron_count"]
+    assert len(neural["synapses"]) == neural["synapse_count"]
+    assert "memory" not in neural
+    assert "content" not in neural
 
 
 def test_public_deployment_requires_bearer_token_and_hides_docs(
