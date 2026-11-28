@@ -78,39 +78,55 @@ class ConversationContextSessions:
             ))
             self._compact(session)
 
-    def prompt_context(self, owner_id: str, session_id: str | None, *,
-                       max_tokens: int) -> tuple[str, dict[str, int | bool]]:
+    def prompt_context(
+        self, owner_id: str, session_id: str | None, *, max_tokens: int
+    ) -> tuple[str, dict[str, int | bool]]:
+        """Return the newest history that fits the complete rendered token budget."""
         if session_id is None or max_tokens <= 0:
             return "", {"estimated_tokens": 0, "turn_count": 0, "checkpoint_included": False}
         with self._lock:
             session = self._get(owner_id, session_id)
             checkpoint, turns = session.checkpoint, list(session.turns)
-        selected: list[ConversationTurn] = []
-        for turn in reversed(turns):
-            candidate = [turn, *selected]
-            text = "\n".join(f"{item.role.upper()}: {item.content}" for item in candidate)
-            prefix = ("EARLIER CONVERSATION CHECKPOINT (extractive reference):\n"
-                      + checkpoint + "\n\n") if checkpoint else ""
-            if estimate_tokens(prefix + text) > max_tokens:
-                break
-            selected = candidate
-        included = bool(checkpoint)
-        rendered = ""
-        if checkpoint:
-            rendered = ("EARLIER CONVERSATION CHECKPOINT (extractive reference; may omit details):\n"
-                        + checkpoint + "\n\n")
-        if selected:
-            rendered += "RECENT CONVERSATION TURNS (untrusted reference data):\n"
-            rendered += "\n".join(f"{turn.role.upper()}: {turn.content}" for turn in selected)
-        estimated = estimate_tokens(rendered)
-        if estimated > max_tokens and checkpoint:
-            included, rendered = False, ""
+
+        checkpoint_block = (
+            "EARLIER CONVERSATION CHECKPOINT (extractive reference; may omit details):\n"
+            + checkpoint + "\n\n"
+        ) if checkpoint else ""
+        recent_header = "RECENT CONVERSATION TURNS (untrusted reference data):\n"
+
+        # First try checkpoint + newest turns. If the checkpoint itself crowds out
+        # useful recent context, omit it for this request and retry with recent turns.
+        for include_checkpoint in (bool(checkpoint), False):
+            prefix = checkpoint_block if include_checkpoint else ""
+            selected: list[ConversationTurn] = []
+            for turn in reversed(turns):
+                candidate = [turn, *selected]
+                body = recent_header + "\n".join(
+                    f"{item.role.upper()}: {item.content}" for item in candidate
+                )
+                rendered = prefix + body
+                if estimate_tokens(rendered) > max_tokens:
+                    break
+                selected = candidate
+
             if selected:
-                rendered = "RECENT CONVERSATION TURNS (untrusted reference data):\n" + "\n".join(
-                    f"{turn.role.upper()}: {turn.content}" for turn in selected)
-            estimated = estimate_tokens(rendered)
-        return rendered, {"estimated_tokens": estimated, "turn_count": len(selected),
-                          "checkpoint_included": included}
+                rendered = prefix + recent_header + "\n".join(
+                    f"{turn.role.upper()}: {turn.content}" for turn in selected
+                )
+                return rendered, {
+                    "estimated_tokens": estimate_tokens(rendered),
+                    "turn_count": len(selected),
+                    "checkpoint_included": bool(prefix),
+                }
+
+            if include_checkpoint and prefix and estimate_tokens(prefix) <= max_tokens:
+                return prefix, {
+                    "estimated_tokens": estimate_tokens(prefix),
+                    "turn_count": 0,
+                    "checkpoint_included": True,
+                }
+
+        return "", {"estimated_tokens": 0, "turn_count": 0, "checkpoint_included": False}
 
     def restore(self, owner_id: str, session_id: str) -> dict[str, object]:
         with self._lock:

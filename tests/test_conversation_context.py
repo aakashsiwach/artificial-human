@@ -8,8 +8,8 @@ def test_context_compacts_old_turns_and_keeps_recent_exchanges() -> None:
     snapshot = contexts.restore("owner", "session")
     assert len(snapshot["turns"]) == 4
     assert snapshot["compactions"] == 6
-    assert "QUESTION 0" in snapshot["checkpoint"]
-    assert "ANSWER 0" in snapshot["checkpoint"]
+    assert "USER: question 0" in snapshot["checkpoint"]
+    assert "ASSISTANT: answer 0" in snapshot["checkpoint"]
     assert snapshot["turns"][-2]["content"] == "question 4"
     assert estimate_tokens(snapshot["checkpoint"]) <= 500
 
