@@ -250,6 +250,7 @@
       const response = await apiFetch("/brain/sessions/" + encodeURIComponent(sessionId));
       const payload = await responsePayload(response);
       if (!response.ok || !payload.session_found) return;
+      chatLog.replaceChildren();
       if (payload.checkpoint) appendMessage("context", "Earlier conversation checkpoint:\n" + payload.checkpoint);
       (payload.turns || []).forEach((turn) => {
         if (turn && (turn.role === "user" || turn.role === "assistant") && typeof turn.content === "string") {
