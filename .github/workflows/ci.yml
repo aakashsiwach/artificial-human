@@ -111,7 +111,13 @@ jobs:
           parser = IDs()
           parser.feed(Path("monitor/index.html").read_text(encoding="utf-8"))
           required = {
-              "public-home", "login-panel", "dashboard", "brain-view",
+              "public-home", "public-brain-host", "login-panel", "dashboard", "brain-view",
+              "brain-view-host", "brain-visual", "brain-canvas", "brain-live-badge",
+              "brain-simulation-time", "brain-rotate", "brain-connections", "brain-neurons",
+              "brain-reset", "brain-zoom", "brain-neuron-count", "brain-synapse-count",
+              "brain-spike-count", "brain-experience-count", "brain-learning-count",
+              "brain-weight-change", "brain-plasticity-gate", "brain-activity-line",
+              "selected-neuron", "neuron-list", "region-board", "brain-runtime-state", "brain-tick",
               "developing-view", "other-view", "active-module-grid",
               "partial-module-grid", "dormant-module-grid", "code-stream",
           }
