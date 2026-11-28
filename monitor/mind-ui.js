@@ -174,6 +174,8 @@
   let zoom = 1;
   let drag = null;
   let selectedNeuron = "integration";
+  let selectedSynapse = null;
+  let projectedEdges = [];
   let projectedNodes = [];
   let frameHandle = 0;
   let resizeObserver = null;
@@ -182,8 +184,8 @@
   let lastFrameTime = 0;
 
   const makeEllipsoid = (center, radii, material, foldScale, bands) => {
-    const rows = 24;
-    const columns = 38;
+    const rows = 20;
+    const columns = 34;
     const vertices = [];
     const triangles = [];
     for (let i = 0; i <= rows; i++) {
@@ -242,7 +244,7 @@
 
   const meshes = [];
   [-1, 1].forEach((side) => {
-    meshes.push(makeEllipsoid([0.03, 0.12, side * 0.215], [0.81, 0.57, 0.43], side < 0 ? "cortexA" : "cortexB", 0.045, 13));
+    meshes.push(makeEllipsoid([0.03, 0.12, side * 0.205], [0.81, 0.57, 0.375], side < 0 ? "cortexA" : "cortexB", 0.045, 13));
   });
   meshes.push(makeEllipsoid([-0.57, -0.49, 0], [0.36, 0.265, 0.34], "cerebellum", 0.058, 24));
   meshes.push(makeBrainStem());
@@ -373,7 +375,9 @@
     const network = networkData();
     if (!network) return;
     const neurons = new Map(neuronData().map((n) => [n.id, n]));
+    projectedEdges = [];
     synapseData().forEach((edge, index) => {
+      if (edge.active === false) return;
       const start = project(nodePosition(edge.source));
       const end = project(nodePosition(edge.target));
       const a = neurons.get(edge.source);
@@ -386,12 +390,14 @@
         x: (start.x + end.x) / 2,
         y: (start.y + end.y) / 2 - 16 * Math.min(1, start.scale + end.scale) / 2
       };
+      projectedEdges.push({id:edge.id,edge,start,end,curve});
+      const selected = edge.id === selectedSynapse;
       ctx.beginPath();
       ctx.moveTo(start.x, start.y);
       ctx.quadraticCurveTo(curve.x, curve.y, end.x, end.y);
-      ctx.strokeStyle = colour;
-      ctx.globalAlpha = 0.12 + 0.24 * (Number(edge.weight || 0) / maxWeight) + 0.52 * activity;
-      ctx.lineWidth = width + activity * 1.6;
+      ctx.strokeStyle = selected ? "#f0c87d" : colour;
+      ctx.globalAlpha = selected ? 0.96 : 0.12 + 0.24 * (Number(edge.weight || 0) / maxWeight) + 0.52 * activity;
+      ctx.lineWidth = width + activity * 1.6 + (selected ? 1.6 : 0);
       ctx.setLineDash(edge.polarity === "inhibitory" ? [4,4] : []);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -428,8 +434,10 @@
     projectedNodes = neurons.map((neuron) => {
       const p = project(nodePosition(neuron.id));
       const activity = recentSpike(neuron, network);
+      const potential = Number(neuron.membrane_potential_mV ?? -70);
+      const depolarization = Math.max(0, Math.min(1, (potential + 70) / 25));
       const spikes = Number(neuron.spike_count || 0);
-      const radius = 4 + Math.min(3.5, Math.log1p(spikes) * 0.55) + activity * 3;
+      const radius = 4 + depolarization * 2.4 + activity * 3;
       const selected = neuron.id === selectedNeuron;
       if (activity > 0.02 || selected) {
         ctx.beginPath();
@@ -439,7 +447,7 @@
       }
       ctx.beginPath();
       ctx.arc(p.x, p.y, radius + (selected ? 1.5 : 0), 0, Math.PI * 2);
-      ctx.fillStyle = activity > 0.02 ? "#a3f0ce" : spikes > 0 ? "#87aeb0" : "#7b8990";
+      ctx.fillStyle = activity > 0.02 ? "#a3f0ce" : depolarization > 0.25 ? "#d9b77c" : spikes > 0 ? "#87aeb0" : "#7b8990";
       ctx.strokeStyle = selected ? "#f0d09a" : "rgba(226,238,237,.72)";
       ctx.lineWidth = selected ? 1.7 : 0.9;
       ctx.fill();
@@ -526,6 +534,56 @@
     });
   }
 
+  function updateSelectedSynapse() {
+    const synapses = synapseData();
+    if (!synapses.some((item) => item.id === selectedSynapse)) selectedSynapse = synapses[0]?.id || null;
+    const selected = synapses.find((item) => item.id === selectedSynapse);
+    const panel = byId("selected-synapse");
+    const list = byId("synapse-list");
+    if (panel) {
+      panel.replaceChildren();
+      if (!selected) {
+        panel.textContent = "Live synapse state appears after owner sign-in.";
+      } else {
+        const title = document.createElement("b");
+        title.textContent = selected.source + " → " + selected.target;
+        const id = document.createElement("code");
+        id.textContent = selected.id;
+        const stats = document.createElement("div");
+        stats.className = "neuron-inspect-grid";
+        [
+          ["Weight",Number(selected.weight || 0).toFixed(4)],
+          ["Initial",Number(selected.initial_weight || 0).toFixed(4)],
+          ["Δ weight",(Number(selected.weight_delta || 0) >= 0 ? "+" : "") + Number(selected.weight_delta || 0).toFixed(4)],
+          ["Polarity",String(selected.polarity || "unknown").toUpperCase()],
+          ["Delay",String(selected.delay_steps ?? "—") + " steps"],
+          ["State",selected.active ? "ACTIVE" : "PRUNED"]
+        ].forEach(([name,value]) => {
+          const item = document.createElement("div");
+          const label = document.createElement("small"); label.textContent = name;
+          const metric = document.createElement("strong"); metric.textContent = value;
+          if (name === "Δ weight") metric.style.color = Number(selected.weight_delta || 0) >= 0 ? "#7fd8b7" : "#d9b77c";
+          item.append(label,metric); stats.append(item);
+        });
+        panel.append(title,id,stats);
+      }
+    }
+    if (list) {
+      list.replaceChildren();
+      synapses.forEach((synapse) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "neuron-chip synapse-chip" + (synapse.id === selectedSynapse ? " selected" : "");
+        const dot = document.createElement("i"); dot.className = "neuron-chip-dot " + (synapse.polarity === "inhibitory" ? "inhibitory" : "excitatory");
+        const copy = document.createElement("span"); copy.textContent = synapse.id.replaceAll("_"," ");
+        const value = document.createElement("b"); value.textContent = Number(synapse.weight || 0).toFixed(1);
+        button.append(dot,copy,value);
+        button.addEventListener("click",() => { selectedSynapse = synapse.id; updateSelectedSynapse(); });
+        list.append(button);
+      });
+    }
+  }
+
   function updateRegionBoard() {
     const board = byId("region-board");
     if (!board) return;
@@ -582,6 +640,7 @@
       : "AWAITING OWNER SESSION");
     setText("brain-tick", "TICK " + String(runtime.tick_count ?? "—"));
     updateSelectedNeuron();
+    updateSelectedSynapse();
     if (canvas && !frameHandle) {
       resizeCanvas();
       frameHandle = window.requestAnimationFrame(renderLoop);
@@ -711,7 +770,7 @@
     canvas.addEventListener("pointermove", (event) => {
       if (!drag) return;
       yaw += (event.clientX - drag.x) * 0.008;
-      pitch = Math.max(-0.62, Math.min(0.75, pitch + (event.clientY - drag.y) * 0.006));
+      pitch = Math.max(-1.35, Math.min(1.35, pitch + (event.clientY - drag.y) * 0.006));
       drag.x = event.clientX;
       drag.y = event.clientY;
     });
@@ -730,8 +789,8 @@
       event.preventDefault();
       if (key === "ArrowLeft") yaw -= 0.12;
       else if (key === "ArrowRight") yaw += 0.12;
-      else if (key === "ArrowUp") pitch = Math.min(1.15, pitch + 0.10);
-      else if (key === "ArrowDown") pitch = Math.max(-0.75, pitch - 0.10);
+      else if (key === "ArrowUp") pitch = Math.min(1.35, pitch + 0.10);
+      else if (key === "ArrowDown") pitch = Math.max(-1.35, pitch - 0.10);
       else if (key === "+" || key === "=") zoom = Math.min(1.45, zoom + 0.06);
       else if (key === "-") zoom = Math.max(0.72, zoom - 0.06);
       else if (key === "Home") { yaw = -0.52; pitch = 0.16; zoom = 1; }
@@ -742,7 +801,19 @@
       const rect = canvas.getBoundingClientRect();
       const x = event.clientX - rect.left, y = event.clientY - rect.top;
       const hit = projectedNodes.slice().reverse().find((node) => Math.hypot(node.x-x,node.y-y) <= node.r+7);
-      if (hit) { selectedNeuron = hit.id; updateSelectedNeuron(); }
+      if (hit) {
+        selectedNeuron = hit.id;
+        updateSelectedNeuron();
+        return;
+      }
+      const edgeHit = projectedEdges.slice().reverse().find((item) => {
+        const dx = item.end.x - item.start.x;
+        const dy = item.end.y - item.start.y;
+        const length = dx*dx + dy*dy || 1;
+        const t = Math.max(0,Math.min(1,((x-item.start.x)*dx+(y-item.start.y)*dy)/length));
+        return Math.hypot(x-(item.start.x+t*dx),y-(item.start.y+t*dy)) < 10;
+      });
+      if (edgeHit) { selectedSynapse = edgeHit.id; updateSelectedSynapse(); }
     });
   }
 
@@ -773,10 +844,10 @@
   const slider = byId("brain-zoom");
   if (slider) slider.addEventListener("input", () => { zoom = Number(slider.value); });
   const viewPresets = [
-    ["brain-view-lateral", -0.52, 0.16],
-    ["brain-view-frontal", 0.0, 0.12],
-    ["brain-view-medial", Math.PI / 2, 0.12],
-    ["brain-view-superior", -0.52, 0.95]
+    ["brain-view-lateral", 0.0, 0.16],
+    ["brain-view-frontal", Math.PI / 2, 0.12],
+    ["brain-view-posterior", Math.PI, 0.12],
+    ["brain-view-superior", 0.0, 1.25]
   ];
   viewPresets.forEach(([id, presetYaw, presetPitch]) => {
     const button = byId(id);
@@ -795,6 +866,7 @@
   window.addEventListener("organism:overview", (event) => updateOverviewTrace(event.detail || {}));
   window.addEventListener("organism:signed-out", () => {
     setSnapshot({});
+    selectedSynapse = null;
     traceItems = [];
     traceCursor = 0;
     const stream = byId("code-stream");
