@@ -206,7 +206,7 @@ For the real semantic-memory benchmark, install the optional extra and run:
 artificial-human memory-eval --backend fastembed --output-dir docs/benchmarks
 ~~~
 
-The standard CI workflow runs on Python 3.12 and 3.13. The separate semantic-memory benchmark installs the optional local model and runs its evaluation workflow.
+The standard CI workflow runs on Python 3.12 and 3.13. The separate semantic-memory benchmark installs the optional local model and runs its evaluation workflow. The runtime tests include a deterministic 5,000-tick soak repeated from a clean instance, checking bounded memory, working state, neural queues, spike state and action/world-model values.
 
 ## Repository map
 
