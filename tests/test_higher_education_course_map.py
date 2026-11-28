@@ -37,3 +37,17 @@ def test_course_modules_have_unique_ids_and_valid_programmes() -> None:
     ids = [course.id for course in COURSE_MAP]
     assert len(ids) == len(set(ids))
     assert all(course.program in PROGRAMS for course in COURSE_MAP)
+
+
+@pytest.mark.parametrize(("program", "expected_count"), [
+    ("bca", 18), ("mca", 12), ("btech-cse", 24), ("mtech-cse", 12),
+])
+def test_reference_pathway_has_expected_course_count(program: str, expected_count: int) -> None:
+    assert len(get_course_map(program)) == expected_count
+
+
+def test_each_reference_semester_has_multiple_learning_modules() -> None:
+    for program in PROGRAMS:
+        courses = get_course_map(program)
+        for semester in {course.semester for course in courses}:
+            assert len(get_course_map(program, semester)) >= 2
