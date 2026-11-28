@@ -25,7 +25,6 @@
       ["Episodic engram circuit", "Sparse cue binding, partial completion and interference controls are implemented.", "neural/episodic.py"],
       ["Prediction and feedback", "A software world model receives observed outcome and prediction error.", "organism_loop.py"],
       ["Learned action selection", "A fixed allowlist selects actions in the simulated body.", "action_selection.py"],
-      ["2D sensor-mapped navigation", "A synthetic range/bearing sensor builds a map for bounded A* navigation.", "planar_environment.py"],
       ["Internal scheduling and resource limits", "Backpressure, tick budgets, health and bounded traces are enforced.", "runtime.py"]
     ],
     partial: [
@@ -35,7 +34,8 @@
       ["Visual pathway", "A synthetic visual modality and LIF input channel exist; no camera frames enter the neural network.", "SYNTHETIC INPUT ONLY"],
       ["Auditory pathway", "A synthetic auditory modality and LIF input channel exist; no microphone or audio encoder is connected.", "SYNTHETIC INPUT ONLY"],
       ["Text language interface", "An optional replaceable model adapter handles language requests; it is not the brain.", "OPTIONAL PROVIDER"],
-      ["Safe self-development", "Proposal authoring and isolated checks are opt-in and require human review.", "OWNER REVIEW REQUIRED"]
+      ["Safe self-development", "Proposal authoring and isolated checks are opt-in and require human review.", "OWNER REVIEW REQUIRED"],
+      ["2D sensor-mapped navigation", "A bounded single-static-obstacle evaluation simulator is separate from the continuous organism loop.", "EXPERIMENTAL · NOT INTEGRATED"]
     ],
     dormant: [
       ["Live visual perception", "No camera stream is encoded into the organism.", "NOT CONNECTED"],
