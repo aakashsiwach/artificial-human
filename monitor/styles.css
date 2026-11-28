@@ -334,3 +334,9 @@ body{background:#070d14;color:var(--text-1)}
 .synapse-chip .neuron-chip-dot.excitatory{background:#74cdb0}
 .synapse-chip .neuron-chip-dot.inhibitory{background:#b6a4d4}
 @media(max-width:680px){.synapse-list{max-height:225px}}
+
+.brain-research-links{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:8px 1px 0;padding:0 2px;color:#83969d;font:7px var(--mono);letter-spacing:.55px}
+.brain-research-links>span{color:#9caeae;letter-spacing:1px}
+.brain-research-links a{color:#a7c9bf;text-decoration:none;border-bottom:1px solid rgba(126,180,160,.25);padding-bottom:2px}
+.brain-research-links a:hover{color:#e0f2e9;border-bottom-color:#91c7b4}
+@media(max-width:680px){.brain-research-links{gap:8px 12px;font-size:7px}.brain-research-links>span{width:100%}}
