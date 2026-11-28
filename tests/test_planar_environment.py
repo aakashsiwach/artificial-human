@@ -155,7 +155,7 @@ def test_occupancy_grid_maps_from_relative_observations_and_plans_clear_route() 
     assert route[-1] == pytest.approx((0.8, 0.6))
 
     inflated_radius = obstacle_radius + 0.04
-    for segment_start, segment_end in zip(route, route[1:]):
+    for segment_start, segment_end in zip(route, route[1:], strict=False):
         segment_length = math.dist(segment_start, segment_end)
         samples = max(1, math.ceil(segment_length / 0.01))
         for index in range(samples + 1):
