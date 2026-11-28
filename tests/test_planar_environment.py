@@ -128,6 +128,11 @@ def test_delay_compensation_improves_noisy_delayed_navigation_over_stale_state()
         assert compensated.collision_count <= uncompensated.collision_count
         assert compensated.final_distance < uncompensated.final_distance
         assert compensated.path_length < uncompensated.path_length
+        assert all(
+            -1.0 <= coordinate <= 1.0
+            for entry in compensated.trace
+            for coordinate in entry.estimated_position
+        )
 
 
 def test_occupancy_grid_maps_from_relative_observations_and_plans_clear_route() -> None:
