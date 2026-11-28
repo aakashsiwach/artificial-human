@@ -261,10 +261,11 @@ The latest merged foundation includes:
 - **PR #63 / Issue #39:** reproducible fixed-seed neural and organism evaluation suite.
 - **PR #64 / Issue #37:** immutable proposal, patch-validation, sandbox-evidence and human-approval contracts.
 - **PR #67 / Issue #37:** optional Linux Bubblewrap executor with real namespace/filesystem/network/credential-isolation probes and bounded execution; verified by an Ubuntu integration test.
+- **PR #69 / Issue #37:** optional injected ChatProvider authoring from a measured evaluation gap and selected source context; the generated source diff and regression test are validated before Bubblewrap execution.
 
 The project is still in active research and implementation. The following remain open:
 
-- **[Issue #37 — Safe self-development](https://github.com/aakashsiwach/artificial-human/issues/37):** PR #67 adds an opt-in Linux Bubblewrap executor and a real CI integration test for allowlisted Ruff, mypy and pytest checks. It remains disabled by default and must be explicitly injected. Independent security review is still required before unattended production use. The remaining issue scope is proposal authoring: the measured gap, hypothesis, patch and regression tests are currently supplied by a trusted caller rather than authored autonomously by ArtificialOrganism.
+- **[Issue #37 — Safe self-development](https://github.com/aakashsiwach/artificial-human/issues/37):** PR #67 adds an opt-in Linux Bubblewrap executor and a real CI integration test for allowlisted Ruff, mypy and pytest checks. PR #69 adds an optional injected ChatProvider authoring path from a measured gap and caller-selected code context. The provider output remains untrusted, must pass strict validation and include a regression test, then runs only in Bubblewrap. Neither provider nor executor is configured by default or wired into the continuous runtime. The remaining issue scope is orchestration from real evaluator traces and independent security review.
 - **[Issue #40 — Living-organism completion gate](https://github.com/aakashsiwach/artificial-human/issues/40):** the complete end-to-end system, clean-checkout behaviour, long-running stability, and every acceptance criterion must be verified with reproducible evidence.
 - **[Issue #16 — Parent programme](https://github.com/aakashsiwach/artificial-human/issues/16):** remains open until the completion gate is satisfied.
 
