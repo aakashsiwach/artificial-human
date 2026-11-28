@@ -593,10 +593,16 @@ class OrganismLoop:
             "stage": stage.value,
             "neural": neural_outcome,
         }
+        observed_spikes = neural_outcome.get("spikes", ())
+        spike_ids = (
+            [item for item in observed_spikes if isinstance(item, str)]
+            if isinstance(observed_spikes, (tuple, list))
+            else []
+        )
         self.last_activity = {
             "tick": self.tick_index,
             "modality": event.modality.value,
-            "spikes": list(neural_outcome.get("spikes", ())),
+            "spikes": spike_ids,
             "input_intensity": neural_outcome.get("input_intensity", 0.0),
             "weight_change": neural_outcome.get("total_weight_change", 0.0),
             "prediction_error": error,
