@@ -169,7 +169,7 @@
   let autoRotate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   let showConnections = true;
   let showNeurons = true;
-  let yaw = -0.52;
+  let yaw = 0.0;
   let pitch = 0.16;
   let zoom = 1;
   let drag = null;
@@ -518,21 +518,33 @@
         panel.append(title, id, stats);
       }
     }
-    list.replaceChildren();
-    neurons.forEach((neuron) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "neuron-chip" + (neuron.id === selectedNeuron ? " selected" : "");
-      const dot = document.createElement("i");
-      dot.className = "neuron-chip-dot";
-      const copy = document.createElement("span");
-      copy.textContent = neuron.id.replaceAll("_", " ");
-      const count = document.createElement("b");
-      count.textContent = Number(neuron.spike_count || 0).toLocaleString();
-      button.append(dot, copy, count);
-      button.addEventListener("click", () => { selectedNeuron = neuron.id; updateSelectedNeuron(); });
-      list.append(button);
-    });
+    const sameTopology = list.children.length === neurons.length
+      && neurons.every((neuron, index) => list.children[index]?.dataset.neuronId === neuron.id);
+    if (!sameTopology) {
+      list.replaceChildren();
+      neurons.forEach((neuron) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.neuronId = neuron.id;
+        button.className = "neuron-chip" + (neuron.id === selectedNeuron ? " selected" : "");
+        const dot = document.createElement("i");
+        dot.className = "neuron-chip-dot";
+        const copy = document.createElement("span");
+        copy.textContent = neuron.id.replaceAll("_", " ");
+        const count = document.createElement("b");
+        count.textContent = Number(neuron.spike_count || 0).toLocaleString();
+        button.append(dot, copy, count);
+        button.addEventListener("click", () => { selectedNeuron = neuron.id; updateSelectedNeuron(); });
+        list.append(button);
+      });
+    } else {
+      neurons.forEach((neuron, index) => {
+        const button = list.children[index];
+        button.classList.toggle("selected", neuron.id === selectedNeuron);
+        const count = button.querySelector("b");
+        if (count) count.textContent = Number(neuron.spike_count || 0).toLocaleString();
+      });
+    }
   }
 
   function updateSelectedSynapse() {
@@ -570,18 +582,30 @@
       }
     }
     if (list) {
-      list.replaceChildren();
-      synapses.forEach((synapse) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "neuron-chip synapse-chip" + (synapse.id === selectedSynapse ? " selected" : "");
-        const dot = document.createElement("i"); dot.className = "neuron-chip-dot " + (synapse.polarity === "inhibitory" ? "inhibitory" : "excitatory");
-        const copy = document.createElement("span"); copy.textContent = synapse.id.replaceAll("_"," ");
-        const value = document.createElement("b"); value.textContent = Number(synapse.weight || 0).toFixed(1);
-        button.append(dot,copy,value);
-        button.addEventListener("click",() => { selectedSynapse = synapse.id; updateSelectedSynapse(); });
-        list.append(button);
-      });
+      const sameTopology = list.children.length === synapses.length
+        && synapses.every((synapse, index) => list.children[index]?.dataset.synapseId === synapse.id);
+      if (!sameTopology) {
+        list.replaceChildren();
+        synapses.forEach((synapse) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.synapseId = synapse.id;
+          button.className = "neuron-chip synapse-chip" + (synapse.id === selectedSynapse ? " selected" : "");
+          const dot = document.createElement("i"); dot.className = "neuron-chip-dot " + (synapse.polarity === "inhibitory" ? "inhibitory" : "excitatory");
+          const copy = document.createElement("span"); copy.textContent = synapse.id.replaceAll("_"," ");
+          const value = document.createElement("b"); value.textContent = Number(synapse.weight || 0).toFixed(1);
+          button.append(dot,copy,value);
+          button.addEventListener("click",() => { selectedSynapse = synapse.id; updateSelectedSynapse(); });
+          list.append(button);
+        });
+      } else {
+        synapses.forEach((synapse, index) => {
+          const button = list.children[index];
+          button.classList.toggle("selected", synapse.id === selectedSynapse);
+          const value = button.querySelector("b");
+          if (value) value.textContent = Number(synapse.weight || 0).toFixed(1);
+        });
+      }
     }
   }
 
@@ -807,7 +831,7 @@
       else if (key === "ArrowDown") pitch = Math.max(-1.35, pitch - 0.10);
       else if (key === "+" || key === "=") zoom = Math.min(1.45, zoom + 0.06);
       else if (key === "-") zoom = Math.max(0.72, zoom - 0.06);
-      else if (key === "Home") { yaw = -0.52; pitch = 0.16; zoom = 1; }
+      else if (key === "Home") { yaw = 0.0; pitch = 0.16; zoom = 1; }
       const control = byId("brain-zoom");
       if (control) control.value = String(zoom);
     });
@@ -871,6 +895,7 @@
       viewPresets.forEach(([otherId]) => byId(otherId)?.classList.toggle("is-active", otherId === id));
     });
   });
+  byId("brain-view-lateral")?.classList.add("is-active");
 
   window.addEventListener("organism:snapshot", (event) => {
     const payload = event.detail || {};
