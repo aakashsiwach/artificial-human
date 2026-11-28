@@ -955,14 +955,25 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
 
     @app.delete("/consents/{consent_id}")
     def revoke_consent(consent_id: str) -> dict[str, bool]:
-        changed = get_organism().memory.revoke_consent(get_organism().owner_id, consent_id)
+        organism_ref = get_organism()
+        linked_identity_records = [
+            item for item in organism_ref.memory.list(organism_ref.owner_id, limit=500)
+            if item.metadata.get("identity_consent_id") == consent_id
+            and item.metadata.get("identity_enrollment") is True
+        ]
+        changed = organism_ref.memory.revoke_consent(organism_ref.owner_id, consent_id)
         if not changed:
             raise HTTPException(status_code=404, detail="Active consent not found")
-        organism_ref = get_organism()
         organism_ref.cognitive_memory.forget_consent(organism_ref.owner_id, consent_id)
         organism_ref.cognitive_brain.clear_owner_sessions(organism_ref.owner_id)
         organism_ref.sleep.clear_consent(organism_ref.owner_id, consent_id)
         organism_ref.schema_extraction.clear_consent(organism_ref.owner_id, consent_id)
+        for record in linked_identity_records:
+            organism_ref.memory.delete(organism_ref.owner_id, record.id)
+            organism_ref.memory.revoke_consent(organism_ref.owner_id, record.consent_id)
+            organism_ref.cognitive_memory.forget_consent(organism_ref.owner_id, record.consent_id)
+            organism_ref.sleep.clear_consent(organism_ref.owner_id, record.consent_id)
+            organism_ref.schema_extraction.clear_consent(organism_ref.owner_id, record.consent_id)
         return {"revoked": True}
 
     @app.post("/memories", status_code=201)
