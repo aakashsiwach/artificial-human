@@ -269,3 +269,14 @@ def test_neural_visualization_snapshot_matches_live_lif_topology_and_learning_st
     assert isinstance(activity["spikes"], list)
     assert after["changed_synapse_count"] >= 0
     assert after["total_absolute_weight_change"] >= 0.0
+
+
+def test_reset_clears_last_neural_visualization_activity() -> None:
+    loop = OrganismLoop()
+    loop.tick()
+    assert loop.snapshot()["neural"]["last_activity"]
+
+    loop.reset()
+    snapshot = loop.snapshot()
+    assert snapshot["neural"]["last_activity"] == {}
+    assert snapshot["neural"]["network"]["simulation_step"] == 0
