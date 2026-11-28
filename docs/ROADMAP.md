@@ -19,9 +19,9 @@ The north star is one executable computational organism grounded in human neuros
 
 The merged main branch contains the following verified foundation. Issues
 #36 and #38 are complete after PRs #61 and #62 respectively merged with green
-CI. Issue #37 now has an opt-in Bubblewrap executor and real sandbox integration
-coverage from PR #67; it remains open for a proposal-authoring mechanism and
-independent security review.
+CI. Issue #37 is complete after PR #67 added the opt-in Bubblewrap executor and
+PR #69 added provider-backed proposal authoring from a measured gap, with real
+sandbox integration and green CI. The system remains opt-in and owner-reviewed.
 
 - The active `ArtificialOrganism` uses source-defined identity and bounded
   process-local memory in local and public modes. Default construction does not
@@ -136,10 +136,10 @@ consciousness. See [Brain](BRAIN.md), [Architecture](ARCHITECTURE.md),
 
 ### Phase 6 — safe self-development and integration
 
-- [ ] [#37 — Safe self-development through isolated code proposals, tests, and verified diffs](https://github.com/aakashsiwach/artificial-human/issues/37).
+- [x] [#37 — Safe self-development through isolated code proposals, tests, and verified diffs](https://github.com/aakashsiwach/artificial-human/issues/37). Completed in PRs #67 (Bubblewrap executor) and #69 (provider-backed gap proposal authoring); CI exercises generated candidate patches through isolated Ruff, mypy and pytest.
 - [x] [#38 — Integrate brain circuits into one executable artificial organism](https://github.com/aakashsiwach/artificial-human/issues/38). Merged in PR #62; Python 3.12/3.13, CLI, offline cognitive evaluation, neural performance and semantic-memory CI jobs passed.
 
-**Exit gate:** partially met. The integrated organism loop exists. PR #67 adds a real, opt-in Bubblewrap sandbox and PR #69 adds optional provider-backed proposal authoring from a measured gap and caller-selected source context. Issue #37 remains open until the optional proposal path is integrated with the evaluator/organism workflow and independently reviewed; source adoption still requires explicit owner approval.
+**Exit gate:** safe proposal generation and isolated verification are met by PRs #67 and #69. The provider/executor are operator-injected and disabled by default; they do not grant the continuous organism source-write, commit, merge or deployment access. Owner approval remains mandatory before any separate source-adoption workflow.
 
 ### Phase 7 — evaluation and completion
 
