@@ -45,8 +45,10 @@ occupancy grid at 0.05-unit resolution. Occupied cells are inflated by the
 simulated body radius and a 0.04-unit safety margin. Eight-connected A* plans
 the route, prevents diagonal corner cutting, and simplifies only
 line-of-sight-clear path segments. The grid is refined as further observations
-arrive during the episode; the current static single-obstacle route is fixed
-for that episode.
+arrive during the episode. An obstacle-aware route is recomputed every eight
+simulation ticks from the latest sensor-built map and estimated body pose; the
+replanner is bounded by the 41×41 map and the fixed episode budget. The direct
+path baseline deliberately does not invoke obstacle-aware replanning.
 
 The observation drives a bounded recurrent LIF sensory input; spike counts
 and state transitions are recorded. The controller computes motor commands
@@ -80,11 +82,11 @@ task's scores.
 This task demonstrates only a bounded synthetic navigation experiment. It
 does not establish physical sensor integration, real-world actuation,
 biological fidelity, human-like cognition or consciousness. The current mapping task has one static obstacle and an omnidirectional
-range/bearing sensor with direct obstacle-radius output. It does not model
-occlusion, multiple objects, sensor dropout, moving obstacles, or map
-confidence. The route is generated from the initial observation and held for
-the episode while the map estimate continues to refine; dynamic replanning
-for newly appearing obstacles is not implemented. Motor decisions are not
-decoded from LIF spikes. Multi-obstacle SLAM, dynamic replanning, closed-loop
-learning and independent behavioural validation remain future work under the
-living-organism completion gate.
+range/bearing sensor with direct obstacle-radius output. Periodic replanning
+handles updated pose/map estimates for this static task; it does not detect
+newly appearing or moving obstacles. The simulator does not model occlusion,
+multiple objects, sensor dropout, or calibrated map confidence. Motor decisions
+are not decoded from LIF spikes. Multi-obstacle SLAM, moving-obstacle tracking,
+learned sensorimotor control, physical sensor/actuator integration, and
+independent behavioural validation remain future work under the living-organism
+completion gate.
