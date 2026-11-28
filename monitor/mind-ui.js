@@ -454,14 +454,23 @@
   }
 
   function drawAnatomyLabels() {
+    const landmarks = [
+      ["FRONTAL", [0.60, 0.26, 0.02]],
+      ["PARIETAL", [0.08, 0.60, 0.02]],
+      ["OCCIPITAL", [-0.66, 0.18, 0.02]],
+      ["TEMPORAL", [-0.12, -0.10, 0.54]],
+      ["CEREBELLUM", [-0.57, -0.55, 0.10]],
+      ["BRAINSTEM", [-0.20, -0.88, 0.02]]
+    ];
     ctx.save();
     ctx.font = "8px ui-monospace, monospace";
-    ctx.fillStyle = "rgba(196,207,207,.65)";
-    ctx.fillText("FRONTAL", pixelWidth * 0.70, pixelHeight * 0.16);
-    ctx.fillText("PARIETAL", pixelWidth * 0.48, pixelHeight * 0.10);
-    ctx.fillText("OCCIPITAL", pixelWidth * 0.13, pixelHeight * 0.27);
-    ctx.fillText("TEMPORAL", pixelWidth * 0.20, pixelHeight * 0.67);
-    ctx.fillText("CEREBELLUM", pixelWidth * 0.12, pixelHeight * 0.84);
+    landmarks.forEach(([label, point]) => {
+      const projected = project(point);
+      ctx.fillStyle = "rgba(19,29,35,.78)";
+      ctx.fillRect(projected.x - 2, projected.y - 10, label.length * 5.3 + 6, 13);
+      ctx.fillStyle = "rgba(229,235,226,.9)";
+      ctx.fillText(label, projected.x + 1, projected.y - 1);
+    });
     ctx.restore();
   }
 
@@ -715,6 +724,20 @@
       const slider = byId("brain-zoom");
       if (slider) slider.value = String(zoom);
     }, {passive:false});
+    canvas.addEventListener("keydown", (event) => {
+      const key = event.key;
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "Home"].includes(key)) return;
+      event.preventDefault();
+      if (key === "ArrowLeft") yaw -= 0.12;
+      else if (key === "ArrowRight") yaw += 0.12;
+      else if (key === "ArrowUp") pitch = Math.min(1.15, pitch + 0.10);
+      else if (key === "ArrowDown") pitch = Math.max(-0.75, pitch - 0.10);
+      else if (key === "+" || key === "=") zoom = Math.min(1.45, zoom + 0.06);
+      else if (key === "-") zoom = Math.max(0.72, zoom - 0.06);
+      else if (key === "Home") { yaw = -0.52; pitch = 0.16; zoom = 1; }
+      const control = byId("brain-zoom");
+      if (control) control.value = String(zoom);
+    });
     canvas.addEventListener("click", (event) => {
       const rect = canvas.getBoundingClientRect();
       const x = event.clientX - rect.left, y = event.clientY - rect.top;
