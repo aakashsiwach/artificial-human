@@ -27,7 +27,13 @@ def test_mtech_advanced_topics_are_separated_from_undergraduate_core() -> None:
     results = search_higher_education("approximation algorithms complexity", program="mtech-cse")
     assert results
     assert results[0].id == "he-advanced-algorithms"
-    assert results[0].level == "common-core"
+    assert results[0].level == "advanced"
+
+
+def test_mtech_advanced_topics_can_be_filtered_by_level() -> None:
+    results = search_higher_education("parallel systems performance", program="mtech-cse", level="advanced")
+    assert results
+    assert all(item.level == "advanced" for item in results)
 
 
 def test_mca_retrieves_research_methodology() -> None:
