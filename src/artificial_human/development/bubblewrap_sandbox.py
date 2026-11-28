@@ -132,10 +132,9 @@ def main():
     resource.setrlimit(resource.RLIMIT_AS, (per_process_memory, per_process_memory))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
-    try:
-        resource.setrlimit(resource.RLIMIT_NPROC, (max_processes, max_processes))
-    except (AttributeError, OSError, ValueError):
-        pass
+    # If the process cap cannot be installed, abort this check. Continuing
+    # without it would invalidate the aggregate address-space bound above.
+    resource.setrlimit(resource.RLIMIT_NPROC, (max_processes, max_processes))
 
     project = Path("/workspace/project")
     shutil.copytree("/staging", project, symlinks=False)
@@ -176,6 +175,10 @@ def main():
         "RUFF_CACHE_DIR": "/tmp/ruff-cache",
         "MYPY_CACHE_DIR": "/tmp/mypy-cache",
         "RAYON_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "NUMEXPR_NUM_THREADS": "1",
     }
     os.execve(command[0], command, env)
 
