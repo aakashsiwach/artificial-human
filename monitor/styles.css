@@ -325,3 +325,12 @@ body{background:#070d14;color:var(--text-1)}
 
 .brain-canvas:focus-visible{outline:2px solid var(--signal-active);outline-offset:-4px}
 .brain-canvas-hint{z-index:1}
+
+.synapse-index{padding:10px;border:1px solid #3c4b4d;border-radius:8px;background:#111e27;min-width:0}
+.selected-synapse{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.selected-synapse>b{font-size:10px;color:#e9e1c9;overflow-wrap:anywhere}
+.selected-synapse code{font:8px var(--mono);color:#94aaa6}
+.synapse-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:9px;max-height:190px;overflow:auto;padding-right:2px}
+.synapse-chip .neuron-chip-dot.excitatory{background:#74cdb0}
+.synapse-chip .neuron-chip-dot.inhibitory{background:#b6a4d4}
+@media(max-width:680px){.synapse-list{max-height:225px}}
