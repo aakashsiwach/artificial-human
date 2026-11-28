@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 
 import pytest
 
@@ -189,3 +190,54 @@ def test_tick_exception_transitions_runtime_to_failed_and_can_be_reset(monkeypat
     runtime.reset()
     assert runtime.snapshot().state is RuntimeState.STOPPED
     assert runtime.snapshot().last_error is None
+
+
+def test_5000_tick_soak_is_deterministic_and_keeps_every_state_bound() -> None:
+    def run_soak() -> tuple[dict[str, object], dict[str, object]]:
+        runtime = ContinuousOrganismRuntime()
+        for completed in range(1, 6):
+            runtime.run_ticks(1_000)
+            snapshot = runtime.snapshot()
+            organism = snapshot.organism
+            neural = organism["neural"]
+            working_memory = organism["working_memory"]
+
+            assert snapshot.tick_count == completed * 1_000
+            assert snapshot.state is RuntimeState.STOPPED
+            assert snapshot.health is RuntimeHealth.STABLE
+            assert snapshot.pending_events == 0
+            assert snapshot.dropped_events == 0
+            assert snapshot.overload_count == 0
+            assert snapshot.last_error is None
+            assert organism["episodes"] == 128
+            assert organism["episode_count"] >= completed * 1_000
+            assert len(snapshot.recent_trace) == 128
+            assert snapshot.recent_trace[-1].tick_index == completed * 1_000
+            assert working_memory["item_count"] <= working_memory["capacity"] == 7
+            assert neural["neuron_count"] == 12
+            assert neural["synapse_count"] <= 16
+            assert neural["simulation_step"] >= completed * 2_000
+            assert all(math.isfinite(weight) for weight in organism["weights"])
+            assert math.isfinite(organism["position"])
+
+            neural_state = runtime.organism.neural_simulation.snapshot().as_dict()
+            assert neural_state["pending_events"] <= neural_state["queue_capacity"]
+            assert neural_state["neuron_count"] == 12
+            assert neural_state["synapse_count"] <= 16
+            for neuron in neural_state["neuron_states"]:
+                assert math.isfinite(neuron["membrane_potential_mV"])
+                assert neuron["spike_count"] >= 0
+
+        final = runtime.snapshot()
+        final_neural = runtime.organism.neural_simulation.snapshot().as_dict()
+        return final.organism, final_neural
+
+    first_organism, first_neural = run_soak()
+    second_organism, second_neural = run_soak()
+
+    assert first_organism == second_organism
+    assert first_neural == second_neural
+    assert first_organism["tick"] == 5_000
+    assert first_organism["episodes"] == 128
+    assert first_neural["step_index"] >= 10_000
+
