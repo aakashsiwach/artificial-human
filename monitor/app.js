@@ -184,6 +184,7 @@
     dashboard.hidden = false;
     setConnection("connected", " CONNECTED");
     refreshButton.disabled = false;
+    window.dispatchEvent(new CustomEvent("organism:overview", {detail: payload}));
     window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
   };
 
