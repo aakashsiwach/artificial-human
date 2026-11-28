@@ -16,6 +16,14 @@ After sign-in, the initial dashboard loads through the authenticated /monitor/ov
 
 A selectable neuron inspector shows the exact runtime values, and an anatomical orientation board classifies named regions as partial or dormant. **No cortical lobe, hippocampus, cerebellum, brainstem, hypothalamus, or insula is claimed to be implemented as a biological or region-specific circuit.** Display mappings are approximate labels; only the named source-defined 12-unit LIF network and its actual synapses are live in this view. The model does not expose prompts, personal memory content or conversations.
 
+#### Visual research basis
+
+- [NCBI Bookshelf — The External Anatomy of the Brain: Some General Points](https://www.ncbi.nlm.nih.gov/books/NBK11138/) describes the two cerebral hemispheres, the cerebellum and brainstem, and the folded cortical surface: gyri are ridges and sulci are grooves. It also notes that different anatomical views are useful for appreciating structure.
+- [Allen Human Reference Atlas 3D v2](https://alleninstitute.github.io/CCF-MAP/descriptions/human_ccf.html) provides a spatial reference framework and parcellations for adult human cortical and subcortical anatomy.
+- [NCBI Neuroanatomy — Cerebral Hemisphere](https://www.ncbi.nlm.nih.gov/books/NBK549789/) outlines the hemispheres, four cerebral lobes, and folded cortex.
+
+The UI therefore includes hemispheric separation, folded cortical surfaces, cerebellar folia-like texture, a brainstem form, and lateral/frontal/medial/superior camera presets. The geometry is a locally generated visualization mesh, not the Allen atlas, an MRI-derived surface, a patient image, or a biological connectome. Anatomical labels and 12 computational nodes are only approximate display overlays.
+
 ### Developing
 
 The Developing tab contains:
