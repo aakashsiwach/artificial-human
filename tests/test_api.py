@@ -79,3 +79,16 @@ def test_identity_enrollment_rejects_unexpected_image_payload(tmp_path) -> None:
     })
     assert response.status_code == 422
 
+
+
+def test_revoking_identity_consent_also_deletes_its_text_memory(tmp_path) -> None:
+    organism = ArtificialOrganism(owner_id="identity-owner", database_path=tmp_path / "identity.sqlite3")
+    client = TestClient(create_app(organism))
+    created = client.post("/identity/enrollment", json={
+        "display_name": "Owner", "description": "", "asserted_identity": True,
+        "consent_confirmed": True,
+    }).json()
+    revoked = client.delete(f"/consents/{created['identity_consent_id']}")
+    assert revoked.status_code == 200
+    assert client.get("/identity/enrollment").json() == []
+    assert client.get("/memories").json() == []
