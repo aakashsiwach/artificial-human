@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Protocol
 from pathlib import PurePosixPath
 
-from artificial_human.brain.providers.base import ChatMessage, ChatProvider
+from artificial_human.brain.providers.base import ChatMessage, ChatProvider, Generation
 
 
 _ALLOWED_CHECKS = frozenset({"ruff check .", "mypy src", "pytest -q"})
@@ -524,6 +524,8 @@ class SafeSelfDevelopment:
             temperature=0.1,
             max_tokens=6_000,
         )
+        if not isinstance(generation, Generation):
+            raise ValueError("proposal author returned an invalid generation object")
         if (
             not isinstance(generation.content, str)
             or not generation.content.strip()
@@ -552,7 +554,10 @@ class SafeSelfDevelopment:
         )
         if not any(path.startswith("src/") for path in proposal.file_paths):
             raise ValueError("generated proposal must include a source-code change")
-        if not any(path.startswith("tests/") for path in proposal.file_paths):
+        if not any(
+            path.startswith("tests/test_") or path.endswith("_test.py")
+            for path in proposal.file_paths
+        ):
             raise ValueError("generated proposal must include a regression test under tests/")
         if any(
             path.startswith("src/") and path not in context_paths
