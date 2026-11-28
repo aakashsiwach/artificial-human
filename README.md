@@ -18,7 +18,7 @@ The goal is not to wrap a language model around a database and call it a brain. 
 | Surface | URL | What it is |
 | --- | --- | --- |
 | Project website | [aakashsiwach.github.io/artificial-human](https://aakashsiwach.github.io/artificial-human/) | Public project overview, architecture, implementation status, deployment links, and documentation index |
-| Control Room (Vercel) | [artificial-human-control-room.vercel.app](https://artificial-human-control-room.vercel.app) | Owner-authenticated dashboard for developmental snapshots, system status, and the optional interactive cognitive interface |
+| Control Room (Vercel) | [artificial-human-control-room.vercel.app](https://artificial-human-control-room.vercel.app) | Owner-authenticated Control Room with a rotatable anatomy-inspired 3D brain, live LIF neuron/synapse overlay, learning metrics, and explicit active/partial/dormant implementation status |
 | Backend API (Render) | [artificial-human-monitor-api.onrender.com](https://artificial-human-monitor-api.onrender.com) | FastAPI service used by the Control Room |
 | API health | [artificial-human-monitor-api.onrender.com/health](https://artificial-human-monitor-api.onrender.com/health) | Render health-check endpoint |
 
@@ -321,9 +321,9 @@ Licensed under **Apache-2.0**. See [LICENSE](LICENSE).
 
 ## Brain-first Control Room
 
-The Control Room opens on the neural core rather than a metrics dashboard:
+The Control Room opens on an interactive neural workbench:
 
-- **Brain** — the first public and authenticated view. It displays an abstract animated neural illustration, not a brain scan, connectome, or literal rendering of neural activity.
+- **Brain** — the same movable anatomy-inspired 3D surface appears on the public landing page and after owner sign-in. The signed-in view overlays the actual source-defined LIF network: 12 live neuron states, their current synaptic connections/weights/polarities, recent spikes, changed synaptic weights, experience count, simulation time and the latest sensory/action outcome. Drag to rotate, scroll or use the slider to zoom, select a neuron to inspect its membrane/spike state, and toggle connection/neuron overlays. The geometry is procedural and anatomical-inspired; it is not a scan, atlas mesh, biological connectome, or claim that the named cortical regions are implemented.
 - **Developing** — shows a read-only activity stream derived from runtime counters, source-verified active/partial/dormant module status, and the existing developmental simulator snapshot. The moving stream visualises observed state; it does not show code being rewritten.
 - **Other** — developer tools, repository and CI links, Render/Vercel targets, local commands, API references, and owner-only operator utilities.
 
