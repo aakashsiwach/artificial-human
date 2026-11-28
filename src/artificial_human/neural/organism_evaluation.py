@@ -152,6 +152,7 @@ def _planar_navigation_summary(runs: tuple[dict[str, object], ...]) -> dict[str,
 def _planar_run_summary(
     *, seed: int, sensor_noise_std: float, feedback_delay_steps: int,
     obstacle_avoidance: bool,
+    compensate_delayed_motion: bool = True,
 ) -> dict[str, object]:
     result = run_planar_navigation_task(
         seed=seed,
@@ -159,6 +160,7 @@ def _planar_run_summary(
         sensor_noise_std=sensor_noise_std,
         feedback_delay_steps=feedback_delay_steps,
         obstacle_avoidance=obstacle_avoidance,
+        compensate_delayed_motion=compensate_delayed_motion,
     )
     return {
         "seed": result.seed,
@@ -172,6 +174,7 @@ def _planar_run_summary(
         "final_position": result.final_position,
         "final_velocity": result.final_velocity,
         "neural_spike_count": result.neural_spike_count,
+        "delay_compensation_enabled": result.delay_compensation_enabled,
         "modality_event_counts": dict(result.modality_event_counts),
     }
 
@@ -303,7 +306,14 @@ def run_organism_evaluation(
         planar_noisy_delayed = tuple(
             _planar_run_summary(
                 seed=seed, sensor_noise_std=0.01, feedback_delay_steps=2,
-                obstacle_avoidance=True,
+                obstacle_avoidance=True, compensate_delayed_motion=True,
+            )
+            for seed in seeds
+        )
+        planar_stale_observation = tuple(
+            _planar_run_summary(
+                seed=seed, sensor_noise_std=0.01, feedback_delay_steps=2,
+                obstacle_avoidance=True, compensate_delayed_motion=False,
             )
             for seed in seeds
         )
@@ -341,9 +351,11 @@ def run_organism_evaluation(
             "planar_embodiment": {
                 "obstacle_aware_waypoint_controller": _planar_navigation_summary(planar_guided),
                 "direct_path_baseline": _planar_navigation_summary(planar_direct),
-                "noisy_delayed_feedback": _planar_navigation_summary(planar_noisy_delayed),
+                "noisy_delayed_feedback_with_motion_compensation": _planar_navigation_summary(planar_noisy_delayed),
+                "noisy_delayed_stale_observation_baseline": _planar_navigation_summary(planar_stale_observation),
                 "interpretation": (
-                    "Synthetic planar task only. Controller uses known simulator obstacle geometry; "
+                    "Synthetic planar task only. Delayed-observation compensation replays only the known motor-command history through the declared inertial equations; "
+                    "the uncompensated comparison keeps stale state estimates. Controller uses known simulator obstacle geometry; "
                     "LIF spikes are recorded but are not decoded into motor commands. "
                     "Failures remain visible and are never excluded from summary rates."
                 ),

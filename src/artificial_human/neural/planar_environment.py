@@ -211,6 +211,7 @@ class PlanarNavigationResult:
     obstacle_avoidance: bool
     sensor_noise_std: float
     feedback_delay_steps: int
+    delay_compensation_enabled: bool
     success: bool
     steps: int
     collision_count: int
@@ -288,6 +289,7 @@ def run_planar_navigation_task(
     sensor_noise_std: float = 0.0,
     feedback_delay_steps: int = 0,
     obstacle_avoidance: bool = True,
+    compensate_delayed_motion: bool = True,
 ) -> PlanarNavigationResult:
     """Run a repeatable 2D sensory/motor episode and retain every outcome.
 
@@ -295,7 +297,10 @@ def run_planar_navigation_task(
     interoception supplies remaining episode budget. A small recurrent LIF
     circuit receives a bounded sensory drive each tick. The explicit waypoint
     controller selects motor commands; LIF spikes are measured, not decoded as
-    motor commands. Delayed/noisy failures remain in the returned result.
+    motor commands. When enabled, delayed observations are advanced through
+    the known inertial dynamics using the intervening motor-command history.
+    Contact/collision information is not inferred during this extrapolation;
+    it arrives through the delayed touch observation.
     """
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed must be an integer")
@@ -320,6 +325,8 @@ def run_planar_navigation_task(
         raise ValueError("feedback_delay_steps must be an integer in [0, 8]")
     if not isinstance(obstacle_avoidance, bool):
         raise ValueError("obstacle_avoidance must be a boolean")
+    if not isinstance(compensate_delayed_motion, bool):
+        raise ValueError("compensate_delayed_motion must be a boolean")
 
     from artificial_human.neural.circuits import build_recurrent_microcircuit
 
@@ -341,6 +348,12 @@ def run_planar_navigation_task(
     feedback_history: deque[PlanarSensorFrame] = deque(
         (initial_frame for _ in range(feedback_delay_steps)),
         maxlen=feedback_delay_steps + 1,
+    )
+    # Commands issued since the timestamp of the delayed observation. Replaying
+    # this bounded history predicts current motion without consulting the
+    # simulator's hidden current position.
+    command_history: deque[tuple[float, float]] = deque(
+        maxlen=feedback_delay_steps
     )
 
     waypoint_index = 0
@@ -378,6 +391,17 @@ def run_planar_navigation_task(
             0.35 * frame.vision_position[0] + 0.65 * frame.proprioception[0],
             0.35 * frame.vision_position[1] + 0.65 * frame.proprioception[1],
         )
+        sensed_velocity = frame.proprioception[2:]
+        if compensate_delayed_motion:
+            for past_command in command_history:
+                sensed_velocity = (
+                    0.72 * sensed_velocity[0] + 0.16 * past_command[0],
+                    0.72 * sensed_velocity[1] + 0.16 * past_command[1],
+                )
+                estimated_position = (
+                    estimated_position[0] + sensed_velocity[0],
+                    estimated_position[1] + sensed_velocity[1],
+                )
         while (
             waypoint_index < len(waypoints) - 1
             and _distance(estimated_position, waypoints[waypoint_index]) <= 0.08
@@ -400,7 +424,6 @@ def run_planar_navigation_task(
         speed = min(0.11, target_distance * 0.55)
         speed *= 0.75 + 0.25 * frame.interoception_remaining
         desired_velocity = (direction_x * speed, direction_y * speed)
-        sensed_velocity = frame.proprioception[2:]
         command = (
             _clamp((desired_velocity[0] - 0.72 * sensed_velocity[0]) / 0.16, -1.0, 1.0),
             _clamp((desired_velocity[1] - 0.72 * sensed_velocity[1]) / 0.16, -1.0, 1.0),
@@ -422,6 +445,7 @@ def run_planar_navigation_task(
 
         previous_position = environment.state.position
         transition = environment.step(command)
+        command_history.append(transition.command)
         path_length += _distance(previous_position, transition.current.position)
         last_touch = transition.collided
         success = transition.reached_goal
@@ -459,6 +483,7 @@ def run_planar_navigation_task(
         obstacle_avoidance=obstacle_avoidance,
         sensor_noise_std=float(sensor_noise_std),
         feedback_delay_steps=feedback_delay_steps,
+        delay_compensation_enabled=compensate_delayed_motion,
         success=success,
         steps=final_state.tick,
         collision_count=environment.collision_count,

@@ -12,16 +12,19 @@ Run the consolidated offline report from the repository root:
 
     python scripts/evaluate_organism.py --output benchmark-output/organism-evaluation.json
 
-The JSON includes a planar embodiment section with three separately
+The JSON includes a planar embodiment section with four separately
 reported conditions:
 
 - **Obstacle-aware waypoint controller:** deterministic 2D navigation around
   the obstacle.
 - **Direct-path baseline:** the same task without obstacle-aware waypoints.
   Collisions and failures are retained in the report.
-- **Noisy/delayed stress condition:** adds synthetic sensor noise and delayed
-  observations. A failed run is evidence about current robustness, not a
-  result to discard.
+- **Noisy/delayed with motion compensation:** adds synthetic sensor noise and
+  delayed observations, then advances the delayed estimate using the exact
+  intervening motor commands and the declared inertial equations.
+- **Stale-observation baseline:** runs the same noisy/delayed task without
+  motion compensation. Failures remain evidence about controller robustness
+  and are never discarded.
 
 ## Sensor and neural path
 
@@ -35,7 +38,12 @@ Each simulated tick exposes four explicit synthetic channels:
 Vision and proprioception are fused to estimate planar position. The
 observation drives a bounded recurrent LIF sensory input; spike counts and
 state transitions are recorded. The waypoint controller currently computes
-the motor command from the fused position and proprioceptive velocity.
+the motor command from the fused position and proprioceptive velocity. When
+motion compensation is enabled, it propagates that delayed estimate through
+the bounded history of motor commands using the simulator's declared
+inertial equations. This estimator does not consult hidden current simulator
+state. Collision outcomes are not predicted during propagation; contact is
+reported by the delayed touch channel.
 Individual LIF spikes do not directly select motor commands, and the
 waypoint controller is not a learned neural policy.
 
@@ -49,9 +57,11 @@ state. No physical sensor, camera, microphone, actuator, database, LLM or
 external service is accessed.
 
 The report keeps per-seed outcomes, collisions, path length, final distance,
-minimum obstacle clearance, modality counts and LIF activity. The direct
-baseline and noisy/delayed stress runs are not combined with the older
-one-dimensional task's scores.
+minimum obstacle clearance, modality counts and LIF activity. The motion-
+compensated and stale-observation noisy/delayed conditions use identical
+seeds and noise levels so their outcomes can be compared. The direct
+baseline and planar tasks are not combined with the older one-dimensional
+task's scores.
 
 ## Limitations and next gates
 

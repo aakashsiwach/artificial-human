@@ -30,9 +30,11 @@ def test_organism_evaluation_reports_fixed_seed_baselines_and_ablations() -> Non
     planar = report["planar_embodiment"]
     assert len(planar["obstacle_aware_waypoint_controller"]["runs"]) == 1
     assert len(planar["direct_path_baseline"]["runs"]) == 1
-    assert len(planar["noisy_delayed_feedback"]["runs"]) == 1
+    assert len(planar["noisy_delayed_feedback_with_motion_compensation"]["runs"]) == 1
+    assert len(planar["noisy_delayed_stale_observation_baseline"]["runs"]) == 1
     assert planar["obstacle_aware_waypoint_controller"]["successes"] in (0, 1)
-    assert planar["noisy_delayed_feedback"]["failure_count"] >= 0
+    assert planar["noisy_delayed_feedback_with_motion_compensation"]["failure_count"] >= 0
+    assert planar["noisy_delayed_stale_observation_baseline"]["failure_count"] >= 0
     assert report["resources"]["total_wall_seconds"] >= 0.0
     assert "consciousness" in " ".join(report["limitations"])
 

@@ -71,6 +71,8 @@ def test_planar_noisy_delayed_run_is_reproducible_and_keeps_failures_visible() -
     second = run_planar_navigation_task(**options)
 
     assert first == second
+    assert first.success is True
+    assert first.delay_compensation_enabled is True
     assert first.steps <= 240
     assert first.final_distance >= 0.0
     assert first.collision_count >= 0
@@ -87,6 +89,7 @@ def test_planar_noisy_delayed_run_is_reproducible_and_keeps_failures_visible() -
         ({"sensor_noise_std": float("inf")}, "sensor_noise_std"),
         ({"feedback_delay_steps": 9}, "feedback_delay_steps"),
         ({"obstacle_avoidance": 1}, "obstacle_avoidance"),
+        ({"compensate_delayed_motion": 1}, "compensate_delayed_motion"),
     ],
 )
 def test_planar_navigation_rejects_invalid_or_unbounded_configuration(
@@ -102,3 +105,25 @@ def test_obstacle_geometry_rejects_overlapping_body_and_goal() -> None:
             initial_position=(0.0, 0.0),
             obstacle=PlanarObstacle(center=(0.0, 0.0), radius=0.2),
         )
+
+
+def test_delay_compensation_improves_noisy_delayed_navigation_over_stale_state() -> None:
+    for seed in (17, 23, 41):
+        compensated = run_planar_navigation_task(
+            seed=seed,
+            sensor_noise_std=0.01,
+            feedback_delay_steps=2,
+            compensate_delayed_motion=True,
+        )
+        uncompensated = run_planar_navigation_task(
+            seed=seed,
+            sensor_noise_std=0.01,
+            feedback_delay_steps=2,
+            compensate_delayed_motion=False,
+        )
+
+        assert compensated.success is True
+        assert uncompensated.success is False
+        assert compensated.collision_count <= uncompensated.collision_count
+        assert compensated.final_distance < uncompensated.final_distance
+        assert compensated.path_length < uncompensated.path_length
