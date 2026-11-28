@@ -593,6 +593,8 @@
         throw new Error(payload.detail || "Live neural telemetry returned HTTP " + response.status + ".");
       }
       window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
+      setConnection("connected", " CONNECTED");
+      setError("");
     } catch (error) {
       setConnection("failed", " NEURAL FEED ISSUE");
       setError(error instanceof Error ? error.message : "Unable to refresh live neural telemetry.");
