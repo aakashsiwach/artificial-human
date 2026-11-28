@@ -33,7 +33,60 @@
    <div><span class="eyebrow">ARTIFICIAL HUMAN · NEURAL CORE</span><h1>See the code <em>come alive.</em></h1><p>Rotate the anatomical-inspired model. Sign in to inspect live neural activity and learning from the running LIF network.</p></div>
    <span class="home-state"><i></i> MODEL PREVIEW</span>
   </div>
-  <div id="public-brain-host" class="brain-visual-host"></div>
+  <div id="public-brain-host" class="brain-visual-host"><div id="brain-visual" class="neural-workbench">
+  <div class="workbench-heading">
+   <div><p class="eyebrow">NEURAL SUBSTRATE · LIVE OBSERVABILITY</p><h2>Artificial Human <em>brain model</em></h2><p class="workbench-intro">Anatomy-inspired surface with the source-defined LIF network mapped onto it. Rotate, zoom, and select any implemented neuron.</p></div>
+   <span id="brain-live-badge" class="brain-live-badge preview">PREVIEW</span>
+  </div>
+  <div class="workbench-toolbar" aria-label="Brain model controls">
+   <button id="brain-rotate" class="brain-control is-active" type="button" aria-pressed="true">AUTO ROTATE · ON</button>
+   <button id="brain-connections" class="brain-control is-active" type="button" aria-pressed="true">SYNAPSES</button>
+   <button id="brain-neurons" class="brain-control is-active" type="button" aria-pressed="true">NEURONS</button>
+   <button id="brain-reset" class="brain-control" type="button">RESET VIEW</button>
+   <label class="brain-zoom-control" for="brain-zoom">ZOOM <input id="brain-zoom" type="range" min="0.72" max="1.45" value="1" step="0.01"></label>
+   <span id="brain-simulation-time" class="brain-sim-time">SIGN IN TO LOAD LIVE NETWORK</span>
+  </div>
+  <div class="workbench-grid">
+   <div class="brain-stage-card">
+    <div class="brain-canvas-wrap">
+     <canvas id="brain-canvas" class="brain-canvas" role="img" aria-label="Interactive rotatable 3D anatomy-inspired model with live computational neural units. Drag to rotate, use the mouse wheel to zoom, and select a neuron to inspect it."></canvas>
+     <div class="brain-canvas-hint"><span>DRAG TO ROTATE</span><span>SCROLL TO ZOOM</span><span>SELECT A NODE</span></div>
+    </div>
+    <div class="brain-legend">
+     <span><i class="legend-dot neuron-dot"></i> Active / spiking neuron</span>
+     <span><i class="legend-line excitatory-line"></i> Excitatory synapse</span>
+     <span><i class="legend-line inhibitory-line"></i> Inhibitory synapse</span>
+     <span><i class="legend-dot learning-dot"></i> Changed synaptic weight</span>
+    </div>
+   </div>
+   <aside class="brain-inspector">
+    <div class="inspector-title"><div><p class="eyebrow">OBSERVED MODEL STATE</p><h3>Neural activity</h3></div><span class="inspector-readonly">READ ONLY</span></div>
+    <div class="brain-metric-grid">
+     <article><span>NEURONS</span><strong id="brain-neuron-count">—</strong></article>
+     <article><span>SYNAPSES</span><strong id="brain-synapse-count">—</strong></article>
+     <article><span>TOTAL SPIKES</span><strong id="brain-spike-count">—</strong></article>
+     <article><span>EXPERIENCES</span><strong id="brain-experience-count">—</strong></article>
+     <article><span>CHANGED WEIGHTS</span><strong id="brain-learning-count">—</strong></article>
+     <article><span>PLASTICITY GATE</span><strong id="brain-plasticity-gate">—</strong></article>
+    </div>
+    <div class="learning-readout"><span>ABSOLUTE WEIGHT CHANGE</span><strong id="brain-weight-change">—</strong></div>
+    <p id="brain-activity-line" class="brain-activity-line">Sign in to load the live neural network. Public preview contains anatomy-inspired geometry only.</p>
+    <div class="selected-neuron-panel">
+     <p class="eyebrow">SELECTED NEURON</p>
+     <div id="selected-neuron" class="selected-neuron"><span>Waiting for runtime snapshot…</span></div>
+    </div>
+    <div class="neuron-index">
+     <div class="neuron-index-heading"><span class="eyebrow">SOURCE-DEFINED LIF UNITS</span><span class="inspector-readonly">12 MAX</span></div>
+     <div id="neuron-list" class="neuron-list"><span class="neuron-list-empty">Live unit list appears after sign-in.</span></div>
+    </div>
+   </aside>
+  </div>
+  <section class="region-board-section">
+   <div class="region-board-heading"><div><p class="eyebrow">ANATOMICAL ORIENTATION · IMPLEMENTATION STATUS</p><h3>What is mapped — and what is not</h3></div><p>Positions are visual guides, not anatomical localization claims.</p></div>
+   <div id="region-board" class="region-board"></div>
+  </section>
+  <p class="brain-science-note"><strong>Scientific boundary:</strong> cortical folds, cerebellum and brainstem are anatomical-inspired geometry. Live nodes and connections come from Artificial Human’s 12-neuron LIF network and its actual synapse weights. The cortical regions below are approximate display mappings; the software does not implement a complete cortex, cerebellum, hippocampus, hypothalamus or human brain.</p>
+ </div></div>
   <div class="brain-home-footer"><span>ANATOMY-INSPIRED FORM · NOT A BRAIN SCAN</span><span>12 MODEL NEURONS · LIVE DATA AFTER SIGN-IN</span></div>
  </section>
 </main>
