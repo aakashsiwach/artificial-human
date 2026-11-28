@@ -322,3 +322,6 @@ body{background:#070d14;color:var(--text-1)}
   .region-board{grid-template-columns:repeat(2,minmax(0,1fr))}
   .brain-view .brain-view-footer{justify-content:flex-start;flex-wrap:wrap;font-size:7px;letter-spacing:.6px}
 }
+
+.brain-canvas:focus-visible{outline:2px solid var(--signal-active);outline-offset:-4px}
+.brain-canvas-hint{z-index:1}
