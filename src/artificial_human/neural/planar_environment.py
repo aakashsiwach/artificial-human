@@ -538,6 +538,7 @@ def run_planar_navigation_task(
         if obstacle_avoidance
         else (environment.state.goal,)
     )
+    initial_route = route
     # Commands issued since the timestamp of the delayed observation. Replaying
     # this bounded history predicts current motion without consulting the
     # simulator's hidden current position.
@@ -597,6 +598,12 @@ def run_planar_navigation_task(
                     estimated_position[0] + sensed_velocity[0],
                     estimated_position[1] + sensed_velocity[1],
                 )
+        # The simulator is bounded, so keep the estimated pose inside the
+        # same workspace before using it as an A* grid coordinate.
+        estimated_position = (
+            _clamp(estimated_position[0], -_POSITION_LIMIT, _POSITION_LIMIT),
+            _clamp(estimated_position[1], -_POSITION_LIMIT, _POSITION_LIMIT),
+        )
         # Replan from the latest sensor-built map and estimated pose at a
         # bounded cadence. The planner never receives hidden simulator state.
         route_replanned = False
@@ -697,7 +704,9 @@ def run_planar_navigation_task(
         ),
         map_observation_count=occupancy_map.observation_count,
         occupied_cell_count=occupancy_map.occupied_cell_count,
-        planned_waypoints=route,
+        # Preserve the initial route for before/after evaluation; later
+        # route updates are represented by the per-tick trace/replan count.
+        planned_waypoints=initial_route,
         route_replan_count=route_replan_count,
         success=success,
         steps=final_state.tick,
