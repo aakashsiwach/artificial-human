@@ -39,3 +39,43 @@ def test_root_endpoint_explains_where_to_find_api_docs(tmp_path) -> None:
     assert response.json()["service"] == "Artificial Human"
     assert response.json()["docs"] == "/docs"
     assert response.json()["health"] == "/health"
+
+
+def test_owner_identity_enrollment_is_explicit_text_only_and_deletable(tmp_path) -> None:
+    organism = ArtificialOrganism(owner_id="identity-owner", database_path=tmp_path / "identity.sqlite3")
+    client = TestClient(create_app(organism))
+
+    denied = client.post("/identity/enrollment", json={
+        "display_name": "Owner", "description": "", "asserted_identity": False,
+        "consent_confirmed": True,
+    })
+    assert denied.status_code == 400
+
+    created = client.post("/identity/enrollment", json={
+        "display_name": "Owner", "description": "A description written by the owner.",
+        "asserted_identity": True, "consent_confirmed": True,
+    })
+    assert created.status_code == 201
+    payload = created.json()
+    assert payload["epistemic_status"] == "asserted"
+    assert payload["metadata"]["identity_asserted_by_owner"] is True
+    assert payload["metadata"]["visual_inference_used"] is False
+    assert payload["metadata"]["camera_frame_uploaded"] is False
+    assert payload["image_processed"] is False
+    assert len(client.get("/identity/enrollment").json()) == 1
+
+    deleted = client.delete(f"/identity/enrollment/{payload['id']}")
+    assert deleted.status_code == 200
+    assert client.get("/identity/enrollment").json() == []
+    assert client.get("/memories").json() == []
+
+
+def test_identity_enrollment_rejects_unexpected_image_payload(tmp_path) -> None:
+    organism = ArtificialOrganism(owner_id="identity-owner", database_path=tmp_path / "identity.sqlite3")
+    client = TestClient(create_app(organism))
+    response = client.post("/identity/enrollment", json={
+        "display_name": "Owner", "description": "", "asserted_identity": True,
+        "consent_confirmed": True, "image": "not-accepted",
+    })
+    assert response.status_code == 422
+
