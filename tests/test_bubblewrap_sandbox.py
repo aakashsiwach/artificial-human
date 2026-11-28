@@ -13,7 +13,7 @@ from artificial_human.development.bubblewrap_sandbox import (
     BubblewrapSandboxExecutor,
     BubblewrapUnavailable,
 )
-from artificial_human.development.self_development import SafeSelfDevelopment
+from artificial_human.development.self_development import EvaluationGap, SafeSelfDevelopment
 
 
 def _git(root: Path, *arguments: str) -> str:
@@ -98,7 +98,17 @@ def test_real_bubblewrap_runs_allowlisted_checks_in_isolated_tmpfs(
     host_only_file.write_text("must not enter the source archive", encoding="utf-8")
     monkeypatch.setenv("ARTIFICIAL_HUMAN_SANDBOX_SECRET_SENTINEL", "host-secret-not-mounted")
 
-    proposal = SafeSelfDevelopment().propose(
+    gap = EvaluationGap(
+        benchmark_id="sandbox-integration-fixture",
+        metric="candidate_regression",
+        observed=0.0,
+        target=1.0,
+        higher_is_better=True,
+        evidence_digest="a" * 64,
+        failing_case_ids=("candidate-value-regression",),
+    )
+    proposal = SafeSelfDevelopment().propose_from_gap(
+        gap,
         "Add a regression test without modifying the host checkout",
         _proposal_diff(),
         ("ruff check .", "mypy src", "pytest -q"),
@@ -117,6 +127,8 @@ def test_real_bubblewrap_runs_allowlisted_checks_in_isolated_tmpfs(
 
     assert evidence.verified, f"{evidence.failure_reason}; results={evidence.results!r}"
     assert evidence.status == "verified_for_human_review"
+    assert proposal.trigger_benchmark_id == gap.benchmark_id
+    assert proposal.trigger_evidence_digest == gap.evidence_digest
     assert len(evidence.results) == 3
     assert len({item.sandbox_id for item in evidence.results}) == 1
     for result in evidence.results:
