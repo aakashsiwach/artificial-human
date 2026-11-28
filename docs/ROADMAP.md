@@ -144,9 +144,11 @@ consciousness. See [Brain](BRAIN.md), [Architecture](ARCHITECTURE.md),
 ### Phase 7 — evaluation and completion
 
 - [x] [#39 — Behavioural, neural, and organism-level evaluation gates](https://github.com/aakashsiwach/artificial-human/issues/39). Consolidated fixed-seed baselines, ablations, sensitivity and resource evidence in PR #63; no performance thresholds or biological claims are inferred.
-- [x] [#40 — Verify the living-organism completion gate](https://github.com/aakashsiwach/artificial-human/issues/40). Completed after PR #71 added a deterministic 5,000-tick soak repeated from two clean runtime instances, with bounded memory, trace, queue, neural and simulated-world assertions. Full main CI passed on Python 3.12/3.13, including semantic-memory evaluation and the real Bubblewrap integration.
+- [ ] [#40 — Verify the living-organism completion gate](https://github.com/aakashsiwach/artificial-human/issues/40). The deterministic 5,000-tick soak from PR #71 is one reproducible accelerated stability result, not completion evidence for live sensor integration, richer embodiment or a clean-checkout end-to-end acceptance report. This issue remains open.
 
-**Exit gate:** verified on main at commit `c6fd96f2c5c44e211e7cd64923ba63e9cd3bad1a`. Every subsystem in the documented computational scope has implementation links, deterministic evidence, baseline/ablation coverage where applicable, resource bounds, documented limitations and green CI. The result is a bounded synthetic computational organism, not a complete human mind or biological replica.
+**Current evidence update:** the next implementation slice adds a bounded 2D obstacle-navigation simulator with synthetic vision, proprioception, touch and interoception; LIF activity is recorded; a waypoint controller is compared with a direct-path collision baseline; and noisy/delayed runs preserve failures in the report. It is a richer synthetic experiment, not physical embodiment, autonomous sensory mapping, or neural decoding into motor actions.
+
+**Exit gate remains unmet:** the issue requires evidence for every criterion on a clean checkout, including live sensorimotor integration or explicitly bounded simulated substitutes with justified limitations, whole-system stability, behavioural tasks/ablations, and accurate documentation. Do not mark #40 complete from the soak or this planar task alone.
 
 ## Historical foundations (already merged)
 
