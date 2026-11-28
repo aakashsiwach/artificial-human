@@ -561,6 +561,10 @@
     setText("brain-activity-line", network
       ? String(activity.modality || "internal") + " input · " + (Array.isArray(activity.spikes) ? activity.spikes.length : 0) + " spikes · action " + String(activity.action ?? "—")
       : "Illustrative anatomy only — live network data appears after owner sign-in.");
+    setText("brain-runtime-state", network
+      ? "RUNTIME " + String(runtime.state || "SNAPSHOT").toUpperCase() + " · " + String(runtime.health || "STATUS").toUpperCase()
+      : "AWAITING OWNER SESSION");
+    setText("brain-tick", "TICK " + String(runtime.tick_count ?? "—"));
     updateSelectedNeuron();
     if (canvas && !frameHandle) {
       resizeCanvas();
