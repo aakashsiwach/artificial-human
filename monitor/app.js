@@ -236,7 +236,7 @@
     logoutButton.hidden = false;
     setError("");
     setConnection("connected", " CONNECTED");
-    await refresh();
+    await refresh(true);
   };
   const showSignedOut = (message = "") => {
     activeSession = false;
@@ -471,8 +471,10 @@
     }
   });
 
-  const refresh = async () => {
-    if (!activeSession) return;
+  let refreshInFlight = false;
+  const refresh = async (includeProviderStatus = false) => {
+    if (!activeSession || refreshInFlight) return;
+    refreshInFlight = true;
     refreshButton.disabled = true;
     setError("");
     try {
@@ -486,12 +488,12 @@
         throw new Error(payload.detail || "Monitor API returned HTTP " + response.status + ".");
       }
       render(payload);
-      await loadProviderStatus();
+      if (includeProviderStatus) await loadProviderStatus();
     } catch (error) {
       setConnection("failed", " CONNECTION ISSUE");
       setError(error instanceof Error ? error.message : "Unable to reach the monitor API.");
-      if (!dashboard.hidden) refreshButton.disabled = false;
     } finally {
+      refreshInFlight = false;
       refreshButton.disabled = false;
     }
   };
@@ -575,10 +577,15 @@
     simulationDayValue.textContent = simulationDay.value + " / 280 days";
     if (activeSession) refresh();
   });
-  refreshButton.addEventListener("click", refresh);
+  refreshButton.addEventListener("click", () => refresh(true));
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && activeSession) refresh();
+    if (!document.hidden && activeSession) refresh(false);
   });
+  // Stream read-only runtime snapshots while the owner session is open. Polling
+  // stops naturally on sign-out/hidden tabs and never submits synthetic events.
+  window.setInterval(() => {
+    if (activeSession && !document.hidden) refresh(false);
+  }, 2400);
   window.addEventListener("pagehide", () => {
     stopCamera();
     providerReady = false;
