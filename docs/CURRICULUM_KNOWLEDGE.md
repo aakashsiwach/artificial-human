@@ -26,10 +26,17 @@ in the bundled seed corpus.
 ## Coverage and next steps
 
 The seed includes foundational literacy, number sense, arithmetic, fractions,
-measurement, environmental awareness, science, mathematics, social science,
-economics, political science and computer/digital literacy. It is deliberately
-representative, not exhaustive. Confirm exact placement against the official
-syllabus for the target academic session.
+measurement, environmental awareness and representative middle/secondary topics.
+For Classes 11–12 it now includes multiple flexible pathways: Science (Physics,
+Chemistry, Mathematics, Biology and Computer Science; including PCM, PCB and
+PCMB-style combinations), Commerce (Accountancy, Business Studies, Economics,
+Entrepreneurship, Mathematics and Informatics Practices), Humanities/Arts
+(History, Geography, Political Science, Sociology, Psychology, Legal Studies,
+Fine Arts and Media Studies), plus vocational domains such as Physical Education,
+Tourism/Hospitality and Retail. This is subject-domain coverage, not an assertion
+that every subject is offered at every school or belongs to a rigid stream.
+It remains a representative seed, not exhaustive. Confirm exact subjects and
+placement against the official CBSE curriculum for the target academic session.
 
 Recommended expansion: import official CBSE curriculum learning outcomes and
 NCERT chapter metadata with session, subject, class and source URL; add reviewed
