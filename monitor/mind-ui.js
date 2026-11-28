@@ -93,6 +93,7 @@
       panel.hidden = panel.id !== name + "-view";
     });
     if (refreshButton) refreshButton.hidden = name !== "developing";
+    syncRenderLoop();
   }
 
   document.querySelectorAll(".view-tab").forEach((tab) => {
@@ -679,19 +680,34 @@
     setText("brain-tick", "TICK " + String(runtime.tick_count ?? "—"));
     updateSelectedNeuron();
     updateSelectedSynapse();
-    if (canvas && !frameHandle) {
-      resizeCanvas();
-      frameHandle = window.requestAnimationFrame(renderLoop);
-    }
+    if (canvas) resizeCanvas();
+    syncRenderLoop();
   }
 
   function renderLoop(now) {
-    if (root && root.getClientRects().length > 0 && now - lastFrameTime >= 33) {
+    if (!root || root.getClientRects().length === 0 || document.hidden) {
+      frameHandle = 0;
+      return;
+    }
+    if (now - lastFrameTime >= 33) {
       const delta = lastFrameTime ? now - lastFrameTime : 33;
       drawScene(now, Math.min(50, delta));
       lastFrameTime = now;
     }
     frameHandle = window.requestAnimationFrame(renderLoop);
+  }
+
+  function syncRenderLoop() {
+    const visible = Boolean(root && root.getClientRects().length > 0 && !document.hidden);
+    if (!visible) {
+      if (frameHandle) window.cancelAnimationFrame(frameHandle);
+      frameHandle = 0;
+      return;
+    }
+    if (!frameHandle) {
+      lastFrameTime = 0;
+      frameHandle = window.requestAnimationFrame(renderLoop);
+    }
   }
 
   function syncSurface() {
@@ -707,6 +723,7 @@
     }
     if (signedIn) selectView("brain");
     resizeCanvas();
+    syncRenderLoop();
   }
 
   if (dashboard) {
@@ -884,9 +901,9 @@
   if (slider) slider.addEventListener("input", () => { zoom = Number(slider.value); });
   const viewPresets = [
     ["brain-view-lateral", 0.0, 0.16],
-    ["brain-view-frontal", Math.PI / 2, 0.12],
-    ["brain-view-posterior", Math.PI, 0.12],
-    ["brain-view-superior", 0.0, 1.25]
+    ["brain-view-frontal", -Math.PI / 2, 0.12],
+    ["brain-view-posterior", Math.PI / 2, 0.12],
+    ["brain-view-superior", Math.PI / 2, 1.35]
   ];
   viewPresets.forEach(([id, presetYaw, presetPitch]) => {
     const button = byId(id);
@@ -898,6 +915,7 @@
   });
   byId("brain-view-lateral")?.classList.add("is-active");
 
+  document.addEventListener("visibilitychange", syncRenderLoop);
   window.addEventListener("organism:snapshot", (event) => {
     const payload = event.detail || {};
     setSnapshot(payload);
@@ -922,7 +940,7 @@
     if (frameHandle) window.cancelAnimationFrame(frameHandle);
   });
   updateSelectedNeuron();
-  frameHandle = window.requestAnimationFrame(renderLoop);
+  syncRenderLoop();
 
   document.querySelectorAll(".copy-command").forEach((button) => {
     button.addEventListener("click", async () => {
