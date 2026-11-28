@@ -613,7 +613,9 @@
     currentPayload = payload;
     const network = networkData();
     const runtime = payload?.organism?.continuous_runtime || {};
-    const neural = runtime.organism?.neural || {};
+    const organism = runtime.organism || {};
+    const neural = organism.neural || {};
+    const observability = organism.observability || {};
     const activity = neural.last_activity || {};
     const badge = byId("brain-live-badge");
     const preview = !network;
@@ -630,12 +632,16 @@
     const setText = (id,value) => { const node=byId(id); if(node) node.textContent=value; };
     setText("brain-simulation-time", network ? "SIM " + network.simulation_step + " · " + Number(network.time_ms).toFixed(0) + " ms" : "SIGN IN TO LOAD NETWORK");
     setText("brain-neuron-count", network?.neuron_count ?? "—");
-    setText("brain-synapse-count", network?.synapse_count ?? "—");
+    setText("brain-active-synapses", network ? Number(network.active_synapse_count || 0).toLocaleString() + " / " + Number(network.synapse_count || 0).toLocaleString() : "—");
     setText("brain-spike-count", Number(network?.total_spikes || 0).toLocaleString());
     setText("brain-learning-count", network ? Number(network.changed_synapse_count || 0).toLocaleString() + " changed" : "—");
     setText("brain-weight-change", network ? Number(network.total_absolute_weight_change || 0).toFixed(3) : "—");
     setText("brain-experience-count", network ? Number(network.experience_count || 0).toLocaleString() : "—");
+    setText("brain-episode-count", network ? Number(observability.episodic_memory_count ?? organism.episodes ?? 0).toLocaleString() : "—");
+    setText("brain-working-count", network ? Number(observability.working_memory_items ?? organism.working_memory?.item_count ?? 0).toLocaleString() : "—");
+    setText("brain-action-updates", network ? Number(observability.action_learning_updates ?? organism.action_selection?.updates ?? 0).toLocaleString() : "—");
     setText("brain-plasticity-gate", network ? Number(network.plasticity_gate || 0).toFixed(3) : "—");
+    setText("brain-maturity", network ? (Number(network.maturity || 0) * 100).toFixed(1) + "%" : "—");
     const predictionError = Number(activity.prediction_error || 0);
     setText("brain-activity-line", network
       ? String(activity.modality || "internal") + " input · " + (Array.isArray(activity.spikes) ? activity.spikes.length : 0)
