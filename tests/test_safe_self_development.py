@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError, replace
 import hashlib
 import json
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
@@ -543,6 +543,9 @@ def test_provider_authors_gap_bound_patch_and_regression_test() -> None:
     user_payload = json.loads(provider.messages[1].content)
     assert user_payload["evaluation_gap"]["failing_case_ids"] == ["case-17", "case-23"]
     guard._validate_proposal(proposal)
+    tampered = replace(proposal, author_model="different-model")
+    with pytest.raises(ValueError, match="identifier"):
+        guard._validate_proposal(tampered)
 
 
 def test_provider_authoring_rejects_source_outside_selected_context() -> None:
