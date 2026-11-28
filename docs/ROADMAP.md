@@ -144,9 +144,9 @@ consciousness. See [Brain](BRAIN.md), [Architecture](ARCHITECTURE.md),
 ### Phase 7 — evaluation and completion
 
 - [x] [#39 — Behavioural, neural, and organism-level evaluation gates](https://github.com/aakashsiwach/artificial-human/issues/39). Consolidated fixed-seed baselines, ablations, sensitivity and resource evidence in PR #63; no performance thresholds or biological claims are inferred.
-- [ ] [#40 — Verify the living-organism completion gate](https://github.com/aakashsiwach/artificial-human/issues/40).
+- [x] [#40 — Verify the living-organism completion gate](https://github.com/aakashsiwach/artificial-human/issues/40). Completed after PR #71 added a deterministic 5,000-tick soak repeated from two clean runtime instances, with bounded memory, trace, queue, neural and simulated-world assertions. Full main CI passed on Python 3.12/3.13, including semantic-memory evaluation and the real Bubblewrap integration.
 
-**Exit gate:** each mechanism has fixed-seed tests, baselines, ablations, failure cases, resource bounds, limitations, and green CI. Issue #40 validates the complete system; merged PRs alone do not constitute completion.
+**Exit gate:** verified on main at commit `c6fd96f2c5c44e211e7cd64923ba63e9cd3bad1a`. Every subsystem in the documented computational scope has implementation links, deterministic evidence, baseline/ablation coverage where applicable, resource bounds, documented limitations and green CI. The result is a bounded synthetic computational organism, not a complete human mind or biological replica.
 
 ## Historical foundations (already merged)
 
