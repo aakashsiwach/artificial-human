@@ -610,6 +610,84 @@
   syncSurface();
   updateRegionBoard();
 
+  function openLogin(open) {
+    loginPanel.hidden = !open;
+    loginScrim.hidden = !open;
+    if (open) {
+      const input = byId("login-username");
+      if (input) window.setTimeout(() => input.focus(), 60);
+    }
+  }
+  if (loginToggle) loginToggle.addEventListener("click", () => openLogin(loginPanel.hidden));
+  if (loginScrim) loginScrim.addEventListener("click", () => openLogin(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && loginPanel && !loginPanel.hidden) openLogin(false);
+  });
+
+  let traceItems = [];
+  let traceCursor = 0;
+  function addTrace(kind, text, meta) {
+    const row = document.createElement("div");
+    row.className = "trace-line";
+    const label = document.createElement("span");
+    label.className = "trace-kind";
+    label.textContent = kind;
+    const value = document.createElement("span");
+    value.className = "trace-text";
+    value.textContent = text;
+    const tail = document.createElement("span");
+    tail.className = "trace-meta";
+    tail.textContent = meta || "";
+    row.append(label, value, tail);
+    return row;
+  }
+  function showTraceItem() {
+    const stream = byId("code-stream");
+    if (!stream || traceItems.length === 0) return;
+    if (stream.querySelector(".trace-empty")) stream.replaceChildren();
+    const item = traceItems[traceCursor % traceItems.length];
+    stream.append(addTrace(item[0], item[1], item[2]));
+    traceCursor += 1;
+    while (stream.children.length > 9) stream.removeChild(stream.firstElementChild);
+    stream.scrollTop = stream.scrollHeight;
+  }
+  function updateOverviewTrace(payload) {
+    const organism = payload?.organism || {};
+    const runtime = organism.continuous_runtime || {};
+    const loop = runtime.organism || {};
+    const neural = loop.neural || {};
+    const working = loop.working_memory || {};
+    const action = loop.action_selection || {};
+    const associations = organism.associative_memory || {};
+    traceItems = [
+      ["LOOP", "ContinuousOrganismRuntime · " + (runtime.state || "snapshot"), "tick " + (runtime.tick_count ?? "—")],
+      ["NEURAL", "DevelopmentalProgram · " + (neural.neuron_count ?? "—") + " neurons / " + (neural.synapse_count ?? "—") + " synapses", (neural.total_spikes ?? 0) + " spikes"],
+      ["LEARN", "Experience events · " + (neural.experience_count ?? 0), "bounded plasticity"],
+      ["SIGNAL", "Processed events · " + (runtime.processed_events ?? 0), "pending " + (runtime.pending_events ?? 0)],
+      ["MEMORY", "Synthetic episodes · " + (loop.episodes ?? 0), "process RAM"],
+      ["WORKING", "Workspace items · " + (working.item_count ?? "bounded"), "volatile state"],
+      ["ACTION", "Selection updates · " + (action.updates ?? 0), "fixed allowlist"],
+      ["ASSOC", "Associative links · " + (associations.association_count ?? 0), "co-activations " + (associations.coactivations ?? 0)],
+      ["HEALTH", "Runtime health · " + (runtime.health || "unknown"), "dropped " + (runtime.dropped_events ?? 0)]
+    ];
+    const stream = byId("code-stream");
+    if (stream) {
+      stream.replaceChildren();
+      traceCursor = 0;
+      for (let i = 0; i < Math.min(6, traceItems.length); i++) showTraceItem();
+    }
+  }
+  function updateNeuralTrace(payload) {
+    if (traceItems.length === 0) return;
+    const runtime = payload?.organism?.continuous_runtime || {};
+    const loop = runtime.organism || {};
+    const neural = loop.neural || {};
+    if (traceItems[0]) traceItems[0] = ["LOOP", "ContinuousOrganismRuntime · " + (runtime.state || "snapshot"), "tick " + (runtime.tick_count ?? "—")];
+    if (traceItems[1]) traceItems[1] = ["NEURAL", "DevelopmentalProgram · " + (neural.neuron_count ?? "—") + " neurons / " + (neural.synapse_count ?? "—") + " synapses", (neural.total_spikes ?? 0) + " spikes"];
+    if (traceItems[2]) traceItems[2] = ["LEARN", "Experience events · " + (neural.experience_count ?? 0), "weight deltas " + (neural.network?.changed_synapse_count ?? 0)];
+    if (traceItems[8]) traceItems[8] = ["HEALTH", "Runtime health · " + (runtime.health || "unknown"), "live telemetry"];
+  }
+
   if (canvas && ctx) {
     resizeCanvas();
     if (typeof ResizeObserver !== "undefined") {
@@ -686,8 +764,25 @@
     });
   });
 
-  window.addEventListener("organism:snapshot", (event) => setSnapshot(event.detail || {}));
-  window.addEventListener("organism:signed-out", () => setSnapshot({}));
+  window.addEventListener("organism:snapshot", (event) => {
+    const payload = event.detail || {};
+    setSnapshot(payload);
+    updateNeuralTrace(payload);
+  });
+  window.addEventListener("organism:overview", (event) => updateOverviewTrace(event.detail || {}));
+  window.addEventListener("organism:signed-out", () => {
+    setSnapshot({});
+    traceItems = [];
+    traceCursor = 0;
+    const stream = byId("code-stream");
+    if (stream) {
+      const empty = document.createElement("div");
+      empty.className = "trace-empty";
+      empty.textContent = "Waiting for an authenticated runtime snapshot…";
+      stream.replaceChildren(empty);
+    }
+  });
+  window.setInterval(showTraceItem, 1600);
   window.addEventListener("pagehide", () => {
     if (frameHandle) window.cancelAnimationFrame(frameHandle);
   });
