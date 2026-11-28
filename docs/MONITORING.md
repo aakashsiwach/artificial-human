@@ -147,8 +147,9 @@ These are engineering status labels, not claims of biological equivalence, human
 ### Privacy and operational boundaries
 
 - The public first page exposes only the abstract brain illustration and owner sign-in action.
-- The authenticated dashboard uses the same-origin Vercel /api/* proxy to access the Render service. It polls /monitor/neural while the owner session is active and the browser tab is visible; it does not submit synthetic events.
+- The authenticated dashboard uses the same-origin Vercel /api/* proxy to access the Render service. It polls /monitor/neural only while an owner session is active and the tab is visible; it does not submit synthetic events. It polls /monitor/neural while the owner session is active and the browser tab is visible; it does not submit synthetic events.
 - /monitor/overview returns operational snapshots and subsystem state, not prompts or personal memory content.
+- /monitor/neural returns compact numeric LIF neuron/synapse state and the latest bounded activity summary.
 - /monitor/neural is a compact authenticated endpoint containing only numeric LIF neuron/synapse state, current plasticity changes, developmental metrics and latest activity.
 - Camera access remains explicit opt-in and local to the browser; captured frames are not uploaded or passed into the organism.
 - Provider credentials and owner authentication secrets remain in private host environment settings.
