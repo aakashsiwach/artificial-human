@@ -17,6 +17,7 @@ from dataclasses import dataclass
 _BODY_RADIUS = 0.04
 _POSITION_LIMIT = 1.0
 _MAX_SPEED = 0.14
+_REPLAN_INTERVAL_TICKS = 8
 
 
 def _finite_pair(value: tuple[float, float], name: str) -> None:
@@ -393,6 +394,7 @@ class PlanarNavigationTrace:
     motor_command: tuple[float, float]
     touch_contact: bool
     neural_spike_count: int
+    route_replanned: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -406,6 +408,7 @@ class PlanarNavigationResult:
     map_observation_count: int
     occupied_cell_count: int
     planned_waypoints: tuple[tuple[float, float], ...]
+    route_replan_count: int
     success: bool
     steps: int
     collision_count: int
@@ -535,6 +538,7 @@ def run_planar_navigation_task(
         if obstacle_avoidance
         else (environment.state.goal,)
     )
+    initial_route = route
     # Commands issued since the timestamp of the delayed observation. Replaying
     # this bounded history predicts current motion without consulting the
     # simulator's hidden current position.
@@ -558,6 +562,7 @@ def run_planar_navigation_task(
         "interoception": 0,
     }
     trace: list[PlanarNavigationTrace] = []
+    route_replan_count = 0
     success = False
 
     for tick in range(max_steps):
@@ -593,6 +598,21 @@ def run_planar_navigation_task(
                     estimated_position[0] + sensed_velocity[0],
                     estimated_position[1] + sensed_velocity[1],
                 )
+        # The simulator is bounded, so keep the estimated pose inside the
+        # same workspace before using it as an A* grid coordinate.
+        estimated_position = (
+            _clamp(estimated_position[0], -_POSITION_LIMIT, _POSITION_LIMIT),
+            _clamp(estimated_position[1], -_POSITION_LIMIT, _POSITION_LIMIT),
+        )
+        # Replan from the latest sensor-built map and estimated pose at a
+        # bounded cadence. The planner never receives hidden simulator state.
+        route_replanned = False
+        if obstacle_avoidance and tick > 0 and tick % _REPLAN_INTERVAL_TICKS == 0:
+            route = occupancy_map.plan_route(estimated_position, environment.state.goal)
+            waypoint_index = 1 if len(route) > 1 else 0
+            route_replan_count += 1
+            route_replanned = True
+
         while (
             waypoint_index < len(route) - 1
             and _distance(estimated_position, route[waypoint_index]) <= 0.08
@@ -664,6 +684,7 @@ def run_planar_navigation_task(
                 motor_command=transition.command,
                 touch_contact=frame.touch_contact,
                 neural_spike_count=len(neural_step.spikes),
+                route_replanned=route_replanned,
             )
         )
         if success:
@@ -683,7 +704,10 @@ def run_planar_navigation_task(
         ),
         map_observation_count=occupancy_map.observation_count,
         occupied_cell_count=occupancy_map.occupied_cell_count,
-        planned_waypoints=route,
+        # Preserve the initial route for before/after evaluation; later
+        # route updates are represented by the per-tick trace/replan count.
+        planned_waypoints=initial_route,
+        route_replan_count=route_replan_count,
         success=success,
         steps=final_state.tick,
         collision_count=environment.collision_count,

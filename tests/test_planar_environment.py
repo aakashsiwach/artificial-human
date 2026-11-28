@@ -128,6 +128,11 @@ def test_delay_compensation_improves_noisy_delayed_navigation_over_stale_state()
         assert compensated.collision_count <= uncompensated.collision_count
         assert compensated.final_distance < uncompensated.final_distance
         assert compensated.path_length < uncompensated.path_length
+        assert all(
+            -1.0 <= coordinate <= 1.0
+            for entry in compensated.trace
+            for coordinate in entry.estimated_position
+        )
 
 
 def test_occupancy_grid_maps_from_relative_observations_and_plans_clear_route() -> None:
@@ -204,3 +209,20 @@ def test_navigation_maps_shifted_unknown_obstacles_from_sensor_observations(
     )
     assert len(result.planned_waypoints) >= 3
     assert result.minimum_obstacle_clearance > 0.0
+
+
+def test_planar_navigation_replans_from_latest_sensor_map_at_bounded_intervals() -> None:
+    result = run_planar_navigation_task(seed=23, sensor_noise_std=0.01)
+
+    replanned_ticks = [entry.tick for entry in result.trace if entry.route_replanned]
+    assert result.success is True
+    assert result.route_replan_count == len(replanned_ticks)
+    assert result.route_replan_count > 0
+    assert all(tick % 8 == 1 for tick in replanned_ticks)
+
+
+def test_direct_path_baseline_does_not_run_obstacle_aware_replanning() -> None:
+    result = run_planar_navigation_task(seed=23, obstacle_avoidance=False)
+
+    assert result.route_replan_count == 0
+    assert not any(entry.route_replanned for entry in result.trace)

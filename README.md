@@ -266,7 +266,7 @@ The latest merged foundation includes:
 
 The project remains an active computational-neuroscience research platform, and the overall completion gate remains open:
 - **Issue #37 — safe self-development:** completed by PRs #67 and #69. Provider authoring and Bubblewrap execution remain opt-in, and source adoption requires explicit human review.
-- **Issue #40 — living-organism completion gate:** open. PR #71 adds a deterministic 5,000-tick synthetic stability soak, but does not establish live sensor integration, richer embodiment, or a clean-checkout end-to-end completion report. The planar navigation experiment proposed in PR #73 is an additional synthetic simulation, not physical embodiment or autonomous sensory mapping.
+- **Issue #40 — living-organism completion gate:** open. PR #71 adds a deterministic 5,000-tick synthetic stability soak; PR #73 adds sensor-derived mapping and bounded 2D A* navigation. The follow-up receding-horizon branch adds periodic route recalculation from updated synthetic observations. These are useful simulator results, not physical sensor integration, moving-obstacle SLAM, or neural decoding of LIF spikes into motor actions. A clean-checkout end-to-end completion report and independent behavioural validation remain required.
 - **Issue #16 — parent programme:** open until #40 is satisfied with implementation and reproducible evidence.
 
 The current system is a bounded computational research prototype. Its sensory streams are synthetic and its bodies are simulated; it is not a complete human mind, anatomical brain replica, or evidence of consciousness or human-level intelligence.
