@@ -175,6 +175,10 @@ def _planar_run_summary(
         "final_velocity": result.final_velocity,
         "neural_spike_count": result.neural_spike_count,
         "delay_compensation_enabled": result.delay_compensation_enabled,
+        "mapped_obstacle_center": result.mapped_obstacle_center,
+        "map_observation_count": result.map_observation_count,
+        "occupied_cell_count": result.occupied_cell_count,
+        "planned_waypoints": result.planned_waypoints,
         "modality_event_counts": dict(result.modality_event_counts),
     }
 
@@ -332,7 +336,7 @@ def run_organism_evaluation(
                 "adaptive_control": "learning-enabled vs frozen forward model across fixed seeds, three sensor-noise levels and feedback delays",
                 "sensory_body_loop": "same seeded noisy sensory tasks with delayed feedback; includes prediction error after a fixed disturbance shift",
                 "organism_integration": "full loop vs attention, working-memory, episodic-memory, LIF-substrate and learned-action ablations",
-                "planar_embodiment": "bounded 2D obstacle navigation, direct-path collision baseline and noisy/delayed sensory feedback with vision, proprioception, touch and interoception",
+                "planar_embodiment": "bounded 2D obstacle navigation planned from a sensor-built occupancy grid; includes direct-path, noisy/delayed and motion-compensation controls",
             },
             "neural_microcircuit": microcircuits,
             "neural_performance": neural_performance,
@@ -355,7 +359,8 @@ def run_organism_evaluation(
                 "noisy_delayed_stale_observation_baseline": _planar_navigation_summary(planar_stale_observation),
                 "interpretation": (
                     "Synthetic planar task only. Delayed-observation compensation replays only the known motor-command history through the declared inertial equations; "
-                    "the uncompensated comparison keeps stale state estimates. Controller uses known simulator obstacle geometry; "
+                    "the uncompensated comparison keeps stale state estimates. A* receives only the sensor-built occupancy grid, never the environment obstacle object; "
+                    "the grid models one static obstacle and is not a general SLAM system. "
                     "LIF spikes are recorded but are not decoded into motor commands. "
                     "Failures remain visible and are never excluded from summary rates."
                 ),

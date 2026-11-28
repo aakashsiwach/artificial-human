@@ -7,6 +7,7 @@ not a learned human-like motor system.
 """
 from __future__ import annotations
 
+import heapq
 import math
 import random
 from collections import deque
@@ -182,6 +183,194 @@ class PlanarBodyEnvironment:
         )
 
 
+class PlanarOccupancyGrid:
+    """Bounded occupancy grid estimated only from body-relative sensor readings."""
+
+    RESOLUTION = 0.05
+    CELL_COUNT = 41
+    SAFETY_MARGIN = 0.04
+
+    def __init__(self) -> None:
+        self._observations = 0
+        self._center_x = 0.0
+        self._center_y = 0.0
+        self._radius = 0.0
+
+    @property
+    def observation_count(self) -> int:
+        return self._observations
+
+    @property
+    def obstacle_center_estimate(self) -> tuple[float, float] | None:
+        if not self._observations:
+            return None
+        return (self._center_x, self._center_y)
+
+    @property
+    def occupied_cell_count(self) -> int:
+        return len(self._occupied_cells())
+
+    def observe_obstacle(
+        self,
+        body_position: tuple[float, float],
+        relative_observation: tuple[float, float, float],
+    ) -> None:
+        """Fuse a range/bearing observation; no world obstacle object is accepted."""
+        _finite_pair(body_position, "mapping body_position")
+        if (
+            not isinstance(relative_observation, tuple)
+            or len(relative_observation) != 3
+            or any(
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                for value in relative_observation
+            )
+        ):
+            raise ValueError("relative_observation must contain three finite numbers")
+        radius = float(relative_observation[2])
+        if not 0.05 <= radius <= 0.45:
+            raise ValueError("observed obstacle radius must be in [0.05, 0.45]")
+        center_x = float(body_position[0]) + float(relative_observation[0])
+        center_y = float(body_position[1]) + float(relative_observation[1])
+        if abs(center_x) > _POSITION_LIMIT or abs(center_y) > _POSITION_LIMIT:
+            raise ValueError("mapped obstacle centre must be inside the environment")
+
+        self._observations += 1
+        count = self._observations
+        self._center_x += (center_x - self._center_x) / count
+        self._center_y += (center_y - self._center_y) / count
+        self._radius += (radius - self._radius) / count
+
+    @classmethod
+    def _cell_for(cls, point: tuple[float, float]) -> tuple[int, int]:
+        return (
+            max(0, min(cls.CELL_COUNT - 1, round((point[0] + 1.0) / cls.RESOLUTION))),
+            max(0, min(cls.CELL_COUNT - 1, round((point[1] + 1.0) / cls.RESOLUTION))),
+        )
+
+    @classmethod
+    def _cell_point(cls, cell: tuple[int, int]) -> tuple[float, float]:
+        return (-1.0 + cell[0] * cls.RESOLUTION, -1.0 + cell[1] * cls.RESOLUTION)
+
+    def _occupied_cells(self) -> set[tuple[int, int]]:
+        if not self._observations:
+            return set()
+        clearance = self._radius + _BODY_RADIUS + self.SAFETY_MARGIN
+        return {
+            (x, y)
+            for x in range(self.CELL_COUNT)
+            for y in range(self.CELL_COUNT)
+            if _distance(
+                self._cell_point((x, y)),
+                (self._center_x, self._center_y),
+            ) <= clearance
+        }
+
+    def _line_is_clear(
+        self,
+        start: tuple[int, int],
+        end: tuple[int, int],
+        occupied: set[tuple[int, int]],
+    ) -> bool:
+        left = self._cell_point(start)
+        right = self._cell_point(end)
+        count = max(
+            1,
+            math.ceil(_distance(left, right) / (self.RESOLUTION * 0.4)),
+        )
+        for index in range(count + 1):
+            fraction = index / count
+            sample = (
+                left[0] + fraction * (right[0] - left[0]),
+                left[1] + fraction * (right[1] - left[1]),
+            )
+            if self._cell_for(sample) in occupied:
+                return False
+        return True
+
+    def plan_route(
+        self,
+        start: tuple[float, float],
+        goal: tuple[float, float],
+    ) -> tuple[tuple[float, float], ...]:
+        """Use eight-connected A* and line-of-sight simplification on observed cells."""
+        _finite_pair(start, "route start")
+        _finite_pair(goal, "route goal")
+        if not self._observations:
+            raise RuntimeError("cannot plan before receiving an obstacle observation")
+        if any(abs(value) > _POSITION_LIMIT for value in start + goal):
+            raise ValueError("route start and goal must be inside the environment")
+
+        occupied = self._occupied_cells()
+        start_cell = self._cell_for(start)
+        goal_cell = self._cell_for(goal)
+        occupied.discard(start_cell)
+        occupied.discard(goal_cell)
+
+        neighbours = (
+            (1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
+            (1, 1, math.sqrt(2.0)), (1, -1, math.sqrt(2.0)),
+            (-1, 1, math.sqrt(2.0)), (-1, -1, math.sqrt(2.0)),
+        )
+        queue: list[tuple[float, float, tuple[int, int]]] = [
+            (math.dist(start_cell, goal_cell), 0.0, start_cell)
+        ]
+        came_from: dict[tuple[int, int], tuple[int, int]] = {}
+        costs = {start_cell: 0.0}
+        found = False
+        while queue:
+            _, current_cost, current = heapq.heappop(queue)
+            if current_cost != costs.get(current):
+                continue
+            if current == goal_cell:
+                found = True
+                break
+            for dx, dy, distance_cost in neighbours:
+                candidate = (current[0] + dx, current[1] + dy)
+                if not (
+                    0 <= candidate[0] < self.CELL_COUNT
+                    and 0 <= candidate[1] < self.CELL_COUNT
+                ):
+                    continue
+                if candidate in occupied:
+                    continue
+                if dx and dy and (
+                    (current[0] + dx, current[1]) in occupied
+                    or (current[0], current[1] + dy) in occupied
+                ):
+                    continue
+                candidate_cost = current_cost + distance_cost
+                if candidate_cost >= costs.get(candidate, math.inf):
+                    continue
+                costs[candidate] = candidate_cost
+                came_from[candidate] = current
+                heuristic = math.dist(candidate, goal_cell)
+                heapq.heappush(
+                    queue,
+                    (candidate_cost + heuristic, candidate_cost, candidate),
+                )
+        if not found:
+            raise RuntimeError("occupancy-grid planner found no collision-free route")
+
+        path = [goal_cell]
+        while path[-1] != start_cell:
+            path.append(came_from[path[-1]])
+        path.reverse()
+
+        # Skip intermediate cells only when the straight segment remains clear.
+        simplified = [path[0]]
+        cursor = 0
+        while cursor < len(path) - 1:
+            farthest = cursor + 1
+            for candidate_index in range(cursor + 2, len(path)):
+                if self._line_is_clear(path[cursor], path[candidate_index], occupied):
+                    farthest = candidate_index
+            simplified.append(path[farthest])
+            cursor = farthest
+        return tuple(self._cell_point(cell) for cell in simplified)
+
+
 @dataclass(frozen=True, slots=True)
 class PlanarSensorFrame:
     """One synthetic multi-channel observation from the simulated body."""
@@ -197,6 +386,7 @@ class PlanarSensorFrame:
 class PlanarNavigationTrace:
     tick: int
     waypoint_index: int
+    map_observation_count: int
     estimated_position: tuple[float, float]
     actual_position: tuple[float, float]
     actual_velocity: tuple[float, float]
@@ -212,6 +402,10 @@ class PlanarNavigationResult:
     sensor_noise_std: float
     feedback_delay_steps: int
     delay_compensation_enabled: bool
+    mapped_obstacle_center: tuple[float, float]
+    map_observation_count: int
+    occupied_cell_count: int
+    planned_waypoints: tuple[tuple[float, float], ...]
     success: bool
     steps: int
     collision_count: int
@@ -260,28 +454,6 @@ def _sample_sensors(
     )
 
 
-def _navigation_waypoints(
-    environment: PlanarBodyEnvironment, *, seed: int, enabled: bool
-) -> tuple[tuple[float, float], ...]:
-    if not enabled:
-        return (environment.goal,)
-
-    obstacle = environment.obstacle
-    clearance = obstacle.radius + _BODY_RADIUS + 0.20
-    side = -1.0 if seed % 2 else 1.0
-    waypoints = (
-        (obstacle.center[0] - clearance, obstacle.center[1] + side * clearance),
-        (obstacle.center[0] + clearance, obstacle.center[1] + side * clearance),
-        environment.goal,
-    )
-    for waypoint in waypoints:
-        if any(abs(value) > _POSITION_LIMIT for value in waypoint):
-            raise ValueError("derived navigation waypoint falls outside the body bounds")
-        if _distance(waypoint, obstacle.center) <= obstacle.radius + _BODY_RADIUS:
-            raise ValueError("derived navigation waypoint intersects the obstacle")
-    return waypoints
-
-
 def run_planar_navigation_task(
     *,
     seed: int = 23,
@@ -290,6 +462,7 @@ def run_planar_navigation_task(
     feedback_delay_steps: int = 0,
     obstacle_avoidance: bool = True,
     compensate_delayed_motion: bool = True,
+    obstacle: PlanarObstacle = PlanarObstacle(),
 ) -> PlanarNavigationResult:
     """Run a repeatable 2D sensory/motor episode and retain every outcome.
 
@@ -327,14 +500,13 @@ def run_planar_navigation_task(
         raise ValueError("obstacle_avoidance must be a boolean")
     if not isinstance(compensate_delayed_motion, bool):
         raise ValueError("compensate_delayed_motion must be a boolean")
+    if not isinstance(obstacle, PlanarObstacle):
+        raise ValueError("obstacle must be a PlanarObstacle")
 
     from artificial_human.neural.circuits import build_recurrent_microcircuit
 
     rng = random.Random(seed)
-    environment = PlanarBodyEnvironment(max_steps=max_steps)
-    waypoints = _navigation_waypoints(
-        environment, seed=seed, enabled=obstacle_avoidance
-    )
+    environment = PlanarBodyEnvironment(max_steps=max_steps, obstacle=obstacle)
     neural_simulation = build_recurrent_microcircuit()
     initial_frame = _sample_sensors(
         environment.state,
@@ -349,6 +521,20 @@ def run_planar_navigation_task(
         (initial_frame for _ in range(feedback_delay_steps)),
         maxlen=feedback_delay_steps + 1,
     )
+    occupancy_map = PlanarOccupancyGrid()
+    initial_observed_position = (
+        0.35 * initial_frame.vision_position[0] + 0.65 * initial_frame.proprioception[0],
+        0.35 * initial_frame.vision_position[1] + 0.65 * initial_frame.proprioception[1],
+    )
+    occupancy_map.observe_obstacle(
+        initial_observed_position,
+        initial_frame.visible_obstacle_offset,
+    )
+    route = (
+        occupancy_map.plan_route(initial_observed_position, environment.state.goal)
+        if obstacle_avoidance
+        else (environment.state.goal,)
+    )
     # Commands issued since the timestamp of the delayed observation. Replaying
     # this bounded history predicts current motion without consulting the
     # simulator's hidden current position.
@@ -356,7 +542,7 @@ def run_planar_navigation_task(
         maxlen=feedback_delay_steps
     )
 
-    waypoint_index = 0
+    waypoint_index = 1 if obstacle_avoidance and len(route) > 1 else 0
     last_touch = False
     path_length = 0.0
     minimum_clearance = (
@@ -387,10 +573,15 @@ def run_planar_navigation_task(
         feedback_history.append(current_frame)
         frame = feedback_history.popleft()
 
-        estimated_position = (
+        observed_body_position = (
             0.35 * frame.vision_position[0] + 0.65 * frame.proprioception[0],
             0.35 * frame.vision_position[1] + 0.65 * frame.proprioception[1],
         )
+        occupancy_map.observe_obstacle(
+            observed_body_position,
+            frame.visible_obstacle_offset,
+        )
+        estimated_position = observed_body_position
         sensed_velocity = frame.proprioception[2:]
         if compensate_delayed_motion:
             for past_command in command_history:
@@ -403,12 +594,12 @@ def run_planar_navigation_task(
                     estimated_position[1] + sensed_velocity[1],
                 )
         while (
-            waypoint_index < len(waypoints) - 1
-            and _distance(estimated_position, waypoints[waypoint_index]) <= 0.08
+            waypoint_index < len(route) - 1
+            and _distance(estimated_position, route[waypoint_index]) <= 0.08
         ):
             waypoint_index += 1
 
-        target = waypoints[waypoint_index]
+        target = route[waypoint_index]
         dx = target[0] - estimated_position[0]
         dy = target[1] - estimated_position[1]
         if frame.touch_contact and obstacle_avoidance:
@@ -463,6 +654,7 @@ def run_planar_navigation_task(
             PlanarNavigationTrace(
                 tick=transition.current.tick,
                 waypoint_index=waypoint_index,
+                map_observation_count=occupancy_map.observation_count,
                 estimated_position=(
                     round(estimated_position[0], 8),
                     round(estimated_position[1], 8),
@@ -484,6 +676,14 @@ def run_planar_navigation_task(
         sensor_noise_std=float(sensor_noise_std),
         feedback_delay_steps=feedback_delay_steps,
         delay_compensation_enabled=compensate_delayed_motion,
+        mapped_obstacle_center=(
+            occupancy_map.obstacle_center_estimate
+            if occupancy_map.obstacle_center_estimate is not None
+            else (0.0, 0.0)
+        ),
+        map_observation_count=occupancy_map.observation_count,
+        occupied_cell_count=occupancy_map.occupied_cell_count,
+        planned_waypoints=route,
         success=success,
         steps=final_state.tick,
         collision_count=environment.collision_count,

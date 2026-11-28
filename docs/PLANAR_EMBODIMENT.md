@@ -5,8 +5,11 @@
 The planar environment is a second, richer simulator alongside the existing
 one-dimensional body task. It models a bounded 2D point-mass body with
 inertia, one circular obstacle, a goal, motor-command limits, collisions and
-a finite episode budget. It is still a software simulation, not a physical
-robot or a biological body.
+a finite episode budget. A body-relative range/bearing observation estimates
+the obstacle's world location; a bounded occupancy grid and A* plan a
+collision-clear route. The planner receives observations and the task goal,
+not the simulator's obstacle object. This remains a software simulation, not
+a physical robot or a biological body.
 
 Run the consolidated offline report from the repository root:
 
@@ -15,8 +18,8 @@ Run the consolidated offline report from the repository root:
 The JSON includes a planar embodiment section with four separately
 reported conditions:
 
-- **Obstacle-aware waypoint controller:** deterministic 2D navigation around
-  the obstacle.
+- **Sensor-mapped A* planner:** builds a bounded occupancy grid from relative
+  range/bearing observations and plans through observed free cells.
 - **Direct-path baseline:** the same task without obstacle-aware waypoints.
   Collisions and failures are retained in the report.
 - **Noisy/delayed with motion compensation:** adds synthetic sensor noise and
@@ -35,10 +38,19 @@ Each simulated tick exposes four explicit synthetic channels:
 - **Touch:** a contact flag after a collision.
 - **Interoception:** remaining episode budget.
 
-Vision and proprioception are fused to estimate planar position. The
-observation drives a bounded recurrent LIF sensory input; spike counts and
-state transitions are recorded. The waypoint controller currently computes
-the motor command from the fused position and proprioceptive velocity. When
+Vision and proprioception are fused to estimate planar position. The relative
+obstacle observation is added to the observed body pose to estimate the
+obstacle's world coordinates. A running-mean estimate updates a 41×41
+occupancy grid at 0.05-unit resolution. Occupied cells are inflated by the
+simulated body radius and a 0.04-unit safety margin. Eight-connected A* plans
+the route, prevents diagonal corner cutting, and simplifies only
+line-of-sight-clear path segments. The grid is refined as further observations
+arrive during the episode; the current static single-obstacle route is fixed
+for that episode.
+
+The observation drives a bounded recurrent LIF sensory input; spike counts
+and state transitions are recorded. The controller computes motor commands
+from the next A* route point and proprioceptive velocity. When
 motion compensation is enabled, it propagates that delayed estimate through
 the bounded history of motor commands using the simulator's declared
 inertial equations. This estimator does not consult hidden current simulator
@@ -67,9 +79,12 @@ task's scores.
 
 This task demonstrates only a bounded synthetic navigation experiment. It
 does not establish physical sensor integration, real-world actuation,
-biological fidelity, human-like cognition or consciousness. The current
-waypoint controller uses known simulator geometry; the obstacle is not
-independently discovered or mapped by the organism. The controller's motor
-decisions are not decoded from LIF spikes. Multi-obstacle mapping, online
-planning from sensory input, closed-loop learning and independent behavioural
-validation remain future work under the living-organism completion gate.
+biological fidelity, human-like cognition or consciousness. The current mapping task has one static obstacle and an omnidirectional
+range/bearing sensor with direct obstacle-radius output. It does not model
+occlusion, multiple objects, sensor dropout, moving obstacles, or map
+confidence. The route is generated from the initial observation and held for
+the episode while the map estimate continues to refine; dynamic replanning
+for newly appearing obstacles is not implemented. Motor decisions are not
+decoded from LIF spikes. Multi-obstacle SLAM, dynamic replanning, closed-loop
+learning and independent behavioural validation remain future work under the
+living-organism completion gate.

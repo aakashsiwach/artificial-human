@@ -7,6 +7,7 @@ import pytest
 from artificial_human.neural.planar_environment import (
     PlanarBodyEnvironment,
     PlanarObstacle,
+    PlanarOccupancyGrid,
     run_planar_navigation_task,
 )
 
@@ -127,3 +128,79 @@ def test_delay_compensation_improves_noisy_delayed_navigation_over_stale_state()
         assert compensated.collision_count <= uncompensated.collision_count
         assert compensated.final_distance < uncompensated.final_distance
         assert compensated.path_length < uncompensated.path_length
+
+
+def test_occupancy_grid_maps_from_relative_observations_and_plans_clear_route() -> None:
+    grid = PlanarOccupancyGrid()
+    start = (-0.82, -0.62)
+    goal = (0.82, 0.62)
+    obstacle_center = (0.12, 0.08)
+    obstacle_radius = 0.18
+
+    grid.observe_obstacle(
+        start,
+        (
+            obstacle_center[0] - start[0],
+            obstacle_center[1] - start[1],
+            obstacle_radius,
+        ),
+    )
+    route = grid.plan_route(start, goal)
+
+    assert grid.observation_count == 1
+    assert grid.obstacle_center_estimate == pytest.approx(obstacle_center)
+    assert grid.occupied_cell_count > 0
+    assert len(route) >= 3
+    assert route[0] == pytest.approx((-0.8, -0.6))
+    assert route[-1] == pytest.approx((0.8, 0.6))
+
+    inflated_radius = obstacle_radius + 0.04
+    for segment_start, segment_end in zip(route, route[1:]):
+        segment_length = math.dist(segment_start, segment_end)
+        samples = max(1, math.ceil(segment_length / 0.01))
+        for index in range(samples + 1):
+            fraction = index / samples
+            sample = (
+                segment_start[0] + fraction * (segment_end[0] - segment_start[0]),
+                segment_start[1] + fraction * (segment_end[1] - segment_start[1]),
+            )
+            assert math.dist(sample, obstacle_center) > inflated_radius
+
+
+def test_occupancy_grid_requires_sensor_data_and_validates_observations() -> None:
+    grid = PlanarOccupancyGrid()
+    with pytest.raises(RuntimeError, match="before receiving"):
+        grid.plan_route((-0.8, -0.6), (0.8, 0.6))
+    with pytest.raises(ValueError, match="relative_observation"):
+        grid.observe_obstacle((-0.8, -0.6), (0.8, 0.6))  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="radius"):
+        grid.observe_obstacle((-0.8, -0.6), (0.8, 0.6, 0.0))
+
+
+@pytest.mark.parametrize(
+    ("obstacle", "seed"),
+    [
+        (PlanarObstacle(center=(0.12, 0.08), radius=0.18), 17),
+        (PlanarObstacle(center=(0.12, 0.08), radius=0.18), 41),
+        (PlanarObstacle(center=(-0.10, 0.10), radius=0.20), 23),
+    ],
+)
+def test_navigation_maps_shifted_unknown_obstacles_from_sensor_observations(
+    obstacle: PlanarObstacle, seed: int
+) -> None:
+    result = run_planar_navigation_task(
+        seed=seed,
+        sensor_noise_std=0.01,
+        feedback_delay_steps=2,
+        obstacle=obstacle,
+    )
+
+    assert result.success is True
+    assert result.collision_count == 0
+    assert result.map_observation_count >= result.steps
+    assert result.occupied_cell_count > 0
+    assert result.mapped_obstacle_center == pytest.approx(
+        obstacle.center, abs=0.03
+    )
+    assert len(result.planned_waypoints) >= 3
+    assert result.minimum_obstacle_clearance > 0.0
