@@ -174,3 +174,21 @@ The Vercel production deployment metadata was inspected and identifies GitHub so
 The CI workflow does not contain deployment secrets. Provider integrations handle the actual deployment. A free Render instance may sleep after inactivity; in-memory organism state resets when its process restarts, sleeps, or redeploys. This hosting tier is not an always-on or durable-memory environment.
 
 For more UI structure, module definitions, safety boundaries and local verification commands, see [Control Room UI contract](CONTROL_ROOM_UI.md).
+
+## Living brain layer
+
+The Control Room's brain view shows the organism's state from real signals only. Nothing animates without an event behind it.
+
+| Brain state | Shown when | Source |
+| --- | --- | --- |
+| Thinking | The backend answers and nothing else is happening | `/health` (public); `/monitor/neural` tick and spike rate (owner) |
+| Processing | A question is in flight | `/brain/respond` request; the cognitive-cycle rail then shows the returned `cognitive_trace` values |
+| Learning | `changed_synapse_count` rose since the previous snapshot | `/monitor/neural` |
+| Code evolving | A new commit appeared while the page was open | Public GitHub commits API |
+| Waking | A heartbeat failed but the last good one is recent | `/health` |
+| Flatline | No heartbeat for 35 s | `/health` |
+
+- **Vital trace:** one QRS beat per verified `/health` reply. When signed in, it switches to spikes per neural snapshot.
+- **Processing rail:** the backend answers in one response, so the sweep through Perceive → Speak marks the request as in flight, in cycle order. It is not a per-stage timing stream. Real per-stage values replace the sweep when the trace arrives.
+- **Camera:** opening the camera is logged as a sense event. Frames stay in the browser tab and are never sent to the organism.
+- **Polling:** the page checks `/health` every 10 s while it is visible. This keeps a free Render instance awake while someone is watching. It reads GitHub commits every 5 minutes, well inside the 60 requests/hour unauthenticated limit. The CSP `connect-src` allows `https://api.github.com` for this.

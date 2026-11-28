@@ -434,6 +434,9 @@
     setChatError("");
     appendMessage("user", message);
     sendChat.disabled = true;
+    const announce = (detail) => window.dispatchEvent(new CustomEvent("organism:thinking", {detail}));
+    announce({phase:"start", message});
+    let thinkingAnnounced = false;
     try {
       const response = await apiFetch("/brain/respond", {
         method: "POST",
@@ -451,9 +454,15 @@
       }
       appendMessage("assistant", payload.answer || "The model returned an empty response.");
       providerState.textContent = "CONNECTED · " + String(payload.model || "MODEL");
+      announce({phase:"end", payload});
+      thinkingAnnounced = true;
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : "Unable to send this message.");
+      const text = error instanceof Error ? error.message : "Unable to send this message.";
+      setChatError(text);
+      announce({phase:"error", error:text});
+      thinkingAnnounced = true;
     } finally {
+      if (!thinkingAnnounced) announce({phase:"error", error:"The request ended without an answer."});
       sendChat.disabled = !providerReady;
       chatInput.focus();
     }
@@ -514,6 +523,7 @@
     cameraStop.disabled = true;
     cameraStart.disabled = false;
     cameraState.textContent = "CAMERA OFF";
+    window.dispatchEvent(new CustomEvent("organism:sense", {detail:{camera:false}}));
     if (capturedImageUrl) {
       URL.revokeObjectURL(capturedImageUrl);
       capturedImageUrl = null;
@@ -541,6 +551,7 @@
       cameraCaptureButton.disabled = false;
       cameraStop.disabled = false;
       cameraState.textContent = "CAMERA ACTIVE · LOCAL ONLY";
+      window.dispatchEvent(new CustomEvent("organism:sense", {detail:{camera:true}}));
     } catch (error) {
       stopCamera();
       setCameraError(error instanceof Error ? error.message : "Camera permission was denied or unavailable.");
