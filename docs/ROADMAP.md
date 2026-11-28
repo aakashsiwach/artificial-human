@@ -19,7 +19,9 @@ The north star is one executable computational organism grounded in human neuros
 
 The merged main branch contains the following verified foundation. Issues
 #36 and #38 are complete after PRs #61 and #62 respectively merged with green
-CI. Issue #37 remains open for isolated, owner-reviewed code proposals.
+CI. Issue #37 now has an opt-in Bubblewrap executor and real sandbox integration
+coverage from PR #67; it remains open for a proposal-authoring mechanism and
+independent security review.
 
 - The active `ArtificialOrganism` uses source-defined identity and bounded
   process-local memory in local and public modes. Default construction does not
@@ -134,7 +136,7 @@ consciousness. See [Brain](BRAIN.md), [Architecture](ARCHITECTURE.md),
 - [ ] [#37 — Safe self-development through isolated code proposals, tests, and verified diffs](https://github.com/aakashsiwach/artificial-human/issues/37).
 - [x] [#38 — Integrate brain circuits into one executable artificial organism](https://github.com/aakashsiwach/artificial-human/issues/38). Merged in PR #62; Python 3.12/3.13, CLI, offline cognitive evaluation, neural performance and semantic-memory CI jobs passed.
 
-**Exit gate:** partially met. The integrated organism loop exists; safe isolated self-development remains open under #37 and still requires owner approval before source adoption.
+**Exit gate:** partially met. The integrated organism loop exists. PR #67 adds a real, opt-in Bubblewrap sandbox for executing caller-supplied candidate patches in an isolated workspace with immutable evidence. Issue #37 remains open because the organism does not yet author hypotheses, patches and regression tests from evaluation traces; source adoption still requires explicit owner approval.
 
 ### Phase 7 — evaluation and completion
 
