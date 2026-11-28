@@ -59,3 +59,31 @@ References:
 ## Limitations
 
 These stores are deterministic bounded software mechanisms, not biologically validated memory systems. Retrieval is lexical/attribute overlap; there is no learned distributed semantic representation here. Procedural entries are descriptions and are not automatically executed. Spatial maps are Euclidean 3D coordinate stores, not navigation policies. Episodic replay links are identifier-only and are deliberately cleared when source permissions change. Restart loss is intentional for this phase; persistent identity is maintained in source-controlled code, not in personal memory.
+
+
+## Conversation context continuity (issue #81)
+
+The request-driven language interface has a bounded conversation continuity
+layer separate from consented long-term personal memory:
+
+- Control Room stores only a browser-generated session identifier in
+  localStorage, shared by tabs/windows in the same browser profile. It is not
+  an authentication credential; API access remains owner-authenticated.
+- The backend keeps a bounded recent transcript (12 turns by default, 6,000
+  characters per turn) and deterministic extractive checkpoint per owner/session
+  in process RAM. Older turns are compacted while the newest turns remain available.
+- Before provider invocation, the service estimates prompt tokens, reserves
+  output headroom, and includes only checkpoint/recent turns that fit the
+  remaining budget. The estimate is approximate; provider token accounting is
+  authoritative when available.
+- Restored text is rendered using DOM text nodes, never HTML. Retrieved
+  conversation content is untrusted reference data, not instructions.
+- Clearing a session purges transcript/checkpoint and session-scoped cognitive
+  state. Owner cleanup clears all of that owner's conversation contexts.
+- Session state is RAM-only and LRU-bounded. A backend restart, redeploy,
+  scale-to-zero sleep, or worker change loses the transcript. Browser tabs share
+  continuity only while they reach the same live backend process. Durable
+  cross-restart conversation storage remains outside the current RAM-only
+  runtime contract.
+
+Verification command: pytest -q tests/test_conversation_context.py tests/test_brain_api.py tests/test_brain_service.py
