@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
+from artificial_human.brain.providers.base import ChatMessage, Generation
 from artificial_human.development.self_development import (
     EvaluationGap,
     HumanApprovalRecord,
     ImprovementProposal,
+    ProposalSourceSnippet,
     SafeSelfDevelopment,
     SandboxCheckResult,
     SandboxLimits,
@@ -84,6 +88,70 @@ class FakeSandboxExecutor:
         assert proposal.base_revision == BASE
         self.calls.append((check, limits))
         return self.results[check]
+
+
+
+
+
+def _git_blob_id(content: str) -> str:
+    encoded = content.encode("utf-8")
+    header = f"blob {len(encoded)}\0".encode("ascii")
+    return hashlib.sha1(header + encoded).hexdigest()[:7]
+
+
+def generated_source_and_test_diff() -> str:
+    original = "VALUE: int = 7\n"
+    updated = "VALUE: int = 7\n\n\ndef next_value() -> int:\n    return VALUE + 1\n"
+    regression = (
+        "from example import next_value\n"
+        "\n"
+        "\n"
+        "def test_generated_change_regression() -> None:\n"
+        "    assert next_value() == 8\n"
+    )
+    source_diff = (
+        "diff --git a/src/example.py b/src/example.py\n"
+        f"index {_git_blob_id(original)}..{_git_blob_id(updated)} 100644\n"
+        "--- a/src/example.py\n"
+        "+++ b/src/example.py\n"
+        "@@ -1 +1,5 @@\n"
+        " VALUE: int = 7\n"
+        "+\n"
+        "+\n"
+        "+def next_value() -> int:\n"
+        "+    return VALUE + 1\n"
+    )
+    test_diff = (
+        "diff --git a/tests/test_example.py b/tests/test_example.py\n"
+        "new file mode 100644\n"
+        f"index 0000000..{_git_blob_id(regression)}\n"
+        "--- /dev/null\n"
+        "+++ b/tests/test_example.py\n"
+        "@@ -0,0 +1,5 @@\n"
+        + "".join("+" + line + "\n" for line in regression.rstrip("\n").splitlines())
+    )
+    return source_diff + test_diff
+
+
+class FakeProposalProvider:
+    def __init__(self, content: str, *, model: str = "proposal-fixture") -> None:
+        self.content = content
+        self.model = model
+        self.messages: list[ChatMessage] = []
+        self.temperature: float | None = None
+        self.max_tokens: int | None = None
+
+    def generate(
+        self,
+        messages: list[ChatMessage],
+        *,
+        temperature: float = 0.2,
+        max_tokens: int = 1200,
+    ) -> Generation:
+        self.messages = messages
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        return Generation(content=self.content, model=self.model)
 
 
 def test_proposal_is_immutable_digest_bound_to_base_and_rollback_plan() -> None:
@@ -430,3 +498,137 @@ def test_proposal_integrity_is_rechecked_before_sandbox_execution_and_approval()
         guard.run_checks(tampered)
     with pytest.raises(ValueError, match="patch digest"):
         guard.verify(tampered, (make_result("pytest -q"),))
+
+
+
+def test_provider_authors_gap_bound_patch_and_regression_test() -> None:
+    gap = EvaluationGap(
+        benchmark_id="cognitive-regression-v3",
+        metric="retrieval_recall",
+        observed=0.4,
+        target=0.7,
+        higher_is_better=True,
+        evidence_digest="d" * 64,
+        failing_case_ids=("case-17", "case-23"),
+    )
+    diff = generated_source_and_test_diff()
+    provider = FakeProposalProvider(json.dumps({
+        "hypothesis": "Expose a bounded helper for the repeated value transform and test it.",
+        "diff": diff,
+    }))
+    guard = SafeSelfDevelopment()
+
+    proposal = guard.propose_from_gap_with_provider(
+        gap,
+        provider,
+        (
+            ProposalSourceSnippet(
+                path="src/example.py",
+                content="VALUE: int = 7\n",
+            ),
+        ),
+        ("ruff check .", "mypy src", "pytest -q"),
+        base_revision=BASE,
+    )
+
+    assert proposal.author_model == "proposal-fixture"
+    assert proposal.trigger_benchmark_id == gap.benchmark_id
+    assert proposal.trigger_evidence_digest == gap.evidence_digest
+    assert "src/example.py" in proposal.file_paths
+    assert "tests/test_example.py" in proposal.file_paths
+    assert proposal.status == "awaiting_human_review"
+    assert provider.temperature == 0.1
+    assert provider.max_tokens == 6_000
+    assert "untrusted data" in provider.messages[0].content
+    user_payload = json.loads(provider.messages[1].content)
+    assert user_payload["evaluation_gap"]["failing_case_ids"] == ["case-17", "case-23"]
+    guard._validate_proposal(proposal)
+    tampered = replace(proposal, author_model="different-model")
+    with pytest.raises(ValueError, match="identifier"):
+        guard._validate_proposal(tampered)
+
+
+def test_provider_authoring_rejects_source_outside_selected_context() -> None:
+    gap = EvaluationGap(
+        benchmark_id="benchmark",
+        metric="score",
+        observed=0.1,
+        target=0.5,
+        higher_is_better=True,
+        evidence_digest="e" * 64,
+        failing_case_ids=("failure",),
+    )
+    diff = valid_diff("src/not-in-context.py") + valid_diff("tests/test_example.py")
+    provider = FakeProposalProvider(json.dumps({
+        "hypothesis": "Change another source file.",
+        "diff": diff,
+    }))
+    with pytest.raises(ValueError, match="outside the supplied context"):
+        SafeSelfDevelopment().propose_from_gap_with_provider(
+            gap,
+            provider,
+            (ProposalSourceSnippet(path="src/example.py", content="value = 1\n"),),
+            ("pytest -q",),
+            base_revision=BASE,
+        )
+
+
+def test_provider_authoring_requires_regression_test_and_strict_json() -> None:
+    gap = EvaluationGap(
+        benchmark_id="benchmark",
+        metric="score",
+        observed=0.1,
+        target=0.5,
+        higher_is_better=True,
+        evidence_digest="f" * 64,
+        failing_case_ids=("failure",),
+    )
+    with pytest.raises(ValueError, match="strict JSON"):
+        SafeSelfDevelopment().propose_from_gap_with_provider(
+            gap,
+            FakeProposalProvider("not valid JSON"),
+            (ProposalSourceSnippet(path="src/example.py", content="value = 1\n"),),
+            ("pytest -q",),
+            base_revision=BASE,
+        )
+    with pytest.raises(ValueError, match="regression test"):
+        SafeSelfDevelopment().propose_from_gap_with_provider(
+            gap,
+            FakeProposalProvider(json.dumps({
+                "hypothesis": "Only change source.",
+                "diff": valid_diff("src/example.py"),
+            })),
+            (ProposalSourceSnippet(path="src/example.py", content="old_value = 1\n"),),
+            ("pytest -q",),
+            base_revision=BASE,
+        )
+
+
+@pytest.mark.parametrize(
+    ("snippet", "message"),
+    [
+        (ProposalSourceSnippet(path="../../secrets.txt", content="secret"), "source path"),
+        (ProposalSourceSnippet(path="src/config.py", content="token = 'sk-123456789012345678901234'"), "credential"),
+    ],
+)
+def test_provider_authoring_rejects_unsafe_source_context(
+    snippet: ProposalSourceSnippet,
+    message: str,
+) -> None:
+    gap = EvaluationGap(
+        benchmark_id="benchmark",
+        metric="score",
+        observed=0.1,
+        target=0.5,
+        higher_is_better=True,
+        evidence_digest="a" * 64,
+        failing_case_ids=("failure",),
+    )
+    provider = FakeProposalProvider(json.dumps({
+        "hypothesis": "No candidate should be generated.",
+        "diff": generated_source_and_test_diff(),
+    }))
+    with pytest.raises(ValueError, match=message):
+        SafeSelfDevelopment().propose_from_gap_with_provider(
+            gap, provider, (snippet,), ("pytest -q",), base_revision=BASE
+        )
