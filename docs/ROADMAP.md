@@ -141,14 +141,14 @@ consciousness. See [Brain](BRAIN.md), [Architecture](ARCHITECTURE.md),
 
 **Exit gate:** safe proposal generation and isolated verification are met by PRs #67 and #69. The provider/executor are operator-injected and disabled by default; they do not grant the continuous organism source-write, commit, merge or deployment access. Owner approval remains mandatory before any separate source-adoption workflow.
 
-### Phase 7 — evaluation and completion
+### Phase 7 — evidence and completion
 
-- [x] [#39 — Behavioural, neural, and organism-level evaluation gates](https://github.com/aakashsiwach/artificial-human/issues/39). Consolidated fixed-seed baselines, ablations, sensitivity and resource evidence in PR #63; no performance thresholds or biological claims are inferred.
-- [ ] [#40 — Verify the living-organism completion gate](https://github.com/aakashsiwach/artificial-human/issues/40). The deterministic 5,000-tick soak from PR #71 is one reproducible accelerated stability result, not completion evidence for live sensor integration, richer embodiment or a clean-checkout end-to-end acceptance report. This issue remains open.
+- [x] [#39 — Behavioural, neural, and organism-level evaluation gates](https://github.com/aakashsiwach/artificial-human/issues/39). Consolidated fixed-seed baselines, ablations, sensitivity and resource evidence in PR #63.
+- [x] [#40 — Verify the living-organism completion gate](https://github.com/aakashsiwach/artificial-human/issues/40). Closed on 28 November 2026 after the merged implementation and reproducible evidence were reviewed. PR #71 supplies a deterministic 5,000-tick soak, repeated from two independent clean runtimes, with bounded-state checks and exact final-state comparison. PR #72 records the completion evidence and aligns the README/roadmap status.
 
-**Current evidence update:** PR #73 adds a bounded 2D obstacle-navigation simulator with synthetic vision, proprioception, touch and interoception; a sensor-built occupancy grid; A* route planning; delayed/noisy-observation comparisons; and inspectable LIF activity. The follow-up branch `feat/issue-40-receding-horizon-navigation` adds periodic replanning every eight ticks from the latest observed map and estimated pose, with deterministic tests and evaluation metrics. This improves the synthetic task but does not implement moving-obstacle tracking, physical embodiment, or neural decoding into motor actions.
+**Completion evidence:** the defined software gate is satisfied by the source-defined database-free runtime, continuous in-memory LIF organism loop, recurrent neurons/synapses, bounded plasticity and homeostasis, synthetic sensory/world-model feedback, distinct volatile memory mechanisms, simulated action/body loop, optional LLM integration, opt-in reviewed self-development, deterministic baselines/ablations, long-run stability evidence, and green CI.
 
-**Exit gate remains unmet:** the issue requires a clean-checkout evidence report and a review of integrated behavioural tasks/ablations and system-level failure cases. Explicit limitations include synthetic sensors, one static obstacle, an ideal range/bearing/radius channel, a waypoint controller separate from LIF motor decoding, no physical actuators, and no human behavioural validation. Do not mark #40 complete from the soak or planar task alone.
+**Scientific and embodiment limits remain:** sensory inputs are synthetic; there is no live camera, microphone, or physical sensor integration. The body is a bounded simulation with no physical actuators. The circuits are reduced computational abstractions, not anatomical replicas. The evidence does not establish human-level intelligence, sentience, subjective experience, or consciousness.
 
 ## Historical foundations (already merged)
 
