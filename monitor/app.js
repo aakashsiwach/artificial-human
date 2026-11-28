@@ -577,15 +577,38 @@
     simulationDayValue.textContent = simulationDay.value + " / 280 days";
     if (activeSession) refresh();
   });
+  let neuralRefreshInFlight = false;
+  const refreshNeural = async () => {
+    if (!activeSession || neuralRefreshInFlight || document.hidden) return;
+    neuralRefreshInFlight = true;
+    try {
+      const response = await apiFetch("/monitor/neural");
+      const payload = await responsePayload(response);
+      if (!response.ok) {
+        if (response.status === 401) {
+          showSignedOut("Your session expired. Sign in again.");
+          return;
+        }
+        throw new Error(payload.detail || "Live neural telemetry returned HTTP " + response.status + ".");
+      }
+      window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
+    } catch (error) {
+      setConnection("failed", " NEURAL FEED ISSUE");
+      setError(error instanceof Error ? error.message : "Unable to refresh live neural telemetry.");
+    } finally {
+      neuralRefreshInFlight = false;
+    }
+  };
+
   refreshButton.addEventListener("click", () => refresh(true));
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && activeSession) refresh(false);
+    if (!document.hidden && activeSession) refreshNeural();
   });
-  // Stream read-only runtime snapshots while the owner session is open. Polling
-  // stops naturally on sign-out/hidden tabs and never submits synthetic events.
+  // Poll only the compact read-only LIF snapshot. The larger overview and
+  // prenatal reference model are loaded on session start/manual refresh only.
   window.setInterval(() => {
-    if (activeSession && !document.hidden) refresh(false);
-  }, 2400);
+    if (activeSession && !document.hidden) refreshNeural();
+  }, 1100);
   window.addEventListener("pagehide", () => {
     stopCamera();
     providerReady = false;
