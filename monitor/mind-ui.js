@@ -371,11 +371,11 @@
   }
 
   function drawConnections(now) {
+    projectedEdges = [];
     if (!showConnections || !currentPayload) return;
     const network = networkData();
     if (!network) return;
     const neurons = new Map(neuronData().map((n) => [n.id, n]));
-    projectedEdges = [];
     synapseData().forEach((edge, index) => {
       if (edge.active === false) return;
       const start = project(nodePosition(edge.source));
@@ -424,6 +424,7 @@
   }
 
   function drawNeurons() {
+    projectedNodes = [];
     if (!showNeurons) return;
     const network = networkData();
     const neurons = neuronData();
@@ -616,6 +617,12 @@
     const activity = neural.last_activity || {};
     const badge = byId("brain-live-badge");
     const preview = !network;
+    if (preview) {
+      projectedNodes = [];
+      projectedEdges = [];
+      selectedNeuron = "integration";
+      selectedSynapse = null;
+    }
     if (badge) {
       badge.className = "brain-live-badge " + (preview ? "preview" : runtime.state === "running" ? "live" : "paused");
       badge.textContent = preview ? "PREVIEW" : runtime.state === "running" ? "LIVE RUNTIME" : String(runtime.state || "SNAPSHOT").toUpperCase();
