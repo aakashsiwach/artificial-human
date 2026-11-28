@@ -626,6 +626,7 @@ class OrganismLoop:
         self.controller.gain = 0.1
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
+        self.last_activity = {}
         self.tick_index, self.episode_count, self.paused = 0, 0, False
 
     def snapshot(self) -> dict[str, object]:
