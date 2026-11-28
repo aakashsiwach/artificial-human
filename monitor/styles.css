@@ -697,3 +697,40 @@ body[data-brain-mode="flatline"] .live-dot{animation:none}
   .brain-canvas-wrap{display:flex;flex-direction:column;height:auto}
   .brain-canvas-wrap .brain-canvas{height:340px;flex:0 0 340px}
 }
+
+
+/* Owner-asserted identity enrollment */
+.identity-enrollment {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border, rgba(255,255,255,.14));
+  border-radius: 0.8rem;
+  background: rgba(255,255,255,.025);
+}
+.identity-enrollment h4 { margin: 0; }
+.identity-enrollment label { font-size: .9rem; }
+.identity-enrollment input[type="text"],
+.identity-enrollment textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.identity-enrollment .consent-check {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  line-height: 1.45;
+}
+.identity-enrollment .consent-check input { margin-top: .2rem; }
+.identity-enrollment-list { display: grid; gap: .5rem; }
+.identity-enrollment-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .65rem;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: .55rem;
+}
+.identity-enrollment-item span { overflow-wrap: anywhere; }
