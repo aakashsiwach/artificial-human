@@ -875,7 +875,8 @@
   });
   const resetButton = byId("brain-reset");
   if (resetButton) resetButton.addEventListener("click", () => {
-    yaw = -0.52; pitch = 0.16; zoom = 1;
+    yaw = 0.0; pitch = 0.16; zoom = 1;
+    viewPresets.forEach(([id]) => byId(id)?.classList.toggle("is-active", id === "brain-view-lateral"));
     const slider = byId("brain-zoom");
     if (slider) slider.value = "1";
   });
