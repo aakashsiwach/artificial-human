@@ -817,6 +817,13 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     def brain_status() -> dict[str, object]:
         return get_organism().reasoning_status()
 
+    @app.get("/brain/sessions/{session_id}")
+    def get_brain_session(session_id: str) -> dict[str, Any]:
+        organism_ref = get_organism()
+        return organism_ref.cognitive_brain.conversation_snapshot(
+            organism_ref.owner_id, session_id
+        )
+
     @app.delete("/brain/sessions/{session_id}")
     def clear_brain_session(session_id: str) -> dict[str, bool]:
         cleared = get_organism().cognitive_brain.clear_session(

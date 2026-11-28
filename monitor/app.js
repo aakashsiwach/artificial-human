@@ -40,8 +40,22 @@
   let cameraStream = null;
   let capturedImageUrl = null;
   let passkeyIsRegistered = false;
-  let sessionId = "control-room-" + (window.crypto?.randomUUID?.()
+  const SESSION_STORAGE_KEY = "ah-control-room-session-v1";
+  const newSessionId = () => "control-room-" + (window.crypto?.randomUUID?.()
     || (Date.now() + "-" + Math.random().toString(16).slice(2)));
+  const loadSessionId = () => {
+    try {
+      const stored = window.localStorage.getItem(SESSION_STORAGE_KEY);
+      if (stored && /^control-room-[a-zA-Z0-9-]{8,100}$/.test(stored)) return stored;
+      const created = newSessionId();
+      window.localStorage.setItem(SESSION_STORAGE_KEY, created);
+      return created;
+    } catch { return newSessionId(); }
+  };
+  const saveSessionId = () => {
+    try { window.localStorage.setItem(SESSION_STORAGE_KEY, sessionId); } catch { /* storage disabled */ }
+  };
+  let sessionId = loadSessionId();
 
   const pretty = (value) => String(value ?? "unknown").replaceAll("_", " ");
   const safeNode = (tag, className, text) => {
@@ -208,7 +222,8 @@
   };
   const appendMessage = (role, message) => {
     const bubble = safeNode("article", "chat-message " + role);
-    bubble.append(safeNode("span", "chat-role", role === "user" ? "YOU" : "ARTIFICIAL HUMAN"));
+    const label = role === "user" ? "YOU" : role === "context" ? "RESTORED CONTEXT" : "ARTIFICIAL HUMAN";
+    bubble.append(safeNode("span", "chat-role", label));
     bubble.append(safeNode("p", "chat-content", message));
     chatLog.append(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
@@ -230,6 +245,19 @@
     }
   };
 
+  const restoreConversation = async () => {
+    try {
+      const response = await apiFetch("/brain/sessions/" + encodeURIComponent(sessionId));
+      const payload = await responsePayload(response);
+      if (!response.ok || !payload.session_found) return;
+      if (payload.checkpoint) appendMessage("context", "Earlier conversation checkpoint:\n" + payload.checkpoint);
+      (payload.turns || []).forEach((turn) => {
+        if (turn && (turn.role === "user" || turn.role === "assistant") && typeof turn.content === "string") {
+          appendMessage(turn.role, turn.content);
+        }
+      });
+    } catch { /* continuity is best-effort */ }
+  };
   const startAuthenticatedSession = async () => {
     activeSession = true;
     loginPanel.hidden = true;
@@ -237,6 +265,7 @@
     logoutButton.hidden = false;
     setError("");
     setConnection("connected", " CONNECTED");
+    await restoreConversation();
     await refresh(true);
   };
   const showSignedOut = (message = "") => {
@@ -419,8 +448,8 @@
     }
     try { await apiFetch("/auth/logout", {method:"POST"}); } catch { /* sign out locally even if offline */ }
     passwordInput.value = "";
-    sessionId = "control-room-" + (window.crypto?.randomUUID?.()
-      || (Date.now() + "-" + Math.random().toString(16).slice(2)));
+    sessionId = newSessionId();
+    saveSessionId();
     chatLog.replaceChildren(safeNode("div","chat-empty","Sign in to start a private conversation."));
     setChatError("");
     showSignedOut("You have signed out.");
@@ -473,8 +502,8 @@
     try {
       const response = await apiFetch("/brain/sessions/" + encodeURIComponent(sessionId), {method:"DELETE"});
       if (!response.ok) throw new Error("Could not clear the working-memory session.");
-      sessionId = "control-room-" + (window.crypto?.randomUUID?.()
-        || (Date.now() + "-" + Math.random().toString(16).slice(2)));
+      sessionId = newSessionId();
+      saveSessionId();
       chatLog.replaceChildren(safeNode("div","chat-empty","Session cleared. Start a new conversation."));
       setChatError("");
     } catch (error) {
