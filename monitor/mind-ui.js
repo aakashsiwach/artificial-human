@@ -244,7 +244,7 @@
 
   const meshes = [];
   [-1, 1].forEach((side) => {
-    meshes.push(makeEllipsoid([0.03, 0.12, side * 0.205], [0.81, 0.57, 0.375], side < 0 ? "cortexA" : "cortexB", 0.045, 13));
+    meshes.push(makeEllipsoid([0.03, 0.12, side * 0.38], [0.81, 0.57, 0.36], side < 0 ? "cortexA" : "cortexB", 0.045, 13));
   });
   meshes.push(makeEllipsoid([-0.57, -0.49, 0], [0.36, 0.265, 0.34], "cerebellum", 0.058, 24));
   meshes.push(makeBrainStem());
