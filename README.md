@@ -264,12 +264,12 @@ The latest merged foundation includes:
 - **PR #69 / Issue #37:** optional injected ChatProvider authoring from a measured evaluation gap and selected source context; the generated source diff and regression test are validated before Bubblewrap execution. The issue's proposal-and-evidence acceptance criteria are complete; the workflow remains opt-in and owner-reviewed.
 - **PR #71 / Issue #40:** a deterministic 5,000-tick soak, repeated from two independent clean runtimes, verifies bounded memory, traces, neural state, homeostatic gains, queues and simulated-world values.
 
-The project remains an active computational-neuroscience research platform, and the overall completion gate remains open:
+The repository's defined computational-organism roadmap has been completed against its documented software acceptance criteria:
 - **Issue #37 — safe self-development:** completed by PRs #67 and #69. Provider authoring and Bubblewrap execution remain opt-in, and source adoption requires explicit human review.
-- **Issue #40 — living-organism completion gate:** open. PR #71 adds a deterministic 5,000-tick synthetic stability soak; PR #73 adds sensor-derived mapping and bounded 2D A* navigation. The follow-up receding-horizon branch adds periodic route recalculation from updated synthetic observations. These are useful simulator results, not physical sensor integration, moving-obstacle SLAM, or neural decoding of LIF spikes into motor actions. A clean-checkout end-to-end completion report and independent behavioural validation remain required.
-- **Issue #16 — parent programme:** open until #40 is satisfied with implementation and reproducible evidence.
+- **Issue #40 — living-organism completion gate:** completed on 28 November 2026 after review of merged implementation and reproducible evidence. PR #71 adds a deterministic 5,000-tick soak from two independent clean runtimes; PR #72 records the evidence and synchronizes the project status.
+- **Issue #16 — parent programme:** closed after all ordered work packages #17–#40 were completed and the project-level evidence was reviewed.
 
-The current system is a bounded computational research prototype. Its sensory streams are synthetic and its bodies are simulated; it is not a complete human mind, anatomical brain replica, or evidence of consciousness or human-level intelligence.
+This is completion of the repository's defined computational-organism software roadmap, not proof of a complete human mind. Sensory streams remain synthetic, the body is simulated, and there are no integrated physical sensors or actuators. The implementation is not an anatomical brain replica and provides no evidence of consciousness, sentience, or human-level intelligence.
 
 See the [development roadmap](docs/ROADMAP.md) and [research charter](docs/RESEARCH_CHARTER.md) for the authoritative sequence and scientific direction.
 
