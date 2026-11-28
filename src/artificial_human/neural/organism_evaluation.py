@@ -146,6 +146,9 @@ def _planar_navigation_summary(runs: tuple[dict[str, object], ...]) -> dict[str,
         "mean_path_length": round(
             sum(_numeric_metric(run, "path_length") for run in runs) / len(runs), 8
         ),
+        "mean_route_replan_count": round(
+            sum(_numeric_metric(run, "route_replan_count") for run in runs) / len(runs), 8
+        ),
     }
 
 
@@ -179,6 +182,7 @@ def _planar_run_summary(
         "map_observation_count": result.map_observation_count,
         "occupied_cell_count": result.occupied_cell_count,
         "planned_waypoints": result.planned_waypoints,
+        "route_replan_count": result.route_replan_count,
         "modality_event_counts": dict(result.modality_event_counts),
     }
 
