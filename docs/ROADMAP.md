@@ -168,3 +168,47 @@ These are not evidence of a neural brain or a no-database runtime. Reuse them wh
 ## Scientific completion standard
 
 For every mechanism, document the empirical constraint, competing explanations, computational hypothesis, abstraction level, omitted biology, discriminating task, baseline, ablation, failure cases, resource bounds, privacy/safety controls, and reproducible result. The project does not claim a literal biological brain, consciousness, sentience, or human-level general intelligence.
+
+
+## Phase 8 — live sensory learning and owner identity
+
+**Status:** not complete. Local-only camera preview exists; camera-to-perception and identity enrollment do not.
+
+- [ ] Add a versioned, permission-scoped camera perception adapter with bounded frame processing and backpressure.
+- [ ] Keep camera frames local by default; prove through browser/network tests that no image bytes are uploaded in the first milestone.
+- [ ] Add dedicated owner consent for identity enrollment, separate from general personal-memory consent.
+- [ ] Add explicit “this is me” confirmation and owner-authored name/description capture; persist only approved text memories in the current RAM-only runtime.
+- [ ] Add review, correction, export, delete and consent-revocation flows that clear derived state.
+- [ ] Add separate conversation-memory opt-in; keep default chat sessions volatile.
+- [ ] Do not add face matching until secure on-device biometric design, threat model, licence review, spoof/liveness evaluation and independent privacy review exist.
+- [ ] Add integration tests for consent, camera off-by-default, no network frame transfer, owner assertion, deletion and session cleanup.
+
+**Exit gate:** owner can deliberately teach the organism an identity fact from a local camera session; the system distinguishes owner assertions from visual inference; consent, deletion and network tests pass. Face recognition is a separate gated milestone.
+
+## Phase 9 — research and curriculum knowledge coverage
+
+**Status:** partial. The repository contains a broad research charter, representative school curriculum seed and 66 higher-education course maps. It is not a complete literature database or all-institution curriculum.
+
+- [ ] Maintain a source register for primary neuroscience, neurotechnology, neuroethics and cognitive science.
+- [ ] Build topic coverage audits across cells/glia, synapses, circuits, systems, cognition, development, sleep, embodiment, disease and consciousness theories.
+- [ ] Import session-specific CBSE and CISCE/ICSE/ISC learning outcomes with official source metadata and historical versions.
+- [ ] Expand school coverage across pre-primary to Class XII, including subject combinations, vocational courses, labs and assessment outcomes.
+- [ ] Expand BCA, MCA, B.Sc. CS/IT, B.Tech CSE/IT/related engineering, M.Tech and research pathways.
+- [ ] Add institution-specific overlays only from official university/college syllabi; preserve academic session, course code, credits, prerequisites, labs and assessment.
+- [ ] Add original explanations, worked examples, misconceptions, prerequisite graphs and source-grounded question banks.
+- [ ] Evaluate coverage, retrieval precision/recall, stale curriculum detection and answer faithfulness; publish gaps instead of claiming completeness.
+
+**Exit gate:** every included curriculum record has traceable official provenance and an effective session; every neuroscience topic has evidence classification, competing accounts, implementation status and a reproducible evaluation or explicit “not implemented” label.
+
+## Phase 10 — safe code evolution and release completion
+
+- [ ] Connect evaluation gaps to isolated source-code proposals, regression tests and immutable evidence.
+- [ ] Require owner review for every source change; learned personal data or camera observations never become executable instructions.
+- [ ] Demonstrate a proposal that changes a bounded learning rule or knowledge-retrieval component, passes isolated tests and can be rolled back.
+- [ ] Keep source-defined mechanisms separate from runtime memory; never auto-write owner data into source files.
+- [ ] Run full CI, dependency/security checks, browser integration tests, API tests and deterministic soak tests.
+- [ ] Verify GitHub Pages, Vercel Control Room and Render API deployments against the exact merged commit and health endpoints.
+- [ ] Record deployment limits (free-tier sleep, process-local memory loss on restart); volatile RAM memory is not durable.
+- [ ] Merge only green, reviewed PRs; verify the deployed commit after each merge.
+
+**Final release gate:** acceptance suites pass, intended PRs are merged, deployment health and browser smoke tests pass on the merged commit, privacy/security controls are reviewed, and documentation distinguishes implemented capabilities from research goals. “Complete human brain” or “all research” is not a scientifically meaningful finite release claim; the deliverable is a versioned, evidence-backed computational model with explicit limits and ongoing research.
