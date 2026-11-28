@@ -179,6 +179,7 @@
   let resizeObserver = null;
   let pixelWidth = 900;
   let pixelHeight = 600;
+  let lastFrameTime = 0;
 
   const makeEllipsoid = (center, radii, material, foldScale, bands) => {
     const rows = 24;
@@ -306,14 +307,17 @@
   }
 
   function recentSpike(neuron, network) {
-    if (!neuron || !network || neuron.last_spike_time_ms === null || neuron.last_spike_time_ms === undefined) return 0;
+    if (!neuron || !network) return 0;
+    const latestSpikes = currentPayload?.organism?.continuous_runtime?.organism?.neural?.last_activity?.spikes;
+    if (Array.isArray(latestSpikes) && latestSpikes.includes(neuron.id)) return 1;
+    if (neuron.last_spike_time_ms === null || neuron.last_spike_time_ms === undefined) return 0;
     const age = Math.max(0, Number(network.time_ms || 0) - Number(neuron.last_spike_time_ms));
-    return age <= 26 ? Math.max(0, 1 - age / 26) : 0;
+    return age <= 180 ? Math.max(0, 1 - age / 180) : 0;
   }
 
-  function drawScene(now) {
+  function drawScene(now, deltaMs = 16) {
     if (!canvas || !ctx) return;
-    if (autoRotate && !drag) yaw += 0.0017;
+    if (autoRotate && !drag) yaw += deltaMs * 0.000085;
     ctx.clearRect(0, 0, pixelWidth, pixelHeight);
     const glow = ctx.createRadialGradient(pixelWidth * 0.51, pixelHeight * 0.47, 12, pixelWidth * 0.51, pixelHeight * 0.47, Math.min(pixelWidth, pixelHeight) * 0.62);
     glow.addColorStop(0, "rgba(93,144,145,.15)");
@@ -558,8 +562,11 @@
     setText("brain-weight-change", network ? Number(network.total_absolute_weight_change || 0).toFixed(3) : "—");
     setText("brain-experience-count", network ? Number(network.experience_count || 0).toLocaleString() : "—");
     setText("brain-plasticity-gate", network ? Number(network.plasticity_gate || 0).toFixed(3) : "—");
+    const predictionError = Number(activity.prediction_error || 0);
     setText("brain-activity-line", network
-      ? String(activity.modality || "internal") + " input · " + (Array.isArray(activity.spikes) ? activity.spikes.length : 0) + " spikes · action " + String(activity.action ?? "—")
+      ? String(activity.modality || "internal") + " input · " + (Array.isArray(activity.spikes) ? activity.spikes.length : 0)
+        + " spikes · action " + String(activity.action ?? "—") + " · prediction error " + predictionError.toFixed(3)
+        + " · reward " + Number(activity.reward || 0).toFixed(3)
       : "Illustrative anatomy only — live network data appears after owner sign-in.");
     setText("brain-runtime-state", network
       ? "RUNTIME " + String(runtime.state || "SNAPSHOT").toUpperCase() + " · " + String(runtime.health || "STATUS").toUpperCase()
@@ -572,8 +579,12 @@
     }
   }
 
-  function renderLoop() {
-    if (root && root.getClientRects().length > 0) drawScene(performance.now());
+  function renderLoop(now) {
+    if (root && root.getClientRects().length > 0 && now - lastFrameTime >= 33) {
+      const delta = lastFrameTime ? now - lastFrameTime : 33;
+      drawScene(now, Math.min(50, delta));
+      lastFrameTime = now;
+    }
     frameHandle = window.requestAnimationFrame(renderLoop);
   }
 
@@ -660,6 +671,20 @@
   });
   const slider = byId("brain-zoom");
   if (slider) slider.addEventListener("input", () => { zoom = Number(slider.value); });
+  const viewPresets = [
+    ["brain-view-lateral", -0.52, 0.16],
+    ["brain-view-frontal", 0.0, 0.12],
+    ["brain-view-medial", Math.PI / 2, 0.12],
+    ["brain-view-superior", -0.52, 0.95]
+  ];
+  viewPresets.forEach(([id, presetYaw, presetPitch]) => {
+    const button = byId(id);
+    if (button) button.addEventListener("click", () => {
+      yaw = presetYaw;
+      pitch = presetPitch;
+      viewPresets.forEach(([otherId]) => byId(otherId)?.classList.toggle("is-active", otherId === id));
+    });
+  });
 
   window.addEventListener("organism:snapshot", (event) => setSnapshot(event.detail || {}));
   window.addEventListener("organism:signed-out", () => setSnapshot({}));
