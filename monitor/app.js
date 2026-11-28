@@ -240,6 +240,7 @@
   };
   const showSignedOut = (message = "") => {
     activeSession = false;
+    window.dispatchEvent(new CustomEvent("organism:signed-out"));
     dashboard.hidden = true;
     loginPanel.hidden = true;
     logoutButton.hidden = true;
