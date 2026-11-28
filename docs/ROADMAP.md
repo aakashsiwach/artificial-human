@@ -67,12 +67,15 @@ independent security review.
 - The optional LLM is a language/request adapter. The continuous neural,
   memory, prediction, regulation and simulated-action loop does not require
   it.
-- Safe self-development now has immutable proposals/evidence contracts and an
-  optional operator-injected Linux Bubblewrap executor. It runs allowlisted
-  checks in a networkless namespace over a read-only base archive and tmpfs
-  candidate workspace; it never writes into the live checkout, merges or
-  deploys. It remains disabled by default and needs independent security
-  review before unattended production use.
+- Safe self-development now has immutable proposals/evidence contracts, an
+  optional injected ChatProvider authoring path from an EvaluationGap and
+  caller-selected source snippets, and an operator-injected Linux Bubblewrap
+  executor. Generated diffs are strictly validated and must include a source
+  change and regression test. The executor runs allowlisted checks in a
+  networkless namespace over a read-only base archive and tmpfs candidate
+  workspace; it never writes into the live checkout, merges or deploys. Both
+  provider authoring and execution remain opt-in; owner approval and independent
+  security review remain mandatory before source adoption or unattended use.
 
 These are engineering mechanisms, not biological equivalence or claims of
 consciousness. See [Brain](BRAIN.md), [Architecture](ARCHITECTURE.md),
@@ -136,7 +139,7 @@ consciousness. See [Brain](BRAIN.md), [Architecture](ARCHITECTURE.md),
 - [ ] [#37 — Safe self-development through isolated code proposals, tests, and verified diffs](https://github.com/aakashsiwach/artificial-human/issues/37).
 - [x] [#38 — Integrate brain circuits into one executable artificial organism](https://github.com/aakashsiwach/artificial-human/issues/38). Merged in PR #62; Python 3.12/3.13, CLI, offline cognitive evaluation, neural performance and semantic-memory CI jobs passed.
 
-**Exit gate:** partially met. The integrated organism loop exists. PR #67 adds a real, opt-in Bubblewrap sandbox for executing caller-supplied candidate patches in an isolated workspace with immutable evidence. Issue #37 remains open because the organism does not yet author hypotheses, patches and regression tests from evaluation traces; source adoption still requires explicit owner approval.
+**Exit gate:** partially met. The integrated organism loop exists. PR #67 adds a real, opt-in Bubblewrap sandbox and PR #69 adds optional provider-backed proposal authoring from a measured gap and caller-selected source context. Issue #37 remains open until the optional proposal path is integrated with the evaluator/organism workflow and independently reviewed; source adoption still requires explicit owner approval.
 
 ### Phase 7 — evaluation and completion
 
