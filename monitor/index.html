@@ -94,7 +94,8 @@
    <div class="region-board-heading"><div><p class="eyebrow">ANATOMICAL ORIENTATION · IMPLEMENTATION STATUS</p><h3>What is mapped — and what is not</h3></div><p>Positions are visual guides, not anatomical localization claims.</p></div>
    <div id="region-board" class="region-board"></div>
   </section>
-  <p class="brain-science-note"><strong>Scientific boundary:</strong> cortical folds, cerebellum and brainstem are anatomical-inspired geometry. Live nodes and connections come from Artificial Human’s 12-neuron LIF network and its actual synapse weights. The cortical regions below are approximate display mappings; the software does not implement a complete cortex, cerebellum, hippocampus, hypothalamus or human brain.</p>
+  <p class="brain-science-note"><strong>Scientific boundary:</strong> cortical folds, cerebellum and brainstem are anatomy-inspired geometry. Live nodes and connections come from Artificial Human’s 12-neuron LIF network and its actual synapse weights. The cortical regions below are approximate display mappings; the software does not implement a complete cortex, cerebellum, hippocampus, hypothalamus or human brain.</p>
+  <div class="brain-research-links"><span>ANATOMY REFERENCES</span><a href="https://www.ncbi.nlm.nih.gov/books/NBK11138/" target="_blank" rel="noopener noreferrer">NCBI · External brain anatomy</a><a href="https://alleninstitute.github.io/CCF-MAP/descriptions/human_ccf.html" target="_blank" rel="noopener noreferrer">Allen Institute · 3D human reference atlas</a><a href="https://www.brainfacts.org/3d-brain" target="_blank" rel="noopener noreferrer">BrainFacts · Interactive 3D brain</a></div>
  </div></div>
   <div class="brain-home-footer"><span>ANATOMY-INSPIRED FORM · NOT A BRAIN SCAN</span><span>12 MODEL NEURONS · LIVE DATA AFTER SIGN-IN</span></div>
  </section>
@@ -217,7 +218,7 @@
   </section>
   <section class="tool-section panel">
    <div class="panel-heading"><div><p class="eyebrow">API SURFACE</p><h2>Runtime endpoints</h2></div><span class="subtle-tag">SERVER AUTHORIZATION APPLIES</span></div>
-   <div class="endpoint-list"><div><code>GET /health</code><span>Public service health</span></div><div><code>GET /monitor/overview</code><span>Owner-authenticated monitoring snapshot</span></div><div><code>GET /runtime/status</code><span>Runtime state, counters and trace</span></div><div><code>POST /runtime/events</code><span>Submit explicit synthetic sensory events</span></div><div><code>POST /runtime/pause</code><span>Pause the continuous runtime</span></div><div><code>POST /runtime/resume</code><span>Resume the continuous runtime</span></div></div>
+   <div class="endpoint-list"><div><code>GET /health</code><span>Public service health</span></div><div><code>GET /monitor/overview</code><span>Owner-authenticated dashboard snapshot</span></div><div><code>GET /monitor/neural</code><span>Compact owner-authenticated live LIF neurons and synapses</span></div><div><code>GET /runtime/status</code><span>Runtime state, counters and trace</span></div><div><code>POST /runtime/events</code><span>Submit explicit synthetic sensory events</span></div><div><code>POST /runtime/pause</code><span>Pause the continuous runtime</span></div><div><code>POST /runtime/resume</code><span>Resume the continuous runtime</span></div></div>
   </section>
   <section class="panel chat-panel" aria-labelledby="chat-title">
           <div class="panel-heading">
