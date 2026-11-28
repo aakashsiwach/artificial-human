@@ -14,7 +14,12 @@ def test_curriculum_covers_preprimary_and_classes_one_to_twelve() -> None:
     assert GRADE_ORDER[:4] == ("pre-nursery", "nursery", "lkg", "ukg")
     assert GRADE_ORDER[-1] == "class-12"
     assert all(grade in get_grade_catalog() for grade in GRADE_ORDER)
-    assert len(CURRICULUM) >= 30
+    assert len(CURRICULUM) >= 50
+    senior_subjects = {item.subject for item in CURRICULUM if "class-12" in item.grades}
+    assert {"physics", "chemistry", "biology"} <= senior_subjects
+    assert {"accountancy", "business-studies", "economics"} <= senior_subjects
+    assert {"history", "geography", "political-science", "sociology", "psychology"} <= senior_subjects
+    assert {"computer-science", "informatics-practices", "physical-education"} <= senior_subjects
 
 
 def test_retrieval_finds_relevant_class_twelve_topic() -> None:
