@@ -39,6 +39,11 @@ def test_monitor_overview_returns_only_aggregate_development_state(tmp_path) -> 
     assert len(live_neural["synapses"]) == live_neural["synapse_count"]
     assert "memory" not in live_neural
     assert "content" not in live_neural
+    observability = live_payload["organism"]["continuous_runtime"]["organism"]["observability"]
+    assert set(observability) == {"episodic_memory_count", "working_memory_items", "action_learning_updates"}
+    assert all(isinstance(value, int) and value >= 0 for value in observability.values())
+    assert "private prompt" not in live.text
+    assert "memory content" not in live.text
     neural = payload["organism"]["continuous_runtime"]["organism"]["neural"]["network"]
     assert neural["neuron_count"] == 12
     assert len(neural["neurons"]) == neural["neuron_count"]
