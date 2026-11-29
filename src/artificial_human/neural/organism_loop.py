@@ -35,6 +35,7 @@ from artificial_human.development.self_development import SafeSelfDevelopment  #
 from artificial_human.neural.brain_architecture import BrainArchitecture, BrainEvent
 from artificial_human.neural.neuromodulation import ModulatoryController
 from artificial_human.neural.brain_support import BrainSupportController, BrainstemStateController
+from artificial_human.neural.episodic import EpisodicNeuralCircuit
 
 
 def _default_neural_development() -> LIFDevelopmentalProgram:
@@ -326,6 +327,7 @@ class OrganismLoop:
     modulation: ModulatoryController = field(default_factory=ModulatoryController)
     brainstem: BrainstemStateController = field(default_factory=BrainstemStateController)
     support: BrainSupportController = field(default_factory=BrainSupportController)
+    hippocampus: EpisodicNeuralCircuit = field(default_factory=lambda: EpisodicNeuralCircuit(capacity=512))
     config: OrganismIntegrationConfig = field(default_factory=OrganismIntegrationConfig)
     tick_index: int = 0
     episode_count: int = 0
@@ -383,6 +385,14 @@ class OrganismLoop:
             if self.config.episodic_memory_enabled
             else None
         )
+        hippocampal_recall = None
+        if self.config.episodic_memory_enabled and cue:
+            hippocampal_recall = self.hippocampus.recall(
+                "simulation-owner",
+                " ".join(f"{value:.4f}" for value in cue),
+                context_id="organism-loop",
+                limit=3,
+            )
 
         candidates = [
             AttentionCandidate(
@@ -575,7 +585,19 @@ class OrganismLoop:
         )
         self.controller.adapt(action, delta)
         if self.config.episodic_memory_enabled:
+            outcome_text = f"{event.modality.value} action={action} reward={reward:.3f} values=" + " ".join(f"{value:.4f}" for value in cue)
+            source_id = f"organism-episode-{self.tick_index}"
             self.memory.store(self.tick_index, cue, f"action={action};reward={reward:.3f}")
+            self.hippocampus.encode(
+                owner_id="simulation-owner",
+                consent_id="synthetic-simulation-consent",
+                source_id=source_id,
+                context_id="organism-loop",
+                content=outcome_text,
+                occurred_at=event.timestamp,
+                tags=(event.modality.value,),
+                salience=min(1.0, event.confidence * attended_weight),
+            )
         threshold = self.homeostat.update(min(1.0, abs(delta) * 2))
         stage = self.neural_development.stage
         result: dict[str, object] = {
@@ -594,6 +616,7 @@ class OrganismLoop:
             ),
             "working_memory": self.working_memory.public_state(),
             "recalled": recalled,
+            "hippocampal_recall": hippocampal_recall.as_dict() if hippocampal_recall is not None else None,
             "working_memory_focus": working_memory_focus,
             "sensory_attention_weight": attended_weight,
             "prediction": predicted,
@@ -671,6 +694,7 @@ class OrganismLoop:
         self.modulation.reset()
         self.brainstem.reset()
         self.support.reset()
+        self.hippocampus.reset()
         self.controller.gain = 0.1
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
@@ -701,6 +725,7 @@ class OrganismLoop:
             "modulation": self.modulation.snapshot(),
             "brainstem": self.brainstem.snapshot(),
             "brain_support": self.support.snapshot(),
+            "hippocampal_memory": self.hippocampus.snapshot(),
             "neural": {
                 "simulation_step": development.simulation_step,
                 "neuron_count": development.neuron_count,
