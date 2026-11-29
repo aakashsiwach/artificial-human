@@ -309,3 +309,32 @@ def test_temporal_replay_strengthens_neural_engrams_and_reset_clears_it() -> Non
     assert snapshot["episodic_replay"]["episode_count"] == 0
     assert snapshot["replay_strengthenings"] == 0
     assert snapshot["thalamocortical_circuit"]["cycles"] == 0
+
+
+def test_recurrent_cortical_circuit_conditions_attention_and_action_state() -> None:
+    loop = OrganismLoop()
+    result = loop.tick(SensoryEvent(Modality.VISION, (0.8, 0.4, 0.2), 0, 0.95))
+
+    cortical = result["cortical_circuit"]
+    assert cortical["state"] in {"executive", "association", "cortical", "relay_only", "silent"}
+    assert cortical["step"] >= 2
+    assert 0.0 <= cortical["attention_gain"] <= 1.0
+    assert 0.0 <= cortical["memory_gate"] <= 1.0
+    assert ":cortical=" in result["action_selection"]["state_id"]
+    assert loop.snapshot()["thalamocortical_circuit"]["cycles"] == 1
+
+
+def test_temporal_replay_strengthens_neural_engrams_and_reset_clears_it() -> None:
+    loop = OrganismLoop()
+    results = loop.run(4)
+
+    assert any(item["neural_replay"]["replayed_memory_ids"] for item in results)
+    assert loop.snapshot()["episodic_replay"]["episodes_recorded"] >= 2
+    assert loop.snapshot()["replay_strengthenings"] >= 1
+    assert loop.snapshot()["hippocampal_memory"]["successful_strengthenings"] >= 1
+
+    loop.reset()
+    snapshot = loop.snapshot()
+    assert snapshot["episodic_replay"]["episode_count"] == 0
+    assert snapshot["replay_strengthenings"] == 0
+    assert snapshot["thalamocortical_circuit"]["cycles"] == 0
