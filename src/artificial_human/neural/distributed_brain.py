@@ -24,6 +24,8 @@ def _unit(value: float, name: str) -> float:
 def _vector(values: Sequence[float], *, maximum: int = 64) -> tuple[float, ...]:
     if not 1 <= len(values) <= maximum:
         raise ValueError(f"vector length must be in [1, {maximum}]")
+    if any(isinstance(value, bool) for value in values):
+        raise ValueError("vector values must be numeric, not boolean")
     result = tuple(float(value) for value in values)
     if any(not math.isfinite(value) for value in result):
         raise ValueError("vector values must be finite")
@@ -415,7 +417,7 @@ class NeuralDatasetValidator:
 
     @staticmethod
     def compare_activity(observed: Sequence[float], predicted: Sequence[float]) -> dict[str, float]:
-        left, right = _vector(observed), _vector(predicted)
+        left, right = _vector(observed, maximum=1_000_000), _vector(predicted, maximum=1_000_000)
         if len(left) != len(right):
             raise ValueError("observed and predicted activity lengths must match")
         mae = sum(abs(a-b) for a, b in zip(left, right, strict=True)) / len(left)
@@ -427,8 +429,11 @@ class NeuralDatasetValidator:
 
     @staticmethod
     def compare_connectomes(reference: Iterable[ConnectomeEdge], model: Iterable[ConnectomeEdge]) -> dict[str, float]:
-        expected = {(e.source, e.target) for e in reference}
-        actual = {(e.source, e.target) for e in model}
+        reference_edges, model_edges = tuple(reference), tuple(model)
+        if len(reference_edges) > 2_000_000 or len(model_edges) > 2_000_000:
+            raise ValueError("connectome comparison exceeds two million edges")
+        expected = {(e.source, e.target) for e in reference_edges}
+        actual = {(e.source, e.target) for e in model_edges}
         if not expected or not actual:
             raise ValueError("both connectomes must contain edges")
         true_positive = len(expected & actual)
