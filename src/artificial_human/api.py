@@ -1010,7 +1010,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "index_skipped_or_failed": report.index_skipped_or_failed,
             "memory_ids": list(report.memory_ids),
             "memory_is_volatile": organism_ref.volatile_runtime,
-            "note": "Research concepts are in this organism process's semantic memory; current runtime loses them on restart.",
+            "note": "Research concepts are stored in the configured organism memory backend; persistence depends on the selected backend and its storage volume.",
         }
 
     @app.post("/knowledge/profile/assimilate")
@@ -1043,7 +1043,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "index_skipped_or_failed": report.index_skipped_or_failed,
             "memory_ids": list(report.memory_ids),
             "memory_is_volatile": organism_ref.volatile_runtime,
-            "note": "Knowledge is now in this organism process's memory; current runtime loses it on restart.",
+            "note": "Knowledge is stored in the configured organism memory backend; persistence depends on the selected backend and its storage volume.",
         }
 
     @app.post("/memories", status_code=201)
