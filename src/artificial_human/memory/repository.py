@@ -1082,6 +1082,7 @@ class MemoryRepository(MemoryStore):
         records = self.iter_visible(owner_id)
         records.sort(key=lambda item: (item.created_at, item.id), reverse=True)
         links = self.links(owner_id)
+        associations = self.associations(owner_id, limit=2000)
         with self._connect() as connection:
             embedding_rows = connection.execute(
                 """SELECT memory_id, space, model_id, model_version, dimensions, created_at
@@ -1107,6 +1108,17 @@ class MemoryRepository(MemoryStore):
                 for link in links if item.id in (link.from_memory_id, link.to_memory_id)
             ]
             payload["embeddings"] = embeddings.get(item.id, [])
+            payload["associations"] = [
+                {
+                    "id": edge.id, "relation": edge.relation,
+                    "from_memory_id": edge.from_memory_id,
+                    "to_memory_id": edge.to_memory_id, "strength": edge.strength,
+                    "context_id": edge.context_id, "created_at": edge.created_at,
+                    "updated_at": edge.updated_at,
+                }
+                for edge in associations
+                if item.id in (edge.from_memory_id, edge.to_memory_id)
+            ]
             exported.append(payload)
         return exported
 
