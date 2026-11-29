@@ -40,12 +40,12 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 - `ruff check .`: pass
 - `mypy src`: pass (124 files)
 - `pytest`: 611 passed, 1 skipped (Linux-only Bubblewrap)
-- CI on GitHub: **not yet verified** at the time of writing. Check the Actions run for the pushed commit.
+- CI on GitHub: **passed** for `bf1392d` ([run 46243500829](https://github.com/aakashsiwach/artificial-human/actions/runs/46243500829)).
 - Deployment: Render auto-deploys on passing checks (`autoDeployTrigger: checksPass`). The deployed SHA has **not** been verified.
 
 ## Next concrete tasks
 
-1. Confirm CI is green for the pushed main commit, and the Render deployed SHA (needs the workspace selection).
+1. Confirm the Render deployed SHA (needs the Render workspace selection).
 2. M3: activity time-series contract plus persistence/mean/linear-AR forecasting baselines with strict temporal splits, on a synthetic fixture first.
 3. M4: versioned proofreading/annotation ledger (split, merge, partner correction, reversal) on top of `Provenance`.
 4. Choose and licence-review a small real extract (FlyWire/MaleCNS via neuPrint) for the first `observed`/`predicted` import.
