@@ -87,6 +87,7 @@ def test_default_organism_never_initialises_sqlite_or_disk_files(tmp_path, monke
     assert identity_path.exists() is False
     assert organism.status()["runtime"] == {
         "storage_mode": "in_memory_no_database",
+        "database_path": None,
         "external_database_connected": False,
         "personal_experience_persists_restart": False,
         "identity_source": "version_controlled_source_code",
