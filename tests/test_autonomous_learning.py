@@ -57,3 +57,25 @@ def test_learning_is_bounded_and_resettable() -> None:
     assert brain.snapshot()["experiences"] == 2
     brain.reset()
     assert brain.snapshot()["experiences"] == 0
+
+
+def test_association_memory_is_bounded():
+    brain = SelfDirectedLearner(capacity=10, max_associations=3)
+    brain.experience(Experience(
+        id="e1", stimulus="alpha beta gamma delta", action="observe",
+        outcome="epsilon", source="sensor", occurred_at=1,
+    ))
+    assert brain.snapshot()["learned_associations"] <= 3
+
+
+def test_experience_term_limit_is_enforced():
+    brain = SelfDirectedLearner(max_terms_per_experience=2)
+    try:
+        brain.experience(Experience(
+            id="e1", stimulus="alpha beta gamma", action="observe",
+            outcome="delta", source="sensor", occurred_at=1,
+        ))
+    except ValueError as exc:
+        assert "too many distinct terms" in str(exc)
+    else:
+        raise AssertionError("oversized experience was accepted")
