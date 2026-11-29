@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ipaddress
 import os
+import socket
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -14,6 +16,26 @@ from artificial_human.brain.providers.base import (
 )
 
 
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "host.docker.internal"})
+
+
+def _is_disallowed_ip(host: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        return False
+    return not ip.is_global
+
+
+def _is_disallowed_public_host(host: str) -> bool:
+    normalized = host.strip().rstrip(".").casefold()
+    if not normalized:
+        return True
+    if normalized in _LOCAL_HOSTS or normalized.endswith((".localhost", ".local", ".internal")):
+        return True
+    return _is_disallowed_ip(normalized)
+
+
 @dataclass(frozen=True, slots=True)
 class ProviderSettings:
     base_url: str = "http://127.0.0.1:11434/v1"
@@ -22,6 +44,7 @@ class ProviderSettings:
     timeout_seconds: float = 45.0
     max_output_tokens: int = 1200
     reasoning_effort: str = "medium"
+    allow_private_network: bool = True
 
     def __post_init__(self) -> None:
         parsed = urlsplit(self.base_url)
@@ -29,9 +52,13 @@ class ProviderSettings:
             raise ValueError("Provider base_url must be an absolute HTTP or HTTPS URL.")
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("Provider base_url cannot contain credentials, query, or fragment.")
-        local_hosts = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
-        if parsed.scheme == "http" and parsed.hostname not in local_hosts:
+        if parsed.scheme == "http" and parsed.hostname not in _LOCAL_HOSTS:
             raise ValueError("Remote reasoning providers must use HTTPS.")
+        if not self.allow_private_network:
+            if parsed.scheme != "https":
+                raise ValueError("Public user providers must use HTTPS.")
+            if _is_disallowed_public_host(parsed.hostname):
+                raise ValueError("Provider host cannot point to a local or private network address.")
         if self.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
         if self.max_output_tokens < 1:
@@ -92,9 +119,11 @@ class OpenAICompatibleProvider:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.settings = settings or ProviderSettings.from_env()
+        self._uses_custom_transport = transport is not None
         self._client = httpx.Client(
             timeout=self.settings.timeout_seconds,
             transport=transport,
+            follow_redirects=False,
         )
 
     def status(self) -> dict[str, object]:
@@ -128,7 +157,25 @@ class OpenAICompatibleProvider:
             "temperature": temperature,
         }
         output_limit = max_tokens or self.settings.max_output_tokens
-        provider_host = urlsplit(self.settings.base_url).hostname
+        parsed_base = urlsplit(self.settings.base_url)
+        provider_host = parsed_base.hostname
+        if not self.settings.allow_private_network and not self._uses_custom_transport:
+            if not provider_host or _is_disallowed_public_host(provider_host):
+                raise ProviderRequestError("Provider host is not permitted.")
+            try:
+                infos = socket.getaddrinfo(
+                    provider_host,
+                    parsed_base.port or 443,
+                    type=socket.SOCK_STREAM,
+                )
+            except OSError as error:
+                raise ProviderRequestError("Could not resolve the configured reasoning provider.") from error
+            if not infos or any(
+                not isinstance(info[4][0], str)
+                or not ipaddress.ip_address(info[4][0].split("%", 1)[0]).is_global
+                for info in infos
+            ):
+                raise ProviderRequestError("Provider host resolved to a disallowed network address.")
         if provider_host == "api.groq.com" and self.settings.model.startswith("openai/gpt-oss-"):
             # Groq documents max_completion_tokens and reasoning_effort for GPT-OSS.
             # Exclude raw reasoning from the API response; only the final answer is used.

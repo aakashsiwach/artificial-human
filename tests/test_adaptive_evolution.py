@@ -8,6 +8,7 @@ from artificial_human.learning.adaptive_evolution import (
     AdaptiveEvolution,
     FitnessResult,
     Outcome,
+    SkillCandidate,
     SkillRecord,
 )
 
@@ -71,10 +72,30 @@ def test_repeated_successes_become_distillation_candidates() -> None:
 
 
 def test_candidate_and_outcome_reject_invalid_evidence() -> None:
-    system = AdaptiveEvolution()
+    system = AdaptiveEvolution(max_outcomes=2)
     skill = SkillRecord("x", "task", "artifact")
     system.register_skill(skill)
     with pytest.raises(ValueError):
         system.observe(Outcome("task", skill.identifier, 2.0, True, digest("e")))
     with pytest.raises(ValueError):
-        system.propose_variant(skill.identifier, "candidate", "hypothesis")
+        system.propose_variant(skill.identifier, "   ", "hypothesis")
+    with pytest.raises(ValueError):
+        SkillCandidate(skill.identifier, "candidate", "not-a-digest", "hypothesis")
+    with pytest.raises(ValueError):
+        FitnessResult("cand", 0.5, 0.8, "not-a-digest", 1, 1)
+
+    for index in range(4):
+        system.observe(Outcome("task", skill.identifier, 0.5, True, digest(str(index))))
+    assert len(system.outcomes) == 2
+
+
+def test_reevaluation_invalidates_prior_approval() -> None:
+    system = AdaptiveEvolution()
+    parent = SkillRecord("planner", "planning", "version one")
+    system.register_skill(parent)
+    candidate = system.propose_variant(parent.identifier, "version two", "hypothesis")
+    assert system.evaluate(FitnessResult(candidate.identifier, 0.7, 0.9, digest("b1"), 5, 5))
+    approval = system.approve(candidate.identifier, approver="owner")
+    assert not system.evaluate(FitnessResult(candidate.identifier, 0.7, 0.7, digest("b2"), 5, 5))
+    with pytest.raises(PermissionError):
+        system.promote(candidate.identifier, approval=approval)

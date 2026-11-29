@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -18,6 +19,15 @@ from uuid import uuid4
 def _finite(value: float, name: str) -> None:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise ValueError(f"{name} must be a finite number")
+
+
+def _non_bool_int(value: int, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+
+
+def _is_sha256_hex(value: str) -> bool:
+    return len(value) == 64 and all(c in "0123456789abcdef" for c in value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +50,7 @@ class Outcome:
             raise ValueError("reward must be in [-1, 1]")
         if self.latency_ms < 0:
             raise ValueError("latency_ms cannot be negative")
-        if len(self.evidence_digest) != 64 or any(c not in "0123456789abcdef" for c in self.evidence_digest):
+        if not _is_sha256_hex(self.evidence_digest):
             raise ValueError("evidence_digest must be a SHA-256 hex digest")
 
 
@@ -53,11 +63,19 @@ class AdaptiveWeight:
     observations: int = 0
     alpha: float = 0.1
 
-    def update(self, reward: float) -> AdaptiveWeight:
-        _finite(reward, "reward")
+    def __post_init__(self) -> None:
+        if not self.key.strip():
+            raise ValueError("weight key is required")
+        _finite(self.value, "value")
         _finite(self.alpha, "alpha")
+        _non_bool_int(self.observations, "observations")
         if not 0 < self.alpha <= 1 or not 0 <= self.value <= 1:
             raise ValueError("weight and alpha must be within [0, 1]")
+        if self.observations < 0:
+            raise ValueError("observations cannot be negative")
+
+    def update(self, reward: float) -> AdaptiveWeight:
+        _finite(reward, "reward")
         if not -1 <= reward <= 1:
             raise ValueError("reward must be in [-1, 1]")
         target = (reward + 1.0) / 2.0
@@ -85,6 +103,8 @@ class SkillRecord:
             raise ValueError("skill name, task category and artifact are required")
         if len(self.artifact.encode("utf-8")) > 32_000:
             raise ValueError("skill artifact exceeds 32 KB")
+        for count_name in ("version", "success_count", "failure_count", "usage_count"):
+            _non_bool_int(getattr(self, count_name), count_name)
         if self.version < 1 or min(self.success_count, self.failure_count, self.usage_count) < 0:
             raise ValueError("skill counters and version must be non-negative")
 
@@ -105,7 +125,7 @@ class SkillCandidate:
             raise ValueError("candidate metadata and artifact are required")
         if len(self.artifact.encode("utf-8")) > 32_000:
             raise ValueError("candidate artifact exceeds 32 KB")
-        if len(self.parent_digest) != 64 or any(c not in "0123456789abcdef" for c in self.parent_digest):
+        if not _is_sha256_hex(self.parent_digest):
             raise ValueError("parent_digest must be a SHA-256 digest")
 
     @property
@@ -125,11 +145,13 @@ class FitnessResult:
     def __post_init__(self) -> None:
         _finite(self.baseline_score, "baseline_score")
         _finite(self.candidate_score, "candidate_score")
+        _non_bool_int(self.cases_passed, "cases_passed")
+        _non_bool_int(self.cases_total, "cases_total")
         if not 0 <= self.baseline_score <= 1 or not 0 <= self.candidate_score <= 1:
             raise ValueError("fitness scores must be in [0, 1]")
         if self.cases_total < 1 or not 0 <= self.cases_passed <= self.cases_total:
             raise ValueError("invalid benchmark case counts")
-        if len(self.benchmark_digest) != 64:
+        if not _is_sha256_hex(self.benchmark_digest):
             raise ValueError("benchmark_digest must be a SHA-256 digest")
 
     @property
@@ -148,20 +170,41 @@ class SkillApproval:
 class AdaptiveEvolution:
     """In-memory learning state with explicit gates for skill promotion."""
 
-    def __init__(self, *, max_skills: int = 500, min_uses_before_prune: int = 5) -> None:
-        if max_skills < 1 or min_uses_before_prune < 1:
-            raise ValueError("limits must be positive")
+    def __init__(
+        self,
+        *,
+        max_skills: int = 500,
+        min_uses_before_prune: int = 5,
+        max_outcomes: int = 10_000,
+        max_candidates: int = 1_000,
+        max_weights: int = 2_000,
+    ) -> None:
+        for name, val in (
+            ("max_skills", max_skills),
+            ("min_uses_before_prune", min_uses_before_prune),
+            ("max_outcomes", max_outcomes),
+            ("max_candidates", max_candidates),
+            ("max_weights", max_weights),
+        ):
+            _non_bool_int(val, name)
+            if val < 1:
+                raise ValueError("limits must be positive")
         self.max_skills = max_skills
         self.min_uses_before_prune = min_uses_before_prune
+        self.max_outcomes = max_outcomes
+        self.max_candidates = max_candidates
+        self.max_weights = max_weights
         self.weights: dict[str, AdaptiveWeight] = {}
         self.skills: dict[str, SkillRecord] = {}
-        self.outcomes: list[Outcome] = []
+        self.outcomes: deque[Outcome] = deque(maxlen=max_outcomes)
         self.candidates: dict[str, SkillCandidate] = {}
         self.fitness: dict[str, FitnessResult] = {}
         self._approvals: dict[str, SkillApproval] = {}
 
     def observe(self, outcome: Outcome) -> AdaptiveWeight:
         """Update routing preference from evidence-bearing task feedback."""
+        if outcome.task not in self.weights and len(self.weights) >= self.max_weights:
+            raise ValueError("routing weight registry is full")
         weight = self.weights.get(outcome.task, AdaptiveWeight(outcome.task))
         updated = weight.update(outcome.reward)
         self.weights[outcome.task] = updated
@@ -189,6 +232,8 @@ class AdaptiveEvolution:
         parent = self.skills.get(skill_id)
         if parent is None or parent.archived:
             raise KeyError(skill_id)
+        if len(self.candidates) >= self.max_candidates:
+            raise ValueError("candidate registry is full")
         digest = hashlib.sha256(parent.artifact.encode("utf-8")).hexdigest()
         candidate = SkillCandidate(skill_id, artifact, digest, hypothesis)
         self.candidates[candidate.identifier] = candidate
@@ -198,11 +243,17 @@ class AdaptiveEvolution:
         candidate = self.candidates.get(result.candidate_id)
         if candidate is None:
             raise KeyError(result.candidate_id)
-        if not result.improves_baseline:
-            self.fitness[result.candidate_id] = result
-            return False
+        self._approvals.pop(result.candidate_id, None)
         self.fitness[result.candidate_id] = result
-        return True
+        return result.improves_baseline
+
+    @staticmethod
+    def _fitness_digest(result: FitnessResult) -> str:
+        return hashlib.sha256(json.dumps({
+            "candidate": result.candidate_id, "baseline": result.baseline_score,
+            "score": result.candidate_score, "benchmark": result.benchmark_digest,
+            "passed": result.cases_passed, "total": result.cases_total,
+        }, sort_keys=True).encode()).hexdigest()
 
     def approve(self, candidate_id: str, *, approver: str) -> SkillApproval:
         candidate = self.candidates.get(candidate_id)
@@ -211,20 +262,26 @@ class AdaptiveEvolution:
             raise ValueError("candidate must pass a complete fitness evaluation before approval")
         if not approver.strip():
             raise ValueError("an explicit approver is required")
-        fitness_digest = hashlib.sha256(json.dumps({
-            "candidate": result.candidate_id, "baseline": result.baseline_score,
-            "score": result.candidate_score, "benchmark": result.benchmark_digest,
-            "passed": result.cases_passed, "total": result.cases_total,
-        }, sort_keys=True).encode()).hexdigest()
-        approval = SkillApproval(candidate_id, candidate.digest, fitness_digest, approver)
+        approval = SkillApproval(candidate_id, candidate.digest, self._fitness_digest(result), approver)
         self._approvals[candidate_id] = approval
         return approval
 
     def promote(self, candidate_id: str, *, approval: SkillApproval) -> SkillRecord:
         """Promote an evaluated candidate only with matching explicit approval."""
         candidate = self.candidates.get(candidate_id)
-        if candidate is None or self._approvals.get(candidate_id) != approval:
+        if (
+            not isinstance(approval, SkillApproval)
+            or candidate is None
+            or self._approvals.get(candidate_id) != approval
+        ):
             raise PermissionError("matching explicit approval is required")
+        result = self.fitness.get(candidate_id)
+        if (
+            result is None
+            or not result.improves_baseline
+            or approval.fitness_digest != self._fitness_digest(result)
+        ):
+            raise PermissionError("matching fitness evaluation is required")
         if approval.candidate_digest != candidate.digest:
             raise ValueError("approved artifact digest does not match candidate")
         parent = self.skills[candidate.skill_id]

@@ -35,7 +35,7 @@ def test_public_neural_telemetry_and_signup_are_available_without_owner_login(mo
     assert signup.json()["username"] == "new_user"
     assert client.get("/auth/session").json()["authenticated"] is True
     assert client.get("/settings/provider").json()["configured"] is False
-    assert client.get("/memories").status_code == 404
+    assert client.get("/memories").status_code == 403
 
 
 def test_each_registered_user_has_an_isolated_workspace_and_provider_settings(monkeypatch, tmp_path) -> None:
@@ -77,3 +77,31 @@ def test_account_login_rejects_invalid_password_and_owner_name_is_reserved(monke
         "username": "member", "password": "not the right password"
     })
     assert wrong.status_code == 401
+
+
+def test_registered_users_cannot_use_owner_env_key_or_private_ssrf_urls(monkeypatch, tmp_path) -> None:
+    configure_public_accounts(monkeypatch, tmp_path)
+    monkeypatch.setenv("ARTIFICIAL_HUMAN_LLM_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setenv("ARTIFICIAL_HUMAN_LLM_MODEL", "owner-model")
+    monkeypatch.setenv("ARTIFICIAL_HUMAN_LLM_API_KEY", "owner-secret-key")
+    client = TestClient(create_app(ArtificialOrganism(owner_id="creator")), base_url="https://control.example")
+
+    reg = client.post("/accounts/register", headers={"Origin": "https://control.example"},
+                      json={"username": "external_user", "password": "a long enough user password"})
+    assert reg.status_code == 201
+
+    assert client.get("/brain/status").json()["configured"] is False
+    denied = client.post("/brain/respond", headers={"Origin": "https://control.example"},
+                         json={"message": "hello"})
+    assert denied.status_code == 503
+
+    for bad_url in (
+        "http://api.example.com/v1",
+        "https://localhost/v1",
+        "https://127.0.0.1:8080/v1",
+        "https://169.254.169.254/latest",
+        "https://10.0.0.5/v1",
+    ):
+        resp = client.put("/settings/provider", headers={"Origin": "https://control.example"},
+                          json={"base_url": bad_url, "model": "gpt-4o-mini", "api_key": "k"})
+        assert resp.status_code == 400

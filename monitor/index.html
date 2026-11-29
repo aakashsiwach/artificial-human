@@ -65,7 +65,7 @@
       <div class="welcome">
         <span class="welcome-mark" aria-hidden="true">AH</span>
         <h1>What's on your mind?</h1>
-        <p>Artificial Human is a private, experimental computational organism. Sign in as the owner to start a conversation.</p>
+        <p>Artificial Human is an open experimental computational organism created by Aakash Siwach. Explore its implemented neural systems, inspect live runtime telemetry, or create your own AI workspace.</p>
       </div>
       <div class="composer composer-locked" aria-hidden="true">
         <span class="composer-placeholder">Message Artificial Human…</span>
@@ -75,7 +75,7 @@
           <span class="send-button"><svg><use href="#i-send"/></svg></span>
         </div>
       </div>
-      <button id="public-sign-in" class="primary-button" type="button">Sign in to talk</button>
+      <div class="public-actions"><button id="public-neural-open" class="secondary-button" type="button">Explore neural network</button><button id="public-sign-in" class="primary-button" type="button">Sign in or create account</button></div>
     </main>
 
     <main id="dashboard" class="dashboard" hidden>
@@ -99,6 +99,16 @@
               <button id="send-chat" class="send-button" type="submit" disabled aria-label="Send message"><svg><use href="#i-send"/></svg></button>
             </div>
           </form>
+          <details class="provider-settings">
+            <summary>Connect your AI provider</summary>
+            <form id="provider-settings-form" class="provider-settings-form">
+              <label>OpenAI-compatible API base URL<input id="provider-base-url" type="url" placeholder="https://api.openai.com/v1" required></label>
+              <label>Model<input id="provider-model" type="text" placeholder="gpt-4o-mini" required></label>
+              <label>API key<input id="provider-api-key" type="password" autocomplete="new-password" placeholder="Paste your private API key" required></label>
+              <button class="secondary-button" type="submit">Save encrypted provider settings</button>
+              <p id="provider-settings-state" class="chat-note" role="status" aria-live="polite"></p>
+            </form>
+          </details>
           <p class="chat-session-note">Private conversation · no automatic memory writes · camera frames never leave this tab</p>
         </div>
       </section>
@@ -284,19 +294,20 @@
 <div id="login-scrim" class="login-scrim" hidden></div>
 <section id="login-panel" class="login-overlay" aria-labelledby="login-title" role="dialog" aria-modal="true" hidden>
   <div class="login-heading">
-    <div><p class="eyebrow">PRIVATE OWNER ACCESS</p><h2 id="login-title">Welcome back, Father</h2></div>
+    <div><p class="eyebrow">ARTIFICIAL HUMAN ACCOUNT</p><h2 id="login-title">Welcome to Artificial Human</h2></div>
     <button id="login-close" class="icon-button" type="button" aria-label="Close sign in"><svg><use href="#i-close"/></svg></button>
   </div>
-  <p class="login-intro">Sign in to your Artificial Human Control Room. This device can remember a passkey protected by your device's biometrics or PIN.</p>
+  <p class="login-intro">Sign in or create your own Artificial Human workspace. Each account has separate conversations and provider credentials.</p>
   <form id="login-form" class="login-form">
     <label>Username
-      <input id="login-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Your owner username" required>
+      <input id="login-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" required>
     </label>
     <label>Password
       <input id="login-password" type="password" autocomplete="current-password" placeholder="Your private password" required>
     </label>
     <div class="login-actions">
-      <button class="primary-button" type="submit">Sign in securely</button>
+      <button id="account-submit" class="primary-button" type="submit">Sign in securely</button>
+      <button id="account-mode-toggle" class="secondary-button" type="button">Create an account</button>
       <button id="passkey-login" class="secondary-button" type="button" hidden>Use passkey / biometrics</button>
     </div>
     <p class="login-foot">Password fallback is protected with PBKDF2 on the server. Passkey verification uses your device's platform authenticator; biometric data never leaves your device.</p>

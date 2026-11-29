@@ -241,6 +241,11 @@ class BasalGangliaLoop:
     def snapshot(self) -> dict[str, object]:
         return {"values": dict(self.values), "prediction_error": self.dopamine_error, "updates": self.updates}
 
+    def reset(self) -> None:
+        self.values = {name: 0.0 for name in self.actions}
+        self.dopamine_error = 0.0
+        self.updates = 0
+
 
 class CerebellarLearningLoop:
     """Granule/parallel-fibre eligibility traces and climbing-fibre error teaching."""
@@ -502,7 +507,7 @@ class DistributedBrain:
         self.cortex.reset()
         self.thalamus.reset()
         self.hippocampus.reset()
-        self.basal_ganglia = BasalGangliaLoop(self.basal_ganglia.actions)
+        self.basal_ganglia.reset()
         self.cerebellum.reset()
         self.sleep.reset()
         self.sequence = 0

@@ -80,7 +80,11 @@ def test_password_login_restores_session_and_logout_revokes_browser_cookie(
     assert initial.status_code == 200
     assert initial.json()["authenticated"] is False
 
-    denied = client.get("/monitor/overview")
+    public_monitor = client.get("/monitor/overview")
+    assert public_monitor.status_code == 200
+    assert "owner_id" not in public_monitor.json()["organism"]
+
+    denied = client.get("/brain/status")
     assert denied.status_code == 401
 
     login = client.post(
@@ -100,7 +104,7 @@ def test_password_login_restores_session_and_logout_revokes_browser_cookie(
     assert restored.json()["authenticated"] is True
     assert restored.json()["username"] == "aakash"
 
-    snapshot = client.get("/monitor/overview")
+    snapshot = client.get("/brain/status")
     assert snapshot.status_code == 200
 
     logout = client.post(
@@ -109,7 +113,7 @@ def test_password_login_restores_session_and_logout_revokes_browser_cookie(
     )
     assert logout.status_code == 200
     assert client.get("/auth/session").json()["authenticated"] is False
-    assert client.get("/monitor/overview").status_code == 401
+    assert client.get("/brain/status").status_code == 401
 
 
 def test_password_login_rejects_wrong_password_and_foreign_origin(
@@ -168,29 +172,31 @@ def test_public_control_room_requires_cookie_or_legacy_bearer(
     organism = ArtificialOrganism(owner_id="auth-test-owner", brain_provider=None)
     client = TestClient(create_app(organism), base_url="https://control.example")
 
-    missing = client.get("/monitor/overview")
+    missing = client.get("/brain/status")
     assert missing.status_code == 401
 
     legacy = client.get(
-        "/monitor/overview",
+        "/brain/status",
         headers={"Authorization": "Bearer legacy-private-token"},
     )
     assert legacy.status_code == 200
 
 
-def test_capability_registry_requires_owner_session_in_monitor_mode(
+def test_capability_registry_is_public_read_only_and_identity_enrollment_requires_owner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     password = configure_auth(monkeypatch)
     monkeypatch.setenv("ARTIFICIAL_HUMAN_MONITOR_ONLY", "true")
     client = TestClient(create_app(ArtificialOrganism(owner_id="cap-owner", brain_provider=None)),
                         base_url="https://control.example")
-    assert client.get("/organism/capabilities").status_code == 401
-    login = client.post("/auth/password", headers={"Origin": "https://control.example"},
-                        json={"username": "aakash", "password": password})
-    assert login.status_code == 200
     response = client.get("/organism/capabilities")
     assert response.status_code == 200
     body = response.json()
     assert body["persistence"]["mode"] == "volatile"
     assert set(body["claims"].values()) == {False}
+
+    assert client.get("/identity/enrollment").status_code == 401
+    login = client.post("/auth/password", headers={"Origin": "https://control.example"},
+                        json={"username": "aakash", "password": password})
+    assert login.status_code == 200
+    assert client.get("/identity/enrollment").status_code == 200

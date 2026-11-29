@@ -69,3 +69,36 @@ def test_groq_gpt_oss_request_uses_reasoning_parameters_and_safe_output() -> Non
     assert result.content == "A considered answer."
     assert result.prompt_tokens == 10
     assert result.completion_tokens == 20
+
+
+def test_public_provider_settings_rejects_local_and_private_ssrf_targets(monkeypatch) -> None:
+    import pytest
+    from artificial_human.brain.providers.base import ProviderRequestError
+
+    for url in (
+        "http://api.example.com/v1",
+        "https://localhost/v1",
+        "https://127.0.0.1/v1",
+        "https://169.254.169.254/latest",
+        "https://[::1]/v1",
+    ):
+        with pytest.raises(ValueError):
+            ProviderSettings(base_url=url, model="m", api_key="k", allow_private_network=False)
+
+    monkeypatch.setattr(
+        "artificial_human.brain.providers.openai_compatible.socket.getaddrinfo",
+        lambda *_args, **_kwargs: [(2, 1, 6, "", ("127.0.0.1", 443))],
+    )
+    provider = OpenAICompatibleProvider(
+        ProviderSettings(
+            base_url="https://rebind.example.com/v1",
+            model="m",
+            api_key="k",
+            allow_private_network=False,
+        )
+    )
+    try:
+        with pytest.raises(ProviderRequestError, match="disallowed network address"):
+            provider.generate([ChatMessage(role="user", content="hello")])
+    finally:
+        provider.close()

@@ -333,6 +333,7 @@ class ContinuousOrganismRuntime:
                     await asyncio.sleep(delay)
                 else:
                     deadline = loop.time()
+                    await asyncio.sleep(0)
         except asyncio.CancelledError:
             raise
         except Exception as error:

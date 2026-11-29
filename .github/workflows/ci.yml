@@ -32,7 +32,7 @@ jobs:
       # The complete suite and coverage run on main pushes.
       - name: Fast PR tests
         if: github.event_name == 'pull_request'
-        run: pytest -q tests/test_organism_loop.py tests/test_semantic_perception.py tests/test_distributed_brain.py tests/test_distributed_brain_integration.py
+        run: pytest -q tests/test_organism_loop.py tests/test_semantic_perception.py tests/test_distributed_brain.py tests/test_distributed_brain_integration.py tests/test_auth.py tests/test_accounts.py tests/test_public_accounts.py tests/test_public_monitoring.py tests/test_adaptive_evolution.py tests/test_neuron_taxonomy.py tests/neural/test_regions.py tests/test_runtime_api.py tests/test_openai_compatible_provider.py
       - name: Full tests with coverage
         if: github.event_name != 'pull_request'
         run: pytest --cov=artificial_human --cov-report=term-missing
@@ -181,9 +181,14 @@ jobs:
           }
           missing = sorted(required - set(parser.ids))
           duplicates = sorted({item for item in parser.ids if parser.ids.count(item) > 1})
-          if missing or duplicates:
+          import re
+          js_refs = set()
+          for js_path in ("monitor/app.js", "monitor/mind-ui.js"):
+              js_refs.update(re.findall(r'byId\("([^"]+)"\)', Path(js_path).read_text(encoding="utf-8")))
+          missing_js_refs = sorted(js_refs - set(parser.ids))
+          if missing or duplicates or missing_js_refs:
               raise SystemExit(
-                  f"Control Room UI contract failed: missing={missing}, duplicate_ids={duplicates}"
+                  f"Control Room UI contract failed: missing={missing}, duplicate_ids={duplicates}, missing_js_refs={missing_js_refs}"
               )
           print("Control Room UI structure is valid.")
           PY

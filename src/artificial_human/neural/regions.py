@@ -126,8 +126,8 @@ class MultiRegionSubstrate:
             raise ValueError("seed must be an integer.")
         if not isinstance(max_total_neurons, int) or isinstance(max_total_neurons, bool):
             raise ValueError("max_total_neurons must be an integer.")
-        if max_total_neurons < 1:
-            raise ValueError("max_total_neurons must be >= 1.")
+        if not 1 <= max_total_neurons <= MAX_TOTAL_NEURONS:
+            raise ValueError(f"max_total_neurons must be between 1 and {MAX_TOTAL_NEURONS}")
         if not regions:
             raise ValueError("MultiRegionSubstrate requires at least one RegionSpec.")
 

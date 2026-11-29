@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
 from datetime import datetime
@@ -267,6 +268,15 @@ class BrainEvaluationRequest(BaseModel):
     reference_response: str = Field(min_length=1, max_length=20_000)
 
 
+MAX_USER_WORKSPACES = 64
+
+
+def _close_workspace_provider(workspace: ArtificialOrganism) -> None:
+    provider = getattr(workspace, "chat_provider", None)
+    if isinstance(provider, OpenAICompatibleProvider):
+        provider.close()
+
+
 def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     runtime_organism = organism or ArtificialOrganism()
 
@@ -277,6 +287,9 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             yield
         finally:
             await runtime_organism.runtime.stop()
+            for workspace in list(_app.state.user_workspaces.values()):
+                _close_workspace_provider(workspace)
+            _app.state.user_workspaces.clear()
 
     public_deployment = os.getenv("ARTIFICIAL_HUMAN_PUBLIC_DEPLOYMENT", "").lower() in {
         "1", "true", "yes",
@@ -288,9 +301,18 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     login_limiter = LoginRateLimiter(limit=5, window_seconds=900)
     account_store: AccountStore | None = None
     if public_deployment:
-        account_secret = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_ENCRYPTION_KEY", "") or os.getenv("ARTIFICIAL_HUMAN_AUTH_SESSION_SECRET", "")
-        account_path = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_DB_PATH", ".artificial-human/accounts.sqlite3")
-        account_store = AccountStore(account_path, account_secret)
+        account_secret = (
+            os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_ENCRYPTION_KEY", "")
+            or os.getenv("ARTIFICIAL_HUMAN_AUTH_SESSION_SECRET", "")
+        )
+        account_path = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_DB_PATH", "")
+        if len(account_secret) >= 32 and (
+            os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_ENCRYPTION_KEY") or account_path
+        ):
+            account_store = AccountStore(
+                account_path or ".artificial-human/accounts.sqlite3",
+                account_secret,
+            )
     app = FastAPI(
         title="Artificial Human",
         version="0.1.0",
@@ -334,33 +356,6 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         }
         if monitor_route:
             return await call_next(request)
-        if monitor_route:
-            return await call_next(request)
-        interactive_enabled = os.getenv("ARTIFICIAL_HUMAN_INTERACTIVE_MODE", "").lower() in {
-            "1", "true", "yes",
-        }
-        interactive_route = interactive_enabled and (
-            (request.method in {"GET", "PUT"} and request.url.path == "/settings/provider")
-            or (request.method == "GET" and request.url.path == "/brain/status")
-            or (request.method == "POST" and request.url.path == "/brain/respond")
-            or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
-            or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
-            or (
-                # GET restores the owner's volatile working-memory session after a
-                # page reload; DELETE clears it. Both remain behind authentication.
-                request.method in {"GET", "DELETE"}
-                and request.url.path.startswith("/brain/sessions/")
-            )
-        )
-        passkey_enrolment_route = request.url.path.startswith("/auth/passkey/register/")
-        if monitor_only and not (
-            auth_public or monitor_route or (interactive_route and not passkey_enrolment_route)
-            or passkey_enrolment_route
-        ):
-            return JSONResponse(
-                status_code=404,
-                content={"detail": "This deployment exposes only its authenticated Control Room."},
-            )
 
         expected_origin = os.getenv("ARTIFICIAL_HUMAN_AUTH_ORIGIN", "").rstrip("/")
         origin = request.headers.get("origin")
@@ -374,12 +369,20 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             auth_response.headers["Pragma"] = "no-cache"
             return auth_response
 
+        owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "").strip().casefold()
+        authenticated_username: str | None = None
         authenticated = False
         try:
             secret = get_signing_secret()
-            authenticated = read_session_token(
+            candidate_user = read_session_token(
                 request.cookies.get(SESSION_COOKIE), secret
-            ) is not None
+            )
+            if candidate_user:
+                is_configured_owner = bool(owner_name and candidate_user.casefold() == owner_name)
+                is_registered_user = bool(account_store and account_store.is_registered(candidate_user))
+                if is_configured_owner or is_registered_user:
+                    authenticated = True
+                    authenticated_username = candidate_user
         except AuthenticationConfigurationError:
             secret = b""
 
@@ -401,24 +404,43 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 content={"detail": "Sign in to the Artificial Human Control Room."},
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        authenticated_username = None
-        if authenticated:
-            try:
-                authenticated_username = read_session_token(
-                    request.cookies.get(SESSION_COOKIE), get_signing_secret()
-                )
-            except AuthenticationConfigurationError:
-                authenticated_username = None
+
+        passkey_enrolment_route = request.url.path.startswith("/auth/passkey/register/")
         if passkey_enrolment_route and not authenticated:
             return JSONResponse(status_code=401, content={"detail": "Sign in before adding a passkey."})
-        owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "aakash").strip().casefold()
-        if authenticated_username and authenticated_username.casefold() != owner_name:
+
+        if authenticated_username and (not owner_name or authenticated_username.casefold() != owner_name):
             user_routes = (
                 request.url.path in {"/brain/respond", "/brain/status", "/settings/provider"}
                 or request.url.path.startswith("/brain/sessions/")
             )
             if not user_routes:
                 return JSONResponse(status_code=403, content={"detail": "This resource is private to the project owner."})
+
+        interactive_enabled = os.getenv("ARTIFICIAL_HUMAN_INTERACTIVE_MODE", "").lower() in {
+            "1", "true", "yes",
+        }
+        interactive_route = interactive_enabled and (
+            (request.method in {"GET", "PUT"} and request.url.path == "/settings/provider")
+            or (request.method == "GET" and request.url.path == "/brain/status")
+            or (request.method == "POST" and request.url.path == "/brain/respond")
+            or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
+            or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
+            or (
+                # GET restores the owner's volatile working-memory session after a
+                # page reload; DELETE clears it. Both remain behind authentication.
+                request.method in {"GET", "DELETE"}
+                and request.url.path.startswith("/brain/sessions/")
+            )
+        )
+        if monitor_only and not (
+            (interactive_route and not passkey_enrolment_route)
+            or passkey_enrolment_route
+        ):
+            return JSONResponse(
+                status_code=404,
+                content={"detail": "This deployment exposes only its authenticated Control Room."},
+            )
         request.state.account_username = authenticated_username
         protected_response = await call_next(request)
         if request.url.path.startswith("/auth/"):
@@ -430,7 +452,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     app.state.monitor_only = monitor_only
     app.state.organism = runtime_organism
     app.state.account_store = account_store
-    app.state.user_workspaces = {}
+    app.state.user_workspaces = OrderedDict()
 
     def get_organism() -> ArtificialOrganism:
         return app.state.organism
@@ -518,6 +540,16 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     @app.get("/settings/provider")
     def get_provider_settings(request: Request) -> dict[str, Any]:
         username = getattr(request.state, "account_username", None)
+        owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "").strip().casefold()
+        if username and owner_name and username.casefold() == owner_name:
+            env_status = get_organism().reasoning_status()
+            return {
+                "configured": bool(env_status.get("configured")),
+                "provider": env_status.get("provider", "openai-compatible"),
+                "base_url": env_status.get("base_url"),
+                "model": env_status.get("model"),
+                "api_key_saved": bool(env_status.get("authentication_configured")),
+            }
         if not username or account_store is None:
             raise HTTPException(status_code=403, detail="A registered user session is required.")
         return account_store.public_provider_status(username)
@@ -525,14 +557,27 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     @app.put("/settings/provider")
     def save_provider_settings(payload: ProviderSettingsRequest, request: Request) -> dict[str, Any]:
         username = getattr(request.state, "account_username", None)
+        owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "").strip().casefold()
+        if username and owner_name and username.casefold() == owner_name:
+            raise HTTPException(
+                status_code=403,
+                detail="Owner provider settings are configured via server environment variables.",
+            )
         if not username or account_store is None:
             raise HTTPException(status_code=403, detail="A registered user session is required.")
         try:
-            ProviderSettings(base_url=payload.base_url, model=payload.model, api_key=payload.api_key)
+            ProviderSettings(
+                base_url=payload.base_url,
+                model=payload.model,
+                api_key=payload.api_key,
+                allow_private_network=False,
+            )
             account_store.set_provider(username, base_url=payload.base_url, model=payload.model, api_key=payload.api_key)
         except (AccountError, ValueError) as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        app.state.user_workspaces.pop(username.casefold(), None)
+        old_workspace = app.state.user_workspaces.pop(username.casefold(), None)
+        if old_workspace is not None:
+            _close_workspace_provider(old_workspace)
         return {"configured": True, "provider": "openai-compatible", "model": payload.model, "api_key_saved": True}
 
     @app.get("/auth/session")
@@ -546,13 +591,13 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 request.cookies.get(PASSKEY_COOKIE), secret=secret
             )
             registered_user = bool(account_store and authenticated_user and account_store.is_registered(authenticated_user))
-            is_owner = authenticated_user == username
+            is_owner = bool(authenticated_user and authenticated_user.casefold() == username.casefold())
             return {
                 "authenticated": is_owner or registered_user,
                 "username": authenticated_user if (is_owner or registered_user) else None,
                 "is_owner": is_owner,
                 "passkey_registered": bool(
-                    credential and credential["username"] == username
+                    credential and credential["username"].casefold() == username.casefold()
                 ),
                 "session_expires_in_seconds": 7 * 24 * 60 * 60,
             }
@@ -945,15 +990,33 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
 
     def workspace_for(request: Request) -> ArtificialOrganism:
         username = getattr(request.state, "account_username", None)
-        if not username or account_store is None:
+        owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "").strip().casefold()
+        if not username or account_store is None or (owner_name and username.casefold() == owner_name):
             return get_organism()
         key = username.casefold()
-        workspaces = app.state.user_workspaces
-        if key not in workspaces:
-            settings = account_store.provider_settings(username)
-            provider = OpenAICompatibleProvider(ProviderSettings(**settings)) if settings else None
-            workspaces[key] = ArtificialOrganism(owner_id=f"user:{key}", brain_provider=provider)
-        return workspaces[key]
+        workspaces: OrderedDict[str, ArtificialOrganism] = app.state.user_workspaces
+        if key in workspaces:
+            workspaces.move_to_end(key)
+            return workspaces[key]
+        settings = account_store.provider_settings(username)
+        provider = (
+            OpenAICompatibleProvider(ProviderSettings(**settings, allow_private_network=False))
+            if settings
+            else OpenAICompatibleProvider(
+                ProviderSettings(
+                    base_url="https://unconfigured.invalid/v1",
+                    model="",
+                    api_key="",
+                    allow_private_network=False,
+                )
+            )
+        )
+        while len(workspaces) >= MAX_USER_WORKSPACES:
+            _, evicted = workspaces.popitem(last=False)
+            _close_workspace_provider(evicted)
+        workspace = ArtificialOrganism(owner_id=f"user:{key}", brain_provider=provider)
+        workspaces[key] = workspace
+        return workspace
 
     @app.get("/brain/status")
     def brain_status(request: Request) -> dict[str, object]:

@@ -541,12 +541,17 @@
     if (loginToggle) loginToggle.hidden = signedIn;
     openLogin(false);
     setSidebar(false);
-    if (signedIn) selectView("chat");
+    if (signedIn) selectView(document.body.classList.contains("public-view") ? "brain" : "chat");
     else syncRenderLoop();
   }
   if (dashboard) new MutationObserver(syncSurface).observe(dashboard, {attributes: true, attributeFilter: ["hidden"]});
   loginToggle?.addEventListener("click", () => openLogin(loginPanel.hidden));
   byId("public-sign-in")?.addEventListener("click", () => openLogin(true));
+  byId("public-neural-open")?.addEventListener("click", () => {
+    document.body.classList.add("public-view");
+    if (dashboard) dashboard.hidden = false;
+    selectView("brain");
+  });
   byId("login-close")?.addEventListener("click", () => openLogin(false));
   loginScrim?.addEventListener("click", () => openLogin(false));
   document.addEventListener("keydown", (event) => {

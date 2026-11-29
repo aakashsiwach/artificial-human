@@ -62,11 +62,24 @@ class PopulationEstimate:
             raise ValueError("population, unit and scope are required")
         if isinstance(self.estimate, bool) or not isinstance(self.estimate, int) or self.estimate < 0:
             raise ValueError("estimate must be a non-negative integer")
-        if self.lower_bound is not None and (self.lower_bound < 0 or self.lower_bound > self.estimate):
-            raise ValueError("lower_bound must be between zero and estimate")
-        if self.upper_bound is not None and self.upper_bound < self.estimate:
+        if self.lower_bound is not None and (
+            isinstance(self.lower_bound, bool)
+            or not isinstance(self.lower_bound, int)
+            or self.lower_bound < 0
+            or self.lower_bound > self.estimate
+        ):
+            raise ValueError("lower_bound must be an integer between zero and estimate")
+        if self.upper_bound is not None and (
+            isinstance(self.upper_bound, bool)
+            or not isinstance(self.upper_bound, int)
+            or self.upper_bound < self.estimate
+        ):
             raise ValueError("upper_bound cannot be below estimate")
-        if self.share_of_reference is not None and not 0 <= self.share_of_reference <= 1:
+        if self.share_of_reference is not None and (
+            isinstance(self.share_of_reference, bool)
+            or not isinstance(self.share_of_reference, (int, float))
+            or not 0 <= self.share_of_reference <= 1
+        ):
             raise ValueError("share_of_reference must be in [0, 1]")
 
 
@@ -139,7 +152,7 @@ class NeuronProfile:
             raise ValueError("functional_type must be a FunctionalType")
         if not isinstance(self.structural_type, StructuralType):
             raise ValueError("structural_type must be a StructuralType")
-        if not self.neurotransmitters or any(
+        if not isinstance(self.neurotransmitters, frozenset) or not self.neurotransmitters or any(
             not isinstance(item, Neurotransmitter) for item in self.neurotransmitters
         ):
             raise ValueError("one or more valid neurotransmitters are required")

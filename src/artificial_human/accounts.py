@@ -9,6 +9,7 @@ from typing import Any
 from cryptography.fernet import Fernet, InvalidToken
 
 from artificial_human.auth import password_hash, verify_password
+from artificial_human.brain.providers.openai_compatible import ProviderSettings
 
 
 _USERNAME = re.compile(r"^[a-zA-Z0-9_.-]{3,32}$")
@@ -69,8 +70,11 @@ class AccountStore:
         return name
 
     def is_registered(self, username: str) -> bool:
+        name = username.strip()
+        if not name:
+            return False
         with self._connect() as db:
-            return db.execute("SELECT 1 FROM accounts WHERE username=? COLLATE NOCASE", (username,)).fetchone() is not None
+            return db.execute("SELECT 1 FROM accounts WHERE username=? COLLATE NOCASE", (name,)).fetchone() is not None
 
     def authenticate(self, username: str, password: str) -> str | None:
         name = username.strip()
@@ -86,30 +90,39 @@ class AccountStore:
     def set_provider(
         self, username: str, *, base_url: str, model: str, api_key: str
     ) -> None:
+        name = username.strip()
         base = base_url.strip().rstrip("/")
         selected_model = model.strip()
-        if not base.startswith("https://"):
-            raise AccountError("Provider URL must use HTTPS.")
         if not selected_model or len(selected_model) > 200:
             raise AccountError("Model name is required (maximum 200 characters).")
         if not api_key or len(api_key) > 4096:
             raise AccountError("A valid provider API key is required.")
+        try:
+            ProviderSettings(
+                base_url=base,
+                model=selected_model,
+                api_key=api_key,
+                allow_private_network=False,
+            )
+        except ValueError as error:
+            raise AccountError(str(error)) from error
         encrypted = self._cipher.encrypt(api_key.encode("utf-8"))
         with self._connect() as db:
             cursor = db.execute(
                 """UPDATE accounts SET provider_base_url=?, provider_model=?, provider_api_key=?
                    WHERE username=? COLLATE NOCASE""",
-                (base, selected_model, encrypted, username),
+                (base, selected_model, encrypted, name),
             )
             if cursor.rowcount != 1:
                 raise AccountError("Account not found.")
 
     def provider_settings(self, username: str) -> dict[str, Any] | None:
+        name = username.strip()
         with self._connect() as db:
             row = db.execute(
                 """SELECT provider_base_url, provider_model, provider_api_key
                    FROM accounts WHERE username=? COLLATE NOCASE""",
-                (username,),
+                (name,),
             ).fetchone()
         if row is None or not row["provider_base_url"] or not row["provider_model"] or not row["provider_api_key"]:
             return None

@@ -27,8 +27,11 @@ def test_api_lifespan_owns_and_stops_the_shared_runtime() -> None:
         assert event.status_code == 202
         assert event.json()["accepted"] is True
 
-        time.sleep(0.15)
+        deadline = time.monotonic() + 1.5
         after_event = client.get("/runtime/status").json()
+        while after_event["processed_events"] < 1 and time.monotonic() < deadline:
+            time.sleep(0.02)
+            after_event = client.get("/runtime/status").json()
         assert after_event["processed_events"] >= 1
         assert after_event["organism"]["neural"]["simulation_step"] >= 2
 
