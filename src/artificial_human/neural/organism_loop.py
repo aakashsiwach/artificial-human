@@ -6,6 +6,7 @@ filesystem mutation, or physical actuator is used by this module.
 from __future__ import annotations
 
 import math
+from datetime import UTC, datetime
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -40,6 +41,8 @@ from artificial_human.neural.brain_support import BrainSupportController, Brains
 from artificial_human.neural.episodic import EpisodicNeuralCircuit
 from artificial_human.neural.integration import MultisensoryIntegrator, SensoryEstimate
 from artificial_human.neural.sensory import SensoryModality
+from artificial_human.neural.thalamocortical import ThalamocorticalCircuit
+from artificial_human.cognition.episodic_replay import EpisodicEvent, EpisodicReplayMemory
 
 
 def _default_neural_development() -> LIFDevelopmentalProgram:
@@ -333,6 +336,10 @@ class OrganismLoop:
     brainstem: BrainstemStateController = field(default_factory=BrainstemStateController)
     support: BrainSupportController = field(default_factory=BrainSupportController)
     hippocampus: EpisodicNeuralCircuit = field(default_factory=lambda: EpisodicNeuralCircuit(capacity=512))
+    thalamocortical: ThalamocorticalCircuit = field(default_factory=ThalamocorticalCircuit)
+    episodic_replay: EpisodicReplayMemory = field(default_factory=EpisodicReplayMemory)
+    replay_history: deque[EpisodicEvent] = field(default_factory=lambda: deque(maxlen=12))
+    replay_strengthenings: int = 0
     multisensory: MultisensoryIntegrator = field(default_factory=MultisensoryIntegrator)
     sensory_estimates: dict[SensoryModality, SensoryEstimate] = field(default_factory=dict)
     config: OrganismIntegrationConfig = field(default_factory=OrganismIntegrationConfig)
@@ -386,6 +393,13 @@ class OrganismLoop:
         ))
         code = self.encoder.encode(event)
         decoded = self.encoder.decode(code)
+        # Recurrent relay/cortical activity conditions attention, memory and decisions.
+        cortical_cycle = (
+            self.thalamocortical.process(event.values, gain=event.confidence)
+            if self.config.neural_substrate_enabled else None
+        )
+        cortical_attention_gain = cortical_cycle.attention_gain if cortical_cycle else 1.0
+        cortical_memory_gate = cortical_cycle.memory_gate if cortical_cycle else 1.0
         modality_map = {
             Modality.VISION: SensoryModality.VISION,
             Modality.AUDITION: SensoryModality.AUDITION,
@@ -437,7 +451,7 @@ class OrganismLoop:
                 reference_id=f"sensory:{self.tick_index}",
                 kind="sensory",
                 relevance=event.confidence,
-                salience=min(1.0, max(0.0, (1.0 - code.uncertainty) * self.modulation.snapshot()["attention_gain"])),
+                salience=min(1.0, max(0.0, (1.0 - code.uncertainty) * self.modulation.snapshot()["attention_gain"] * cortical_attention_gain)),
                 channels=(event.modality.value,),
             )
         ]
@@ -474,7 +488,7 @@ class OrganismLoop:
                 content=",".join(f"{value:.6f}" for value in event.values),
                 kind="percept",
                 source="synthetic_sensory_event",
-                salience=min(1.0, max(0.0, event.confidence * attended_weight)),
+                salience=min(1.0, max(0.0, event.confidence * attended_weight * cortical_attention_gain)),
                 created_at=f"simulation-tick:{self.tick_index:012d}",
             ))
             if recalled is not None:
@@ -507,7 +521,7 @@ class OrganismLoop:
             }
             neural_intensity = min(
                 1.0,
-                max(0.0, event.confidence * (0.5 + 0.5 * attended_weight)),
+                max(0.0, event.confidence * (0.5 + 0.5 * attended_weight) * cortical_attention_gain),
             )
             outcome = self.neural_development.experience(
                 developmental_modality_map[event.modality],
@@ -565,7 +579,7 @@ class OrganismLoop:
             working_memory_focus,
         )
         predicted = self.world.predict(state)
-        neural_state = str(neural_outcome["population_state"])
+        neural_state = str(neural_outcome["population_state"]) + (f":cortical={cortical_cycle.state}" if cortical_cycle else ":cortical=disabled")
         state_id = self._state_id(
             distance,
             body_state.velocity,
@@ -652,8 +666,31 @@ class OrganismLoop:
                 content=outcome_text,
                 occurred_at=event.timestamp,
                 tags=(event.modality.value,),
-                salience=min(1.0, event.confidence * attended_weight),
+                salience=min(1.0, event.confidence * attended_weight * cortical_memory_gate),
             )
+            # Replay uses opaque IDs for engrams encoded under synthetic simulation consent.
+            replay_event = EpisodicEvent(
+                memory_id=source_id,
+                occurred_at=datetime.fromtimestamp(max(0, event.timestamp), UTC).isoformat(),
+            )
+            self.replay_history.append(replay_event)
+            replayed_ids: tuple[str, ...] = ()
+            if len(self.replay_history) >= 2:
+                self.episodic_replay.record_episode(
+                    tuple(self.replay_history), context_id="organism-loop"
+                )
+                replayed = self.episodic_replay.replay(
+                    (source_id,), context_id="organism-loop", limit=5
+                )
+                replayed_ids = tuple(item.memory_id for item in replayed)
+                strengthen_rate = min(0.2, max(0.01, 0.04 + 0.12 * modulation_state.consolidation_bias))
+                for replayed_id in replayed_ids:
+                    if self.hippocampus.strengthen(
+                        "simulation-owner", replayed_id, rate=strengthen_rate
+                    ):
+                        self.replay_strengthenings += 1
+        else:
+            replayed_ids = ()
         threshold = self.homeostat.update(min(1.0, abs(delta) * 2))
         stage = self.neural_development.stage
         result: dict[str, object] = {
@@ -674,6 +711,8 @@ class OrganismLoop:
             "working_memory": self.working_memory.public_state(),
             "recalled": recalled,
             "hippocampal_recall": hippocampal_recall.as_dict() if hippocampal_recall is not None else None,
+            "cortical_circuit": cortical_cycle.as_dict() if cortical_cycle is not None else {"state": "disabled"},
+            "neural_replay": {"replayed_memory_ids": replayed_ids, "strengthenings": self.replay_strengthenings},
             "working_memory_focus": working_memory_focus,
             "sensory_attention_weight": attended_weight,
             "prediction": predicted,
@@ -763,6 +802,10 @@ class OrganismLoop:
         self.brainstem.reset()
         self.support.reset()
         self.hippocampus.reset()
+        self.thalamocortical.reset()
+        self.episodic_replay.reset()
+        self.replay_history.clear()
+        self.replay_strengthenings = 0
         self.sensory_estimates.clear()
         self.controller.gain = 0.1
         self.cerebellar_controller.reset()
@@ -797,6 +840,9 @@ class OrganismLoop:
             "brainstem": self.brainstem.snapshot(),
             "brain_support": self.support.snapshot(),
             "hippocampal_memory": self.hippocampus.snapshot(),
+            "thalamocortical_circuit": self.thalamocortical.snapshot(),
+            "episodic_replay": self.episodic_replay.snapshot(),
+            "replay_strengthenings": self.replay_strengthenings,
             "multisensory": {"retained_modalities": sorted(item.value for item in self.sensory_estimates), "capacity": 5},
             "neural": {
                 "simulation_step": development.simulation_step,
