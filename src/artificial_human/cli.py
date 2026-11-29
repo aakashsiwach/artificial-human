@@ -183,6 +183,12 @@ def build_parser() -> argparse.ArgumentParser:
     simulate.add_argument("--ticks", type=_positive_int, default=10, help="Number of accelerated simulation ticks")
     commands.add_parser("serve", help="Serve the loopback API on 127.0.0.1:8000")
     commands.add_parser("status", help="Print organism status")
+    connectome = commands.add_parser(
+        "connectome",
+        help="Import a bounded connectome manifest (default: synthetic fixture) and summarise it",
+    )
+    connectome.add_argument("--manifest", type=Path, help="Path to a manifest JSON file")
+    connectome.add_argument("--min-confidence", type=float, default=0.0)
 
     prenatal = commands.add_parser(
         "prenatal", help="Run the in-memory prenatal developmental simulation"
@@ -403,7 +409,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _memory_eval(args)
     elif args.command == "cognition-eval":
         return _cognition_eval(args)
+    elif args.command == "connectome":
+        return _connectome(args)
     return 0
+
+
+def _connectome(args: argparse.Namespace) -> int:
+    from artificial_human.connectomics import ConnectomeGraph, GraphFilter, InMemoryConnectomeStore
+    from artificial_human.connectomics.fixtures import tiny_synthetic_connectome
+
+    if args.manifest is not None:
+        document = json.loads(args.manifest.read_text(encoding="utf-8"))
+    else:
+        document = tiny_synthetic_connectome()
+    store = InMemoryConnectomeStore()
+    job = store.import_manifest(document, actor="cli")
+    output: dict[str, object] = {"import": job.as_dict()}
+    if job.specimen is not None and job.status.value == "completed":
+        specimen = store.specimens()[0]
+        graph = ConnectomeGraph.from_store(
+            store, specimen, GraphFilter(min_confidence=args.min_confidence)
+        )
+        output["provenance"] = store.provenance(specimen).as_dict()
+        output["graph"] = graph.summary()
+        output["region_flow"] = graph.region_flow()
+    print(json.dumps(output, indent=2))
+    return 0 if job.status.value == "completed" else 1
 
 
 if __name__ == "__main__":
