@@ -14,6 +14,8 @@
   const notice = byId("app-notice");
   const dashboard = byId("dashboard");
   const statePill = byId("connection-state");
+  const providerSettingsForm = byId("provider-settings-form");
+  const providerSettingsState = byId("provider-settings-state");
   const loadProviderSettings = async () => {
     if (!activeSession || !providerSettingsForm) return;
     const response = await apiFetch("/settings/provider");
@@ -77,8 +79,6 @@
   const identityEnroll = byId("identity-enroll");
   const identityEnrollmentState = byId("identity-enrollment-state");
   const identityEnrollmentList = byId("identity-enrollment-list");
-  const providerSettingsForm = byId("provider-settings-form");
-  const providerSettingsState = byId("provider-settings-state");
 
   const apiBase = "/api";
   const WELCOME = "Welcome back, Aakash. I’m here. What would you like to talk about?";
@@ -407,7 +407,7 @@
 
   let accountMode = "login";
   const accountModeToggle = byId("account-mode-toggle");
-  const accountSubmit = byId("account-submit");
+  const accountSubmit = byId("account-submit") || loginForm?.querySelector("button[type=\"submit\"]");
   accountModeToggle?.addEventListener("click", () => {
     accountMode = accountMode === "login" ? "register" : "login";
     accountSubmit.textContent = accountMode === "login" ? "Sign in securely" : "Create account";
@@ -426,15 +426,27 @@
     accountSubmit.disabled = true;
     try {
       const endpoint = accountMode === "register" ? "/accounts/register" : "/accounts/login";
-      let response = await apiFetch(endpoint, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({username, password})
-      });
-      let payload = await responsePayload(response);
-      // Preserve the creator's existing environment-backed owner login.
-      if (accountMode === "login" && response.status === 401) {
+      let response;
+      let payload;
+      if (accountMode === "login") {
+        // Preserve the creator's existing environment-backed owner login.
         response = await apiFetch("/auth/password", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({username, password})
+        });
+        payload = await responsePayload(response);
+        // Fall back to a registered personal account only when owner auth rejects.
+        if (response.status === 401) {
+          response = await apiFetch("/accounts/login", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({username, password})
+          });
+          payload = await responsePayload(response);
+        }
+      } else {
+        response = await apiFetch(endpoint, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({username, password})

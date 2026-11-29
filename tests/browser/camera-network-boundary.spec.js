@@ -12,6 +12,11 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 const apiRequests = [];
+const browserErrors = [];
+page.on("pageerror", (error) => browserErrors.push(error.message));
+page.on("console", (message) => {
+  if (message.type() === "error") browserErrors.push(message.text());
+});
 let cameraRequests = 0;
 
 await page.addInitScript(() => {
@@ -32,6 +37,9 @@ await page.route("**/api/**", async (route) => {
 
   if (path === "/auth/session") {
     return route.fulfill({ json: { authenticated: false, username: null, passkey_registered: false } });
+  }
+  if (path === "/auth/password" && request.method() === "POST") {
+    return route.fulfill({ json: { authenticated: true, username: "browser-test" } });
   }
   if (path.startsWith("/brain/sessions/")) {
     return route.fulfill({ json: { session_found: false, turns: [] } });
@@ -76,9 +84,23 @@ try {
 
   // Sign in through the public UI before exercising the authenticated composer.
   await page.locator("#public-sign-in").click();
+  await page.locator("#login-panel").waitFor({ state: "visible" });
   await page.locator("#login-username").fill("browser-test");
   await page.locator("#login-password").fill("test-password");
-  await page.locator("#account-submit").click();
+  await page.locator("#login-form button[type='submit']").click();
+  try {
+    await page.waitForFunction(() => !document.querySelector("#dashboard").hidden, { timeout: 5000 });
+  } catch {
+    const diagnostic = await page.evaluate(() => ({
+      dashboardHidden: document.querySelector("#dashboard")?.hidden,
+      loginError: document.querySelector("#connection-error")?.textContent,
+      loginPanelHidden: document.querySelector("#login-panel")?.hidden,
+    }));
+    throw new Error(
+      `Authentication did not open dashboard: ${JSON.stringify(diagnostic)}; ` +
+      `apiRequests=${JSON.stringify(apiRequests)}; browserErrors=${JSON.stringify(browserErrors)}`
+    );
+  }
 
   // ChatGPT-style composer: Enter sends, the reply renders in the log.
   await page.locator("#chat-input").waitFor({ state: "visible" });
