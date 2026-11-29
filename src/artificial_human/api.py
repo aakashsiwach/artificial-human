@@ -334,6 +334,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         }
         if monitor_route:
             return await call_next(request)
+        if monitor_route:
+            return await call_next(request)
         interactive_enabled = os.getenv("ARTIFICIAL_HUMAN_INTERACTIVE_MODE", "").lower() in {
             "1", "true", "yes",
         }
@@ -478,6 +480,57 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         except AuthenticationConfigurationError:
             return None
 
+    @app.post("/accounts/register", status_code=201)
+    def register_account(payload: AuthenticationRequest, request: Request, response: Response) -> dict[str, Any]:
+        if account_store is None:
+            raise HTTPException(status_code=503, detail="Public account registration is not enabled.")
+        try:
+            owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "aakash").strip().casefold()
+            if payload.username.strip().casefold() == owner_name:
+                raise AccountError("That username is reserved.")
+            username = account_store.register(payload.username, payload.password)
+            secret = get_signing_secret()
+        except (AccountError, AuthenticationConfigurationError) as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        response.set_cookie(SESSION_COOKIE, create_session_token(username, secret),
+            max_age=7 * 24 * 60 * 60, **auth_cookie_options(request))
+        return {"authenticated": True, "username": username}
+
+    @app.post("/accounts/login")
+    def login_account(payload: AuthenticationRequest, request: Request, response: Response) -> dict[str, Any]:
+        if account_store is None:
+            raise HTTPException(status_code=503, detail="Public account registration is not enabled.")
+        attempt_key = (request.client.host if request.client else "unknown") + ":account:" + payload.username.casefold()
+        if not login_limiter.allow(attempt_key):
+            raise HTTPException(status_code=429, detail="Too many sign-in attempts. Wait 15 minutes and try again.", headers={"Retry-After": "900"})
+        username = account_store.authenticate(payload.username, payload.password)
+        if not username:
+            raise HTTPException(status_code=401, detail="Username or password is incorrect.")
+        login_limiter.reset(attempt_key)
+        response.set_cookie(SESSION_COOKIE, create_session_token(username, get_signing_secret()),
+            max_age=7 * 24 * 60 * 60, **auth_cookie_options(request))
+        return {"authenticated": True, "username": username}
+
+    @app.get("/settings/provider")
+    def get_provider_settings(request: Request) -> dict[str, Any]:
+        username = getattr(request.state, "account_username", None)
+        if not username or account_store is None:
+            raise HTTPException(status_code=403, detail="A registered user session is required.")
+        return account_store.public_provider_status(username)
+
+    @app.put("/settings/provider")
+    def save_provider_settings(payload: ProviderSettingsRequest, request: Request) -> dict[str, Any]:
+        username = getattr(request.state, "account_username", None)
+        if not username or account_store is None:
+            raise HTTPException(status_code=403, detail="A registered user session is required.")
+        try:
+            ProviderSettings(base_url=payload.base_url, model=payload.model, api_key=payload.api_key)
+            account_store.set_provider(username, base_url=payload.base_url, model=payload.model, api_key=payload.api_key)
+        except (AccountError, ValueError) as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        app.state.user_workspaces.pop(username.casefold(), None)
+        return {"configured": True, "provider": "openai-compatible", "model": payload.model, "api_key_saved": True}
+
     @app.get("/auth/session")
     def auth_session(request: Request) -> dict[str, Any]:
         try:
@@ -488,9 +541,12 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             credential = read_credential_token(
                 request.cookies.get(PASSKEY_COOKIE), secret=secret
             )
+            registered_user = bool(account_store and authenticated_user and account_store.is_registered(authenticated_user))
+            is_owner = authenticated_user == username
             return {
-                "authenticated": authenticated_user == username,
-                "username": username if authenticated_user == username else None,
+                "authenticated": is_owner or registered_user,
+                "username": authenticated_user if (is_owner or registered_user) else None,
+                "is_owner": is_owner,
                 "passkey_registered": bool(
                     credential and credential["username"] == username
                 ),
@@ -883,27 +939,36 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     def brain_cognition_status() -> dict[str, str]:
         return get_organism().cognitive_brain.architecture.status()
 
+    def workspace_for(request: Request) -> ArtificialOrganism:
+        username = getattr(request.state, "account_username", None)
+        if not username or account_store is None:
+            return get_organism()
+        key = username.casefold()
+        workspaces = app.state.user_workspaces
+        if key not in workspaces:
+            settings = account_store.provider_settings(username)
+            provider = OpenAICompatibleProvider(ProviderSettings(**settings)) if settings else None
+            workspaces[key] = ArtificialOrganism(owner_id=f"user:{key}", brain_provider=provider)
+        return workspaces[key]
+
     @app.get("/brain/status")
-    def brain_status() -> dict[str, object]:
-        return get_organism().reasoning_status()
+    def brain_status(request: Request) -> dict[str, object]:
+        return workspace_for(request).reasoning_status()
 
     @app.get("/brain/sessions/{session_id}")
-    def get_brain_session(session_id: str) -> dict[str, Any]:
-        organism_ref = get_organism()
-        return organism_ref.cognitive_brain.conversation_snapshot(
-            organism_ref.owner_id, session_id
-        )
+    def get_brain_session(session_id: str, request: Request) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        return organism_ref.cognitive_brain.conversation_snapshot(organism_ref.owner_id, session_id)
 
     @app.delete("/brain/sessions/{session_id}")
-    def clear_brain_session(session_id: str) -> dict[str, bool]:
-        cleared = get_organism().cognitive_brain.clear_session(
-            get_organism().owner_id, session_id
-        )
+    def clear_brain_session(session_id: str, request: Request) -> dict[str, bool]:
+        organism_ref = workspace_for(request)
+        cleared = organism_ref.cognitive_brain.clear_session(organism_ref.owner_id, session_id)
         return {"cleared": cleared}
 
     @app.post("/brain/respond")
-    def brain_respond(payload: BrainRequest) -> dict[str, Any]:
-        organism_ref = get_organism()
+    def brain_respond(payload: BrainRequest, request: Request) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
         try:
             # Long-term memory is retrieved inside the cognitive cycle by the
             # owner-scoped, consent-filtered hybrid search.
