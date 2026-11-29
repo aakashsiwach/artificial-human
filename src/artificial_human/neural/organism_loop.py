@@ -570,7 +570,11 @@ class OrganismLoop:
             working_memory_focus=working_memory_focus,
         )
         if self.config.learned_action_selection_enabled:
-            choice = self.action_selection.select(state_id, explore=True)
+            choice = self.action_selection.select(
+                state_id,
+                explore=True,
+                exploration_drive=self.modulation.snapshot()["exploration_drive"],
+            )
             action_map = {"move_left": -1, "hold": 0, "move_right": 1}
             action = action_map[choice.action_id]
         else:
