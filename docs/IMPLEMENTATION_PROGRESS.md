@@ -75,7 +75,7 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 
 ## Session 2026-11-29 (continued) — M6 semantic perception
 
-**Status:** implemented and pushed to main. CI result is recorded below once verified.
+**Status:** on main (`41a23d1`, `d12e5c4`). CI **passed** for `d12e5c4` ([run 46247562092](https://github.com/aakashsiwach/artificial-human/actions/runs/46247562092)).
 
 - **Files:** `src/artificial_human/perception/{__init__,vision,audio,video,service,benchmark}.py`, `src/artificial_human/cli.py` (`perception-eval`), `.github/workflows/ci.yml`, `tests/test_semantic_perception.py`, `docs/SEMANTIC_PERCEPTION.md`, `docs/benchmarks/semantic-perception.{md,json}`.
 - **Details:** dependency-free baseline encoders (vision: colour-homogeneous proto-objects, attributes, relations, salience focus; audio: silence/tonal/noise segments, pitch, onsets, pluggable ASR defaulting to unavailable; video: sampling, motion, cuts, tracks, events). `PerceptionService` routes every input through the existing consent ledger, adds rate limits, bounded retention, prediction-error salience, consent-scoped episodic memory writes, runtime projection, revocation purge and audiovisual binding.
