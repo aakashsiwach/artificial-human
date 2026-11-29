@@ -639,6 +639,7 @@ class OrganismLoop:
         self.environment.reset()
         self.working_memory = WorkingMemory(capacity=7)
         self.action_selection.reset()
+        self.brain_architecture.reset()
         self.controller.gain = 0.1
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
