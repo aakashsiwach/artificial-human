@@ -102,6 +102,7 @@ class InMemoryMemoryRepository(MemoryStore):
             self._consents.clear()
             self._records.clear()
             self._links.clear()
+            self._associations.clear()
             self._embeddings.clear()
             self._index_failures.clear()
             self._training_examples.clear()
