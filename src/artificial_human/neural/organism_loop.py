@@ -495,7 +495,7 @@ class OrganismLoop:
             "simulation_step": self.neural_development.simulation.step_index,
         }
         if self.config.neural_substrate_enabled:
-            modality_map = {
+            developmental_modality_map = {
                 Modality.VISION: NeuralModality.VISION,
                 Modality.AUDITION: NeuralModality.AUDITORY,
                 Modality.TOUCH: NeuralModality.TACTILE,
@@ -507,7 +507,7 @@ class OrganismLoop:
                 max(0.0, event.confidence * (0.5 + 0.5 * attended_weight)),
             )
             outcome = self.neural_development.experience(
-                modality_map[event.modality],
+                developmental_modality_map[event.modality],
                 intensity=neural_intensity,
                 duration_steps=1,
                 plasticity_gate=min(1.0, max(0.0, self.modulation.snapshot()["learning_gate"] * event.confidence)),
