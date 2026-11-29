@@ -34,6 +34,7 @@ from artificial_human.development.program import (
 from artificial_human.development.self_development import SafeSelfDevelopment  # noqa: F401
 from artificial_human.neural.brain_architecture import BrainArchitecture, BrainEvent
 from artificial_human.neural.neuromodulation import ModulatoryController
+from artificial_human.neural.brain_support import BrainSupportController, BrainstemStateController
 
 
 def _default_neural_development() -> LIFDevelopmentalProgram:
@@ -323,6 +324,8 @@ class OrganismLoop:
     action_selection: ActionSelectionCircuit = field(default_factory=_default_action_selection)
     brain_architecture: BrainArchitecture = field(default_factory=BrainArchitecture)
     modulation: ModulatoryController = field(default_factory=ModulatoryController)
+    brainstem: BrainstemStateController = field(default_factory=BrainstemStateController)
+    support: BrainSupportController = field(default_factory=BrainSupportController)
     config: OrganismIntegrationConfig = field(default_factory=OrganismIntegrationConfig)
     tick_index: int = 0
     episode_count: int = 0
@@ -561,6 +564,15 @@ class OrganismLoop:
             uncertainty=network_cycle.uncertainty,
             salience=event.confidence * attended_weight,
         )
+        arousal_state = self.brainstem.step(
+            surprise=code.uncertainty,
+            task_demand=min(1.0, event.confidence * (0.5 + 0.5 * attended_weight)),
+        )
+        support_state = self.support.step(
+            active_networks=len(network_cycle.activations),
+            sensory_load=min(1.0, len(event.values) / 64.0),
+            arousal=arousal_state.level,
+        )
         self.controller.adapt(action, delta)
         if self.config.episodic_memory_enabled:
             self.memory.store(self.tick_index, cue, f"action={action};reward={reward:.3f}")
@@ -610,6 +622,8 @@ class OrganismLoop:
             "neural": neural_outcome,
             "brain_networks": tuple(item.network_id for item in network_cycle.activations),
             "brain_network_uncertainty": network_cycle.uncertainty,
+            "brainstem": {"arousal": arousal_state.level, "sleep_pressure": arousal_state.sleep_pressure, "vigilance": arousal_state.vigilance, "recovery": arousal_state.recovery},
+            "brain_support": {"energy": support_state.energy, "oxygen_supply": support_state.oxygen_supply, "perfusion_capacity": support_state.perfusion_capacity, "astrocyte_buffer": support_state.astrocyte_buffer, "metabolic_load": support_state.metabolic_load, "resource_limited": support_state.resource_limited},
             "modulation": {
                 "learning_gate": modulation_state.learning_gate,
                 "attention_gain": modulation_state.attention_gain,
@@ -655,6 +669,8 @@ class OrganismLoop:
         self.action_selection.reset()
         self.brain_architecture.reset()
         self.modulation.reset()
+        self.brainstem.reset()
+        self.support.reset()
         self.controller.gain = 0.1
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
@@ -683,6 +699,8 @@ class OrganismLoop:
             },
             "brain_architecture": self.brain_architecture.snapshot(),
             "modulation": self.modulation.snapshot(),
+            "brainstem": self.brainstem.snapshot(),
+            "brain_support": self.support.snapshot(),
             "neural": {
                 "simulation_step": development.simulation_step,
                 "neuron_count": development.neuron_count,
