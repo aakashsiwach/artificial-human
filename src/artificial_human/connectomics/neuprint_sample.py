@@ -108,10 +108,13 @@ def build_malecns_sample_manifest(
     for index, row in enumerate(synapses):
         pre, post = str(int(row["bodyId_pre"])), str(int(row["bodyId_post"]))
         raw_position = (row.get("x_pre"), row.get("y_pre"), row.get("z_pre"))
-        position: list[float] | None = (
-            [float(value) for value in raw_position]
-            if all(value is not None for value in raw_position) else None
-        )
+        position: list[float] | None
+        if all(value is not None for value in raw_position):
+            position = [
+                float(raw_position[0]), float(raw_position[1]), float(raw_position[2])
+            ]
+        else:
+            position = None
         confidence = min(
             float(row.get("confidence_pre", 1.0)),
             float(row.get("confidence_post", 1.0)),
@@ -154,7 +157,7 @@ def build_malecns_sample_manifest(
 
 def _neuron_criteria(body_ids: set[int]) -> Any:
     try:
-        from neuprint import NeuronCriteria  # type: ignore[import-not-found]
+        from neuprint import NeuronCriteria
     except ImportError:
         return {"bodyId": sorted(body_ids)}
     return NeuronCriteria(bodyId=sorted(body_ids))
