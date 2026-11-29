@@ -12,7 +12,7 @@ from typing import Any, Literal
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from artificial_human.auth import (
     CHALLENGE_COOKIE,
@@ -63,6 +63,14 @@ class IdentityEnrollmentRequest(BaseModel):
     asserted_identity: bool
     consent_confirmed: bool
     model_config = {"extra": "forbid"}
+
+    @field_validator("display_name")
+    @classmethod
+    def require_nonblank_display_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("display_name must contain non-whitespace text")
+        return normalized
 
 
 class MemoryRequest(BaseModel):

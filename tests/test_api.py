@@ -92,3 +92,15 @@ def test_revoking_identity_consent_also_deletes_its_text_memory(tmp_path) -> Non
     assert revoked.status_code == 200
     assert client.get("/identity/enrollment").json() == []
     assert client.get("/memories").json() == []
+
+
+def test_identity_enrollment_rejects_blank_owner_name_without_creating_memory(tmp_path) -> None:
+    organism = ArtificialOrganism(owner_id="identity-owner", database_path=tmp_path / "identity.sqlite3")
+    client = TestClient(create_app(organism))
+    response = client.post("/identity/enrollment", json={
+        "display_name": "   ", "description": "", "asserted_identity": True,
+        "consent_confirmed": True,
+    })
+    assert response.status_code == 422
+    assert client.get("/identity/enrollment").json() == []
+    assert client.get("/memories").json() == []
