@@ -33,6 +33,7 @@ from artificial_human.development.program import (
 )
 from artificial_human.development.self_development import SafeSelfDevelopment  # noqa: F401
 from artificial_human.neural.brain_architecture import BrainArchitecture, BrainEvent
+from artificial_human.neural.neuromodulation import ModulatoryController
 
 
 def _default_neural_development() -> LIFDevelopmentalProgram:
@@ -321,6 +322,7 @@ class OrganismLoop:
     working_memory: WorkingMemory = field(default_factory=lambda: WorkingMemory(capacity=7))
     action_selection: ActionSelectionCircuit = field(default_factory=_default_action_selection)
     brain_architecture: BrainArchitecture = field(default_factory=BrainArchitecture)
+    modulation: ModulatoryController = field(default_factory=ModulatoryController)
     config: OrganismIntegrationConfig = field(default_factory=OrganismIntegrationConfig)
     tick_index: int = 0
     episode_count: int = 0
@@ -384,7 +386,7 @@ class OrganismLoop:
                 reference_id=f"sensory:{self.tick_index}",
                 kind="sensory",
                 relevance=event.confidence,
-                salience=1.0 - code.uncertainty,
+                salience=min(1.0, max(0.0, (1.0 - code.uncertainty) * self.modulation.snapshot()[\"attention_gain\"])),
                 channels=(event.modality.value,),
             )
         ]
@@ -548,11 +550,17 @@ class OrganismLoop:
             update = self.action_selection.observe(
                 state_id,
                 choice.action_id,
-                reward_signal,
+                reward_signal * self.modulation.snapshot()[\"learning_gate\"],
                 next_state_id=None if terminal else next_state_id,
                 terminal=terminal,
             )
         error = self.world.observe(state, reward)
+        modulation_state = self.modulation.update(
+            reward_prediction_error=reward_signal,
+            surprise=code.uncertainty,
+            uncertainty=network_cycle.uncertainty,
+            salience=event.confidence * attended_weight,
+        )
         self.controller.adapt(action, delta)
         if self.config.episodic_memory_enabled:
             self.memory.store(self.tick_index, cue, f"action={action};reward={reward:.3f}")
@@ -602,6 +610,12 @@ class OrganismLoop:
             "neural": neural_outcome,
             "brain_networks": tuple(item.network_id for item in network_cycle.activations),
             "brain_network_uncertainty": network_cycle.uncertainty,
+            "modulation": {
+                "learning_gate": modulation_state.learning_gate,
+                "attention_gain": modulation_state.attention_gain,
+                "exploration_drive": modulation_state.exploration_drive,
+                "consolidation_bias": modulation_state.consolidation_bias,
+            },
         }
         observed_spikes = neural_outcome.get("spikes", ())
         spike_ids = (
@@ -640,6 +654,7 @@ class OrganismLoop:
         self.working_memory = WorkingMemory(capacity=7)
         self.action_selection.reset()
         self.brain_architecture.reset()
+        self.modulation.reset()
         self.controller.gain = 0.1
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
@@ -667,6 +682,7 @@ class OrganismLoop:
                 "postnatal_units": development.postnatal_units,
             },
             "brain_architecture": self.brain_architecture.snapshot(),
+            "modulation": self.modulation.snapshot(),
             "neural": {
                 "simulation_step": development.simulation_step,
                 "neuron_count": development.neuron_count,
