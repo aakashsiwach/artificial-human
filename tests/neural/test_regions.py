@@ -107,7 +107,7 @@ def test_population_registry_is_read_only() -> None:
 
 def test_reset_reproduces_seeded_state() -> None:
     population = MultiRegionSubstrate([RegionSpec("sensory", 12)]).get_population("sensory")
-    expected = RegionPopulationState = population.from_spec(population.spec, seed=99)
+    expected = population.from_spec(population.spec, seed=99)
     population.membrane_v[0] = 0.0
     population.spiked[0] = True
 
