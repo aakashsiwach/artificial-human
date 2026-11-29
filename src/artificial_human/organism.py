@@ -22,6 +22,7 @@ from artificial_human.learning import LearningSystem
 from artificial_human.memory.embeddings import EmbeddingProvider, embedding_provider_from_env
 from artificial_human.memory.cognitive import InMemoryCognitiveMemory
 from artificial_human.memory.volatile_repository import InMemoryMemoryRepository
+from artificial_human.memory.contracts import MemoryStore
 from artificial_human.memory.repository import MemoryRepository
 from artificial_human.memory.search import SearchConfig
 from artificial_human.memory.system import LongTermMemory
@@ -49,16 +50,18 @@ class ArtificialOrganism:
         self.owner_id: str = (
             owner_id or os.getenv("ARTIFICIAL_HUMAN_OWNER_ID") or "local-owner"
         )
-        # SQLite is opt-in for backwards compatibility and local development.
-        # Deployments must mount a durable private volume and set DB_PATH.
+        # The live organism is volatile unless durable storage is explicitly
+        # enabled. A supplied path alone must never silently create disk state.
+        public_deployment = os.getenv("ARTIFICIAL_HUMAN_PUBLIC_DEPLOYMENT", "").strip().lower() in {"1", "true", "yes"}
         backend = os.getenv("ARTIFICIAL_HUMAN_MEMORY_BACKEND", "memory").strip().lower()
-        if database_path is not None:
-            backend = "sqlite"
+        if public_deployment:
+            backend = "memory"
         if backend not in {"memory", "sqlite"}:
             raise ValueError("ARTIFICIAL_HUMAN_MEMORY_BACKEND must be 'memory' or 'sqlite'")
         self.volatile_runtime = backend != "sqlite"
         self.identity_repository: IdentityRepository | None = None
         self.identity = core_identity_profile(self.owner_id)
+        self.memory: MemoryStore
         if backend == "sqlite":
             configured_path = database_path or os.getenv(
                 "ARTIFICIAL_HUMAN_DB_PATH", ".artificial-human/organism.sqlite3"

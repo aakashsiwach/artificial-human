@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from artificial_human.core.models import MemoryKind
 from artificial_human.knowledge.profile_loader import ProfileChunk, load_profile, profile_chunks

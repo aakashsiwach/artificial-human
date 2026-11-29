@@ -913,12 +913,12 @@ class MemoryRepository(MemoryStore):
             raise ValueError("context_id must contain 1-128 characters")
         now = self._now()
         with self._connect() as connection:
-            for item in (memory_id, other_memory_id):
+            for memory_ref in (memory_id, other_memory_id):
                 row = connection.execute(
-                    self._VISIBLE + " AND m.id = ?", (owner_id, item)
+                    self._VISIBLE + " AND m.id = ?", (owner_id, memory_ref)
                 ).fetchone()
                 if row is None or row["consent_id"] != consent_id:
-                    raise MemoryNotFoundError(item)
+                    raise MemoryNotFoundError(memory_ref)
             consent = connection.execute(
                 """SELECT 1 FROM consents WHERE id = ? AND owner_id = ?
                    AND purpose = 'personal_memory' AND active = 1""",
@@ -945,7 +945,7 @@ class MemoryRepository(MemoryStore):
                     context_id=context_id, consent_id=consent_id,
                     created_at=existing["created_at"], updated_at=now,
                 )
-            item = MemoryAssociation(
+            association = MemoryAssociation(
                 id=str(uuid4()), owner_id=owner_id, from_memory_id=left,
                 to_memory_id=right, relation=relation, strength=strength,
                 context_id=context_id, consent_id=consent_id,
@@ -956,11 +956,11 @@ class MemoryRepository(MemoryStore):
                    (id, owner_id, from_memory_id, to_memory_id, relation, strength,
                     context_id, consent_id, created_at, updated_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (item.id, item.owner_id, item.from_memory_id, item.to_memory_id,
-                 item.relation, item.strength, item.context_id, item.consent_id,
-                 item.created_at, item.updated_at),
+                (association.id, association.owner_id, association.from_memory_id, association.to_memory_id,
+                 association.relation, association.strength, association.context_id, association.consent_id,
+                 association.created_at, association.updated_at),
             )
-            return item
+            return association
 
     def associations(
         self, owner_id: str, *, memory_id: str | None = None,
