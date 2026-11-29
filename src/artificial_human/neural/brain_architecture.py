@@ -71,17 +71,17 @@ class BrainCycle:
 
 # The atlas records anatomy; these are explicitly computational correspondences.
 _NETWORKS: Final[tuple[NetworkDefinition, ...]] = (
-    NetworkDefinition("sensory_visual", "Visual processing", ("cortex",), "visual feature routing", "sensory encoders and local media adapters"),
-    NetworkDefinition("sensory_auditory", "Auditory processing", ("cortex",), "auditory feature routing", "sensory encoders; semantic speech understanding remains unimplemented"),
+    NetworkDefinition("sensory_visual", "Visual processing", ("lateral_geniculate_nucleus", "primary_visual_cortex", "visual_association_cortex"), "visual feature routing", "sensory encoders and local media adapters"),
+    NetworkDefinition("sensory_auditory", "Auditory processing", ("medial_geniculate_nucleus", "primary_auditory_cortex", "superior_temporal_gyrus"), "auditory feature routing", "sensory encoders; semantic speech understanding remains unimplemented"),
     NetworkDefinition("thalamocortical", "Thalamocortical coordination", ("thalamus", "cortex"), "modality routing and recurrent integration", "population encoder and recurrent LIF substrate"),
-    NetworkDefinition("attention_control", "Attention and salience", ("cortex",), "competition and priority selection", "AttentionSystem"),
-    NetworkDefinition("executive_working_memory", "Executive and working memory", ("prefrontal_cortex", "cortex"), "goal maintenance and bounded active context", "WorkingMemory and cognitive planner"),
-    NetworkDefinition("hippocampal_memory", "Medial temporal memory", ("hippocampal_formation",), "episodic binding and retrieval", "episodic stores and replay proposals"),
-    NetworkDefinition("basal_ganglia_action", "Cortico-basal-ganglia action loop", ("basal_ganglia", "thalamus"), "action valuation and selection", "bounded ActionSelectionCircuit"),
-    NetworkDefinition("cerebellar_prediction", "Cerebellar prediction and calibration", ("cerebellum",), "forward prediction and error correction", "adaptive forward controller"),
+    NetworkDefinition("attention_control", "Attention and salience", ("cingulate_gyrus", "frontal_eye_fields", "posterior_parietal_cortex"), "competition and priority selection", "AttentionSystem"),
+    NetworkDefinition("executive_working_memory", "Executive and working memory", ("prefrontal_cortex", "dorsolateral_prefrontal_cortex", "ventromedial_prefrontal_cortex"), "goal maintenance and bounded active context", "WorkingMemory and cognitive planner"),
+    NetworkDefinition("hippocampal_memory", "Medial temporal memory", ("hippocampal_formation", "dentate_gyrus", "cornu_ammonis", "entorhinal_cortex", "subiculum"), "episodic binding and retrieval", "episodic stores and replay proposals"),
+    NetworkDefinition("basal_ganglia_action", "Cortico-basal-ganglia action loop", ("basal_ganglia", "caudate", "putamen", "globus_pallidus", "subthalamic_nucleus", "substantia_nigra"), "action valuation and selection", "bounded ActionSelectionCircuit"),
+    NetworkDefinition("cerebellar_prediction", "Cerebellar prediction and calibration", ("cerebellum", "pontine_nuclei", "deep_cerebellar_nuclei"), "forward prediction and error correction", "adaptive forward controller"),
     NetworkDefinition("brainstem_arousal", "Brainstem and arousal regulation", ("midbrain", "pons", "medulla", "hypothalamus"), "state and resource regulation", "runtime resource governor; not a neural arousal circuit"),
-    NetworkDefinition("affective_valuation", "Affective and motivational valuation", ("amygdala", "hypothalamus"), "salience and reward modulation", "bounded reward and salience signals; no emotion inference"),
-    NetworkDefinition("language_social", "Language and social cognition", ("cortex",), "symbolic communication and social context", "optional language provider; not a brain model"),
+    NetworkDefinition("affective_valuation", "Affective and motivational valuation", ("amygdala", "basolateral_amygdala", "central_amygdala", "hypothalamus", "cingulate_gyrus"), "salience and reward modulation", "bounded reward and salience signals; no emotion inference"),
+    NetworkDefinition("language_social", "Language and social cognition", ("broca_region", "wernicke_region", "superior_temporal_gyrus", "angular_gyrus"), "symbolic communication and social context", "optional language provider; not a brain model"),
     NetworkDefinition("autonomic_interoceptive", "Autonomic and interoceptive regulation", ("hypothalamus", "medulla", "pons"), "internal-state signal integration", "interoceptive event channel; no physiological control"),
     NetworkDefinition("sleep_consolidation", "Sleep and systems consolidation", ("hippocampal_formation", "cortex"), "replay and memory transformation proposals", "SleepSystem and episodic replay"),
 )
