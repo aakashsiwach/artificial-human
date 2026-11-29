@@ -197,7 +197,6 @@ class SelfDirectedLearner:
                 "curiosity_questions": len(self._questions),
                 "capacity": self.capacity,
                 "max_associations": self.max_associations,
-                "max_associations": self.max_associations,
                 "mean_confidence": (
                     sum(item.confidence for item in self._experiences) / len(self._experiences)
                     if self._experiences else 0.0
