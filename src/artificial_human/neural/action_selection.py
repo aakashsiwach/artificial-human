@@ -180,11 +180,15 @@ class ActionSelectionCircuit:
         available_action_ids: Sequence[str] | None = None,
         *,
         explore: bool = True,
+        exploration_drive: float = 0.0,
     ) -> ActionChoice:
         """Choose only from the allowlist; exploration is seeded and reproducible."""
         self._validate_state_id(state_id)
         if not isinstance(explore, bool):
             raise ValueError("explore must be a boolean")
+        if (isinstance(exploration_drive, bool) or not isinstance(exploration_drive, (int, float))
+                or not math.isfinite(exploration_drive) or not 0.0 <= exploration_drive <= 1.0):
+            raise ValueError("exploration_drive must be finite and in [0, 1]")
         candidates = (
             self.action_space.identifiers
             if available_action_ids is None
@@ -195,7 +199,8 @@ class ActionSelectionCircuit:
         for action_id in candidates:
             self.action_space.require(action_id)
 
-        explored = explore and self._rng.random() < self.exploration_rate
+        effective_exploration = min(1.0, self.exploration_rate + (1.0 - self.exploration_rate) * exploration_drive)
+        explored = explore and self._rng.random() < effective_exploration
         if explored:
             selected_id = self._rng.choice(candidates)
         else:

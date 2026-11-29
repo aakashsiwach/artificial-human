@@ -19,6 +19,8 @@ from artificial_human.neural.action_selection import (
     SafeActionSpace,
 )
 from artificial_human.neural.body_environment import SimulatedBodyEnvironment
+from artificial_human.neural.adaptive_control import AdaptiveForwardController
+from artificial_human.neural.world_model import WorldState
 from artificial_human.cognition.attention import (
     AttentionCandidate,
     AttentionSystem,
@@ -32,6 +34,12 @@ from artificial_human.development.program import (
     DevelopmentalProgram as LIFDevelopmentalProgram,
 )
 from artificial_human.development.self_development import SafeSelfDevelopment  # noqa: F401
+from artificial_human.neural.brain_architecture import BrainArchitecture, BrainEvent
+from artificial_human.neural.neuromodulation import ModulatoryController
+from artificial_human.neural.brain_support import BrainSupportController, BrainstemStateController
+from artificial_human.neural.episodic import EpisodicNeuralCircuit
+from artificial_human.neural.integration import MultisensoryIntegrator, SensoryEstimate
+from artificial_human.neural.sensory import SensoryModality
 
 
 def _default_neural_development() -> LIFDevelopmentalProgram:
@@ -314,11 +322,19 @@ class OrganismLoop:
         default_factory=lambda: SimulatedBodyEnvironment(max_steps=100)
     )
     controller: ForwardController = field(default_factory=ForwardController)
+    cerebellar_controller: AdaptiveForwardController = field(default_factory=AdaptiveForwardController)
     homeostat: Homeostat = field(default_factory=Homeostat)
     neural_development: LIFDevelopmentalProgram = field(default_factory=_default_neural_development)
     attention: AttentionSystem = field(default_factory=AttentionSystem)
     working_memory: WorkingMemory = field(default_factory=lambda: WorkingMemory(capacity=7))
     action_selection: ActionSelectionCircuit = field(default_factory=_default_action_selection)
+    brain_architecture: BrainArchitecture = field(default_factory=BrainArchitecture)
+    modulation: ModulatoryController = field(default_factory=ModulatoryController)
+    brainstem: BrainstemStateController = field(default_factory=BrainstemStateController)
+    support: BrainSupportController = field(default_factory=BrainSupportController)
+    hippocampus: EpisodicNeuralCircuit = field(default_factory=lambda: EpisodicNeuralCircuit(capacity=512))
+    multisensory: MultisensoryIntegrator = field(default_factory=MultisensoryIntegrator)
+    sensory_estimates: dict[SensoryModality, SensoryEstimate] = field(default_factory=dict)
     config: OrganismIntegrationConfig = field(default_factory=OrganismIntegrationConfig)
     tick_index: int = 0
     episode_count: int = 0
@@ -362,21 +378,66 @@ class OrganismLoop:
             (body_state.position, body_state.velocity, body_state.goal_position),
             self.tick_index,
         )
+        network_cycle = self.brain_architecture.process(BrainEvent(
+            modality=event.modality.value,
+            timestamp=event.timestamp,
+            confidence=event.confidence,
+            feature_count=len(event.values),
+        ))
         code = self.encoder.encode(event)
         decoded = self.encoder.decode(code)
+        modality_map = {
+            Modality.VISION: SensoryModality.VISION,
+            Modality.AUDITION: SensoryModality.AUDITION,
+            Modality.TOUCH: SensoryModality.TOUCH,
+            Modality.PROPRIOCEPTION: SensoryModality.PROPRIOCEPTION,
+            Modality.INTEROCEPTION: SensoryModality.INTEROCEPTION,
+        }
+        target_modality = modality_map[event.modality]
+        normalized_value = math.tanh(float(event.values[0]))
+        self.sensory_estimates[target_modality] = SensoryEstimate(
+            modality=target_modality,
+            value=normalized_value,
+            variance=max(0.01, 0.01 + (1.0 - event.confidence) * 0.5),
+            timestamp=event.timestamp,
+            source_id="organism-session",
+        )
+        self.sensory_estimates = {
+            modality: estimate for modality, estimate in self.sensory_estimates.items()
+            if event.timestamp - estimate.timestamp <= 2
+        }
+        ordered_estimates = tuple(sorted(
+            self.sensory_estimates.values(), key=lambda item: item.modality.value
+        ))
+        multisensory_estimate = self.multisensory.integrate(
+            ordered_estimates,
+            timestamp=event.timestamp,
+            target_modality=target_modality,
+            expected_modalities=(SensoryModality.VISION, SensoryModality.AUDITION,
+                SensoryModality.TOUCH, SensoryModality.PROPRIOCEPTION,
+                SensoryModality.INTEROCEPTION),
+        )
         cue = tuple(value for value in decoded if value is not None)
         recalled = (
             self.memory.recall(cue)
             if self.config.episodic_memory_enabled
             else None
         )
+        hippocampal_recall = None
+        if self.config.episodic_memory_enabled and cue:
+            hippocampal_recall = self.hippocampus.recall(
+                "simulation-owner",
+                " ".join(f"{value:.4f}" for value in cue),
+                context_id="organism-loop",
+                limit=3,
+            )
 
         candidates = [
             AttentionCandidate(
                 reference_id=f"sensory:{self.tick_index}",
                 kind="sensory",
                 relevance=event.confidence,
-                salience=1.0 - code.uncertainty,
+                salience=min(1.0, max(0.0, (1.0 - code.uncertainty) * self.modulation.snapshot()["attention_gain"])),
                 channels=(event.modality.value,),
             )
         ]
@@ -437,7 +498,7 @@ class OrganismLoop:
             "simulation_step": self.neural_development.simulation.step_index,
         }
         if self.config.neural_substrate_enabled:
-            modality_map = {
+            developmental_modality_map = {
                 Modality.VISION: NeuralModality.VISION,
                 Modality.AUDITION: NeuralModality.AUDITORY,
                 Modality.TOUCH: NeuralModality.TACTILE,
@@ -449,15 +510,19 @@ class OrganismLoop:
                 max(0.0, event.confidence * (0.5 + 0.5 * attended_weight)),
             )
             outcome = self.neural_development.experience(
-                modality_map[event.modality],
+                developmental_modality_map[event.modality],
                 intensity=neural_intensity,
                 duration_steps=1,
+                plasticity_gate=min(1.0, max(0.0, self.modulation.snapshot()["learning_gate"] * event.confidence)),
             )
             # Advance the shared recurrent substrate beyond the sensory input
             # step so delayed synaptic events can reach downstream populations.
             # This is a fixed, bounded integration window rather than an
             # adaptive or unbounded simulation loop.
-            propagation_steps = self.neural_development.advance_simulation(10)
+            propagation_steps = self.neural_development.advance_simulation(
+                10,
+                plasticity_gate=min(1.0, max(0.0, self.modulation.snapshot()["learning_gate"] * event.confidence)),
+            )
             spikes = outcome.spikes + tuple(
                 neuron
                 for step in propagation_steps
@@ -508,14 +573,28 @@ class OrganismLoop:
             working_memory_focus=working_memory_focus,
         )
         if self.config.learned_action_selection_enabled:
-            choice = self.action_selection.select(state_id, explore=True)
+            choice = self.action_selection.select(
+                state_id,
+                explore=True,
+                exploration_drive=self.modulation.snapshot()["exploration_drive"],
+            )
             action_map = {"move_left": -1, "hold": 0, "move_right": 1}
             action = action_map[choice.action_id]
         else:
             choice = None
             action = 1 if distance > 0.05 else -1 if distance < -0.05 else 0
 
+        motor_state = WorldState((body_state.velocity,), self.tick_index)
+        motor_prediction = self.cerebellar_controller.model.predict(
+            motor_state, (float(action),)
+        )
         transition = self.environment.step(float(action))
+        motor_prediction_error = self.cerebellar_controller.observe(
+            body_state.velocity,
+            float(action),
+            transition.current.velocity,
+            tick=self.tick_index,
+        )
         delta = transition.current.position - transition.previous.position
         distance_before = abs(
             transition.previous.goal_position - transition.previous.position
@@ -540,14 +619,41 @@ class OrganismLoop:
             update = self.action_selection.observe(
                 state_id,
                 choice.action_id,
-                reward_signal,
+                reward_signal * self.modulation.snapshot()["learning_gate"],
                 next_state_id=None if terminal else next_state_id,
                 terminal=terminal,
             )
         error = self.world.observe(state, reward)
+        modulation_state = self.modulation.update(
+            reward_prediction_error=reward_signal,
+            surprise=code.uncertainty,
+            uncertainty=network_cycle.uncertainty,
+            salience=event.confidence * attended_weight,
+        )
+        arousal_state = self.brainstem.step(
+            surprise=code.uncertainty,
+            task_demand=min(1.0, event.confidence * (0.5 + 0.5 * attended_weight)),
+        )
+        support_state = self.support.step(
+            active_networks=len(network_cycle.activations),
+            sensory_load=min(1.0, len(event.values) / 64.0),
+            arousal=arousal_state.level,
+        )
         self.controller.adapt(action, delta)
         if self.config.episodic_memory_enabled:
+            outcome_text = f"{event.modality.value} action={action} reward={reward:.3f} values=" + " ".join(f"{value:.4f}" for value in cue)
+            source_id = f"organism-episode-{self.tick_index}"
             self.memory.store(self.tick_index, cue, f"action={action};reward={reward:.3f}")
+            self.hippocampus.encode(
+                owner_id="simulation-owner",
+                consent_id="synthetic-simulation-consent",
+                source_id=source_id,
+                context_id="organism-loop",
+                content=outcome_text,
+                occurred_at=event.timestamp,
+                tags=(event.modality.value,),
+                salience=min(1.0, event.confidence * attended_weight),
+            )
         threshold = self.homeostat.update(min(1.0, abs(delta) * 2))
         stage = self.neural_development.stage
         result: dict[str, object] = {
@@ -555,6 +661,7 @@ class OrganismLoop:
             "modality": event.modality.value,
             "code": code.values,
             "uncertainty": code.uncertainty,
+            "multisensory": {"value": multisensory_estimate.value, "variance": multisensory_estimate.variance, "common_cause_probability": multisensory_estimate.common_cause_probability, "modalities": tuple(item.modality.value for item in ordered_estimates), "missing_modalities": tuple(item.value for item in multisensory_estimate.missing_modalities)},
             "attended": tuple(
                 {
                     "reference_id": item.reference_id,
@@ -566,10 +673,22 @@ class OrganismLoop:
             ),
             "working_memory": self.working_memory.public_state(),
             "recalled": recalled,
+            "hippocampal_recall": hippocampal_recall.as_dict() if hippocampal_recall is not None else None,
             "working_memory_focus": working_memory_focus,
             "sensory_attention_weight": attended_weight,
             "prediction": predicted,
             "prediction_error": error,
+            "motor_prediction": {
+                "predicted_next_velocity": motor_prediction.state.values[0],
+                "observed_next_velocity": transition.current.velocity,
+                "prediction_error": (
+                    motor_prediction_error.residual[0]
+                    if motor_prediction_error is not None else
+                    transition.current.velocity - motor_prediction.state.values[0]
+                ),
+                "model_updated": motor_prediction_error.updated
+                if motor_prediction_error is not None else False,
+            },
             "action": action,
             "action_selection": (
                 {
@@ -592,6 +711,16 @@ class OrganismLoop:
             "threshold": threshold,
             "stage": stage.value,
             "neural": neural_outcome,
+            "brain_networks": tuple(item.network_id for item in network_cycle.activations),
+            "brain_network_uncertainty": network_cycle.uncertainty,
+            "brainstem": {"arousal": arousal_state.level, "sleep_pressure": arousal_state.sleep_pressure, "vigilance": arousal_state.vigilance, "recovery": arousal_state.recovery},
+            "brain_support": {"energy": support_state.energy, "oxygen_supply": support_state.oxygen_supply, "perfusion_capacity": support_state.perfusion_capacity, "astrocyte_buffer": support_state.astrocyte_buffer, "metabolic_load": support_state.metabolic_load, "resource_limited": support_state.resource_limited},
+            "modulation": {
+                "learning_gate": modulation_state.learning_gate,
+                "attention_gain": modulation_state.attention_gain,
+                "exploration_drive": modulation_state.exploration_drive,
+                "consolidation_bias": modulation_state.consolidation_bias,
+            },
         }
         observed_spikes = neural_outcome.get("spikes", ())
         spike_ids = (
@@ -629,7 +758,14 @@ class OrganismLoop:
         self.environment.reset()
         self.working_memory = WorkingMemory(capacity=7)
         self.action_selection.reset()
+        self.brain_architecture.reset()
+        self.modulation.reset()
+        self.brainstem.reset()
+        self.support.reset()
+        self.hippocampus.reset()
+        self.sensory_estimates.clear()
         self.controller.gain = 0.1
+        self.cerebellar_controller.reset()
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
         self.last_activity = {}
@@ -650,11 +786,18 @@ class OrganismLoop:
                 default=0.0,
             ),
             "action_selection": self.action_selection.snapshot(),
+            "cerebellar_forward_model": self.cerebellar_controller.snapshot(),
             "stage": development.stage.value,
             "developmental_time": {
                 "prenatal_days": development.prenatal_days,
                 "postnatal_units": development.postnatal_units,
             },
+            "brain_architecture": self.brain_architecture.snapshot(),
+            "modulation": self.modulation.snapshot(),
+            "brainstem": self.brainstem.snapshot(),
+            "brain_support": self.support.snapshot(),
+            "hippocampal_memory": self.hippocampus.snapshot(),
+            "multisensory": {"retained_modalities": sorted(item.value for item in self.sensory_estimates), "capacity": 5},
             "neural": {
                 "simulation_step": development.simulation_step,
                 "neuron_count": development.neuron_count,

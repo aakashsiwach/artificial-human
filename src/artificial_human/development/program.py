@@ -306,25 +306,26 @@ class DevelopmentalProgram:
             delay = max(1, round(initial_delay * (1.0 - 0.5 * myelination)))
             self.simulation.update_synapse_delay(identifier, delay)
 
-    def _observe_step(self, step: SimulationStep) -> None:
+    def _observe_step(self, step: SimulationStep, *, plasticity_gate: float | None = None) -> None:
         self.total_spikes += len(step.spikes)
         fired = set(step.spikes)
         for identifier, synapse in self.simulation.synapses.items():
             if synapse.source in fired:
                 self._usage[identifier] = self._usage.get(identifier, 0) + 1
         if self.plasticity_enabled:
-            self.plasticity.observe_step(step.spikes, gate=self.plasticity_gate)
+            gate = self.plasticity_gate if plasticity_gate is None else min(1.0, max(0.0, plasticity_gate))
+            self.plasticity.observe_step(step.spikes, gate=gate)
         self.homeostasis.observe_step(step)
         for identifier in self._pruned:
             self.simulation.update_synapse_weight(identifier, 0.0)
 
-    def advance_simulation(self, steps: int) -> tuple[SimulationStep, ...]:
+    def advance_simulation(self, steps: int, *, plasticity_gate: float | None = None) -> tuple[SimulationStep, ...]:
         if isinstance(steps, bool) or not isinstance(steps, int) or not 0 <= steps <= 10000:
             raise ValueError("simulation steps must be an integer in [0, 10000]")
         results: list[SimulationStep] = []
         for _ in range(steps):
             step = self.simulation.step()
-            self._observe_step(step)
+            self._observe_step(step, plasticity_gate=plasticity_gate)
             results.append(step)
         return tuple(results)
 
@@ -334,6 +335,7 @@ class DevelopmentalProgram:
         *,
         intensity: float = 0.8,
         duration_steps: int = 1,
+        plasticity_gate: float | None = None,
     ) -> DevelopmentalExperienceOutcome:
         try:
             selected = DevelopmentalModality(modality)
@@ -359,6 +361,11 @@ class DevelopmentalProgram:
                 0, (), 0.0,
             )
 
+        if plasticity_gate is not None and (
+            isinstance(plasticity_gate, bool) or not math.isfinite(plasticity_gate)
+            or not 0.0 <= plasticity_gate <= 1.0
+        ):
+            raise ValueError("plasticity_gate must be finite and in [0, 1]")
         neuron_id = _MODALITY_NEURON[selected]
         before = {
             key: value.weight for key, value in self.simulation.synapses.items()
@@ -366,7 +373,7 @@ class DevelopmentalProgram:
         spikes: list[str] = []
         for _ in range(duration_steps):
             step = self.simulation.step({neuron_id: float(intensity) * 500.0})
-            self._observe_step(step)
+            self._observe_step(step, plasticity_gate=plasticity_gate)
             spikes.extend(step.spikes)
         self.experience_count += 1
         weight_change = sum(
