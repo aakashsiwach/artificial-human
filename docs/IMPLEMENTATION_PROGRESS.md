@@ -85,13 +85,25 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 
 ## Session 2026-11-29 (continued) — M7 learning, replay and consolidation
 
-**Status:** implemented and pushed to main. CI result is recorded below once verified.
+**Status:** on main (`db5d6c0`, `040881f`). CI **passed** for `040881f` ([run 46248918403](https://github.com/aakashsiwach/artificial-human/actions/runs/46248918403)).
 
 - **Files:** `src/artificial_human/learning/{complementary,continual_benchmark}.py`, `src/artificial_human/memory/cognitive.py` (semantic evidence/review/trusted retrieval), `src/artificial_human/cli.py` (`learning-eval`), `.github/workflows/ci.yml`, `tests/test_complementary_learning.py`, `docs/COMPLEMENTARY_LEARNING.md`, `docs/MEMORY.md`, `docs/benchmarks/complementary-learning.{md,json}`.
 - **Details:** fast one-shot decaying episodic store with near-exact recall, slow linear softmax learner, strength-weighted sleep replay, combined recall policy, provenance gate for unreviewed inferences; semantic facts typed by evidence with reviewer ≠ source.
 - **Tests:** 18 new tests; existing cognitive-memory tests unchanged and passing.
 - **Benchmark (seeds 0–9):** A retention after B 0.53 without replay vs 0.94 with replay (joint 0.995); dose-response 0.53→0.97 over replay budget 0→80; episodic-only held-out 0.00 and delayed 0.00; delayed combined recall 0.94 (replay) vs 0.53; provenance gate 0.94 vs 0.36; replay costs B held-out 0.94→0.90.
 - **Limitations:** synthetic tasks; linear learner; random (not sequence or prioritised) replay; RAM-only.
+
+## Session 2026-11-29 (continued) — M8 curriculum knowledge graph
+
+**Status:** implemented and pushed to main. CI result is recorded below once verified.
+
+- **Files:** `src/artificial_human/knowledge/{curriculum_graph,curriculum_sources,curriculum_eval}.py`, `src/artificial_human/cli.py` (`curriculum-eval`), `.github/workflows/ci.yml`, `tests/test_curriculum_graph.py`, `docs/CURRICULUM_GRAPH.md`, `docs/CURRICULUM_KNOWLEDGE.md`, `docs/benchmarks/curriculum-retrieval.{md,json}`.
+- **Official source verified:** CBSE Computer Applications (165) Class IX 2026-27, retrieved 2026-11-29 from cbseacademic.nic.in, SHA-256 recorded; marks reconstructed from totals and flagged.
+- **Unavailable (registered as gaps, not filled):** CBSE 083 2025-26/2026-27 (404), ISC CS XI (404), ICSE Computer Applications (no official document located).
+- **Details:** typed nodes/relations, citation-required nodes, acyclic prerequisites, evidence-gated coverage (no `complete` without verified source + explained concepts + assessment), cited retrieval with context and learning paths, `teach()` into semantic memory as `instructed` facts, coverage audit with stale-session detection.
+- **Tests:** 11 new tests; existing curriculum tests pass unchanged.
+- **Evaluation (16 curated queries, not independent):** graph P@1 1.00 / R@5 1.00 / MRR 1.00 vs existing per-corpus search 0.19 / 0.44 / 0.31; all result sets cited; no entry claims complete coverage.
+- **Limitations:** a single official syllabus; seeds are original summaries; lexical retrieval; curated query set.
 
 ## Next concrete tasks
 
