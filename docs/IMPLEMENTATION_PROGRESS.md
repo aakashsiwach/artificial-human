@@ -105,6 +105,16 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 - **Evaluation (16 curated queries, not independent):** graph P@1 1.00 / R@5 1.00 / MRR 1.00 vs existing per-corpus search 0.19 / 0.44 / 0.31; all result sets cited; no entry claims complete coverage.
 - **Limitations:** a single official syllabus; seeds are original summaries; lexical retrieval; curated query set.
 
+## Session 2026-11-29 (continued) — M9 self-improvement, M10 observability, M11 integration
+
+**Status:** implemented and pushed to main. CI result is recorded below once verified.
+
+- **M9:** `development/measured_improvement.py` + opt-in `noise_floor_factor` in the audio encoder. A measured gap (noisy audio frame accuracy 0.65) produces a candidate selected on dev seeds, validated on new held-out seeds (0.65 → 1.00, clean unchanged), and packaged through `SafeSelfDevelopment.propose_from_gap` as an unapplied diff plus regression test with rollback plan; the live source hash is checked unchanged. CLI `improvement-proposal`. Doc: `docs/MEASURED_SELF_IMPROVEMENT.md`.
+- **M10:** `capabilities.py` registry (status/evidence/persistence labels, reproduction commands, no embedded metrics) and `GET /organism/capabilities` with live persistence status. Doc: `docs/CONTROL_ROOM_UI.md`. A Control Room panel is not yet built.
+- **M11:** `learning/perceptual_learning.py` composes consent → perception → attention → prediction error → episodic memory → runtime → complementary learning → sleep → recall. Held-out recall after delay 1.00 with sleep vs 0.74 without (majority 0.50), seeds 0–4. CLI `integration-eval`. Doc: `docs/INTEGRATED_PERCEPTUAL_LEARNING.md`.
+- **Tests:** 5 new tests in `tests/test_phase9_11_integration.py`; full suite 719 passed, 1 Linux-only skip.
+- **M12 (release):** CI on GitHub and the deployed `/health` are checked after push; the Render deployed SHA still needs the owner to select the Render workspace for the connector.
+
 ## Next concrete tasks
 
 1. Confirm the Render deployed SHA (needs the Render workspace selection).
