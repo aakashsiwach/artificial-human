@@ -59,6 +59,7 @@ class ArtificialOrganism:
         self.volatile_runtime = backend != "sqlite"
         self.identity_repository: IdentityRepository | None = None
         self.identity = core_identity_profile(self.owner_id)
+        self.memory: MemoryStore
         if backend == "sqlite":
             configured_path = database_path or os.getenv(
                 "ARTIFICIAL_HUMAN_DB_PATH", ".artificial-human/organism.sqlite3"
