@@ -36,7 +36,7 @@ Deployment configuration and owner setup are documented in [Control Room and mon
 | Neural substrate | Deterministic leaky-integrate-and-fire (LIF) neurons, excitatory/inhibitory synapses, delayed events, bounded queues, and inspectable spike traces |
 | Development | A 12-neuron developmental LIF program with stage-dependent connectivity, membrane maturation, bounded STDP-inspired plasticity, homeostasis, conduction-delay refinement, and functional pruning |
 | Integration | A continuous organism loop connecting synthetic sensory input, attention, working memory, episodic recall, neural activity, world prediction, action selection, and a simulated body |
-| Memory | Consent-aware, owner-scoped memory with bounded in-memory default or opt-in SQLite persistence; optional local semantic embeddings and temporal/hybrid retrieval |
+| Memory | Consent-aware, owner-scoped memory with bounded in-memory default or opt-in SQLite persistence; typed persistent associations, temporal/hybrid retrieval, and optional local semantic embeddings |
 | Evaluation | Deterministic cognitive, neural, developmental, action-selection, adaptive-control, and organism-level benchmarks with fixed seeds and ablations |
 | Self-development | Immutable proposal/evidence contracts plus an opt-in, operator-injected Linux Bubblewrap executor for allowlisted checks; no autonomous source adoption, merge or deployment |
 | Language model | Optional OpenAI-compatible provider adapter; core continuous neural/runtime functions do not require an LLM call |
