@@ -41,8 +41,9 @@ class MemoryNotFoundError(KeyError):
 EpistemicStatus = Literal["asserted", "inferred"]
 EPISTEMIC_STATUSES: Final = ("asserted", "inferred")
 LinkRelation = Literal["supersedes", "contradicts"]
+AssociationRelation = Literal["related_to", "co_retrieved", "caused_by", "part_of", "learned_with"]
 
-SCHEMA_VERSION: Final = 2
+SCHEMA_VERSION: Final = 3
 
 
 class _Unset:
@@ -98,6 +99,20 @@ class MemoryLink:
     created_at: str
     effective_at: str | None = None
     note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryAssociation:
+    id: str
+    owner_id: str
+    from_memory_id: str
+    to_memory_id: str
+    relation: str
+    strength: float
+    context_id: str
+    consent_id: str
+    created_at: str
+    updated_at: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,9 +260,28 @@ def _migrate_to_v2(connection: sqlite3.Connection) -> None:
         connection.execute(statement)
 
 
-MIGRATIONS: Final[tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...]] = (
+def _migrate_to_v3(connection: sqlite3.Connection) -> None:
+    connection.execute("""CREATE TABLE IF NOT EXISTS memory_associations (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        from_memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        to_memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+        relation TEXT NOT NULL CHECK (relation IN ('related_to', 'co_retrieved', 'caused_by', 'part_of', 'learned_with')),
+        strength REAL NOT NULL CHECK (strength >= 0.0 AND strength <= 1.0),
+        context_id TEXT NOT NULL,
+        consent_id TEXT NOT NULL REFERENCES consents(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK (from_memory_id != to_memory_id),
+        UNIQUE (owner_id, from_memory_id, to_memory_id, relation, context_id)
+    )""")
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_memory_associations_owner ON memory_associations(owner_id, context_id)")
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_memory_associations_target ON memory_associations(to_memory_id)")
+
+ Migrations: Final[tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...]] = (
     (1, _migrate_to_v1),
     (2, _migrate_to_v2),
+    (3, _migrate_to_v3),
 )
 
 
