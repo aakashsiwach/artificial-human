@@ -14,6 +14,9 @@ FOUNDER_LINKEDIN_URL = "https://www.linkedin.com/in/aakashsiwach/"
 FOUNDER_LINKEDIN_STATUS = "verified_user_supplied"
 FOUNDER_GITHUB_USERNAME = "aakashsiwach"
 FOUNDER_GITHUB_URL = "https://github.com/aakashsiwach"
+# Optional non-secret WebAuthn public key descriptor JSON for cross-browser owner passkey login.
+# Private keys and biometrics remain strictly on the owner's hardware authenticator.
+OWNER_PASSKEY_CREDENTIAL: str | None = None
 FOUNDER_PROFILE_SUMMARY = (
     "Aakash Siwach is a software engineer and open-source developer. "
     "His technical work spans Java and Spring Boot, Python and FastAPI, React and "
@@ -148,6 +151,23 @@ def is_identity_question(query: str) -> bool:
         r"(?:linkedin|github)(?: profile| details| link| url)?[?.]?$",
         r"^(?:what are|show me) your father's (?:linkedin|github) "
         r"(?:and|&|or) (?:linkedin|github)(?: details| links| profiles)?\??$",
+        r"^who (?:is|are) (?:your )?(?:owner|dad|father|creator)\??$",
+        r"^do you know (?:your )?(?:owner|father|creator)\??$",
         r"^tell me about aakash siwach\??$",
     )
     return any(re.fullmatch(pattern, normalized) for pattern in patterns)
+
+
+def constitution_summary() -> dict[str, object]:
+    """Return non-secret public metadata about the source-defined constitution."""
+    return {
+        "version": CORE_IDENTITY_VERSION,
+        "owner_name": FOUNDER_NAME,
+        "father_role": FOUNDER_ROLE,
+        "github_username": FOUNDER_GITHUB_USERNAME,
+        "github_url": FOUNDER_GITHUB_URL,
+        "linkedin_url": FOUNDER_LINKEDIN_URL,
+        "profile_summary": FOUNDER_PROFILE_SUMMARY,
+        "owner_passkey_in_code": bool(OWNER_PASSKEY_CREDENTIAL),
+        "source_path": "src/artificial_human/identity/constitution.py",
+    }

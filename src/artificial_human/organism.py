@@ -18,7 +18,7 @@ from artificial_human.cognition.dynamics import RecurrentDynamicsEngine
 from artificial_human.cognition.schema_extraction import SchemaExtractionSystem
 from artificial_human.core.events import EventBus
 from artificial_human.development.learning_pr import LearningProposalRegistry
-from artificial_human.identity.constitution import core_identity_profile
+from artificial_human.identity.constitution import constitution_summary, core_identity_profile
 from artificial_human.identity.repository import IdentityRepository
 from artificial_human.immune.engine import ImmuneSystem
 from artificial_human.knowledge.curriculum_graph import CurriculumGraph
@@ -274,6 +274,7 @@ class ArtificialOrganism:
             "version": __version__,
             "owner_id": self.owner_id,
             "state": "operational",
+            "constitution": constitution_summary(),
             "systems": {
                 "brain": "cognitive_cycle_ready" if reasoning["configured"] else "cognitive_cycle_ready_provider_not_configured",
                 "identity": "ready",

@@ -4,6 +4,7 @@ from collections import OrderedDict
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
 from datetime import datetime
+import difflib
 import hashlib
 import hmac
 import json
@@ -29,7 +30,9 @@ from artificial_human.auth import (
     create_challenge_token,
     create_credential_token,
     create_session_token,
+    export_passkey_public_record,
     get_signing_secret,
+    load_passkey_public_record,
     read_challenge_token,
     read_credential_token,
     read_session_token,
@@ -51,6 +54,10 @@ from artificial_human.development.self_development import (
     EvaluationGap,
     ProposalSourceSnippet,
     SafeSelfDevelopment,
+)
+from artificial_human.identity.constitution import (
+    OWNER_PASSKEY_CREDENTIAL,
+    constitution_summary,
 )
 from artificial_human.identity.profile import IdentityProfile
 from artificial_human.knowledge.profile_ingestion import assimilate_profile
@@ -498,6 +505,9 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method == "GET" and request.url.path == "/development/learning")
             or (request.method == "POST" and request.url.path.startswith("/development/proposals/"))
+            or (request.method == "GET" and request.url.path == "/auth/passkey/public")
+            or (request.method == "GET" and request.url.path == "/identity/constitution")
+            or (request.method == "POST" and request.url.path == "/identity/constitution/propose-pr")
             or (request.method == "GET" and request.url.path == "/perception/status")
             or (request.method == "POST" and request.url.path == "/perception/features")
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
@@ -888,6 +898,25 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         _invalidate_user_providers(username.casefold())
         return {"configured": True, "provider": "openai-compatible", "model": payload.model, "api_key_saved": True}
 
+    def _resolve_owner_passkey(
+        request: Request, *, owner_username: str, secret: bytes
+    ) -> dict[str, Any] | None:
+        cookie_cred = read_credential_token(
+            request.cookies.get(PASSKEY_COOKIE), secret=secret
+        )
+        if cookie_cred and cookie_cred["username"].casefold() == owner_username.casefold():
+            return cookie_cred
+        env_cred = load_passkey_public_record(
+            os.getenv("ARTIFICIAL_HUMAN_OWNER_PASSKEY_JSON"),
+            expected_username=owner_username,
+        )
+        if env_cred is not None:
+            return env_cred
+        return load_passkey_public_record(
+            OWNER_PASSKEY_CREDENTIAL,
+            expected_username=owner_username,
+        )
+
     @app.get("/auth/session")
     def auth_session(request: Request) -> dict[str, Any]:
         try:
@@ -895,8 +924,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             authenticated_user = read_session_token(
                 request.cookies.get(SESSION_COOKIE), secret
             )
-            credential = read_credential_token(
-                request.cookies.get(PASSKEY_COOKIE), secret=secret
+            credential = _resolve_owner_passkey(
+                request, owner_username=username, secret=secret
             )
             registered_user = bool(account_store and authenticated_user and account_store.is_registered(authenticated_user))
             is_owner = bool(authenticated_user and authenticated_user.casefold() == username.casefold())
@@ -904,9 +933,14 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 "authenticated": is_owner or registered_user,
                 "username": authenticated_user if (is_owner or registered_user) else None,
                 "is_owner": is_owner,
-                "passkey_registered": bool(
-                    credential and credential["username"].casefold() == username.casefold()
+                "passkey_registered": bool(credential),
+                "passkey_persisted": bool(
+                    load_passkey_public_record(
+                        os.getenv("ARTIFICIAL_HUMAN_OWNER_PASSKEY_JSON") or OWNER_PASSKEY_CREDENTIAL,
+                        expected_username=username,
+                    )
                 ),
+                "constitution": constitution_summary(),
                 "session_expires_in_seconds": 7 * 24 * 60 * 60,
             }
         except AuthenticationConfigurationError as error:
@@ -1044,11 +1078,11 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 UserVerificationRequirement,
             )
             username, _hash, secret, _origin, rp_id = auth_configuration()
-            credential = read_credential_token(
-                request.cookies.get(PASSKEY_COOKIE), secret=secret
+            credential = _resolve_owner_passkey(
+                request, owner_username=username, secret=secret
             )
-            if not credential or credential["username"] != username:
-                raise HTTPException(status_code=404, detail="No passkey is registered in this browser.")
+            if not credential:
+                raise HTTPException(status_code=404, detail="No passkey is registered in this browser or owner config.")
             options = generate_authentication_options(
                 rp_id=rp_id,
                 allow_credentials=[
@@ -1077,11 +1111,11 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         try:
             from webauthn import verify_authentication_response
             username, _hash, secret, origin, rp_id = auth_configuration()
-            credential = read_credential_token(
-                request.cookies.get(PASSKEY_COOKIE), secret=secret
+            credential = _resolve_owner_passkey(
+                request, owner_username=username, secret=secret
             )
-            if not credential or credential["username"] != username:
-                raise HTTPException(status_code=404, detail="No passkey is registered in this browser.")
+            if not credential:
+                raise HTTPException(status_code=404, detail="No passkey is registered in this browser or owner config.")
             challenge = read_challenge_token(
                 request.cookies.get(CHALLENGE_COOKIE), purpose="authentication",
                 username=username, secret=secret,
@@ -1123,6 +1157,91 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             raise
         except Exception as error:
             raise HTTPException(status_code=401, detail="Passkey sign-in could not be verified.") from error
+
+    @app.get("/auth/passkey/public")
+    def passkey_public_export(request: Request) -> dict[str, Any]:
+        """Return only non-secret public passkey metadata for owner cross-device sync."""
+        try:
+            username, _hash, secret, _origin, _rp_id = auth_configuration()
+        except AuthenticationConfigurationError:
+            return {"configured": False, "public_record": None, "env_var": "ARTIFICIAL_HUMAN_OWNER_PASSKEY_JSON"}
+        credential = _resolve_owner_passkey(request, owner_username=username, secret=secret)
+        if not credential:
+            return {"configured": False, "public_record": None, "env_var": "ARTIFICIAL_HUMAN_OWNER_PASSKEY_JSON"}
+        record = export_passkey_public_record(
+            username=credential["username"],
+            credential_id=credential["credential_id"],
+            credential_public_key=credential["credential_public_key"],
+            sign_count=credential["sign_count"],
+            label=str(credential.get("label") or "Aakash Siwach · Owner passkey"),
+        )
+        return {
+            "configured": True,
+            "public_record": record,
+            "env_var": "ARTIFICIAL_HUMAN_OWNER_PASSKEY_JSON",
+            "env_json": json.dumps(record, separators=(",", ":")),
+        }
+
+    @app.get("/identity/constitution")
+    def get_identity_constitution() -> dict[str, Any]:
+        return constitution_summary()
+
+    @app.post("/identity/constitution/propose-pr", status_code=201)
+    def propose_constitution_passkey_pr(request: Request) -> dict[str, Any]:
+        """Package a reviewable diff saving non-secret owner passkey metadata into constitution.py."""
+        try:
+            username, _hash, secret, _origin, _rp_id = auth_configuration()
+        except AuthenticationConfigurationError as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        credential = _resolve_owner_passkey(request, owner_username=username, secret=secret)
+        if not credential:
+            raise HTTPException(
+                status_code=400,
+                detail="Register a Face / Windows Hello / device passkey on this browser first.",
+            )
+        public_record = export_passkey_public_record(
+            username=credential["username"],
+            credential_id=credential["credential_id"],
+            credential_public_key=credential["credential_public_key"],
+            sign_count=credential["sign_count"],
+            label=str(credential.get("label") or "Aakash Siwach · Father/Owner Passkey"),
+        )
+        encoded_json = json.dumps(public_record, separators=(",", ":"))
+        repo_root = Path(__file__).resolve().parents[2]
+        const_path = repo_root / "src" / "artificial_human" / "identity" / "constitution.py"
+        if not const_path.is_file():
+            raise HTTPException(status_code=404, detail="Constitution source file not found.")
+        original_text = const_path.read_text(encoding="utf-8")
+        pattern = re.compile(r"(?m)^OWNER_PASSKEY_CREDENTIAL: str \| None = .*$")
+        if not pattern.search(original_text):
+            raise HTTPException(status_code=500, detail="Constitution passkey anchor missing.")
+        replacement_line = f"OWNER_PASSKEY_CREDENTIAL: str | None = {encoded_json!r}"
+        updated_text = pattern.sub(lambda _m: replacement_line, original_text, count=1)
+        if updated_text == original_text:
+            raise HTTPException(status_code=409, detail="Constitution already contains this public passkey.")
+        diff_lines = list(
+            difflib.unified_diff(
+                original_text.splitlines(keepends=True),
+                updated_text.splitlines(keepends=True),
+                fromfile="a/src/artificial_human/identity/constitution.py",
+                tofile="b/src/artificial_human/identity/constitution.py",
+            )
+        )
+        diff = "diff --git a/src/artificial_human/identity/constitution.py b/src/artificial_human/identity/constitution.py\n" + "".join(diff_lines)
+        base_revision = _resolve_repo_head(repo_root, None)
+        proposal = SafeSelfDevelopment().propose(
+            "Save owner WebAuthn public passkey descriptor in source constitution (no secrets or raw biometrics).",
+            diff,
+            ("ruff check .", "mypy src", "pytest -q"),
+            base_revision=base_revision,
+        )
+        organism_ref = get_organism()
+        organism_ref.learning_proposals.record(proposal)
+        return {
+            "created": True,
+            "proposal": organism_ref.learning_proposals.list_entries()[0],
+            "note": "Validated constitution PR proposal staged. Open it on GitHub via Create PR for owner review.",
+        }
 
     @app.get("/health")
     def health() -> dict[str, str]:

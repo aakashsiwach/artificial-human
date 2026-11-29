@@ -52,6 +52,10 @@
       <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="other-view" data-view="other" tabindex="-1"><svg><use href="#i-tools"/></svg><span>Admin &amp; tools</span></button>
     </nav>
     <div class="sidebar-spacer"></div>
+    <div id="constitution-owner-badge" class="owner-constitution-card">
+      <span class="owner-constitution-label">FATHER · CREATOR (IN CODE)</span>
+      <b>Aakash Siwach</b>
+    </div>
     <div class="sidebar-footer">
       <span id="sidebar-provider-pill" class="sidebar-provider-pill signed-in-only">NO MODEL ACTIVE</span>
       <span id="connection-state" class="state-pill idle"><i></i><span> PREVIEW</span></span>
@@ -94,6 +98,7 @@
           <div class="chat-header-left">
             <h2 id="chat-title">Artificial Human</h2>
             <span id="provider-state" class="model-tag">CHECKING MODEL</span>
+            <span id="chat-knowledge-badge" class="subtle-tag">CURATED RESEARCH + CURRICULUM</span>
           </div>
           <div class="chat-header-actions">
             <label class="sr-only" for="chat-provider-select">Active AI model</label>
@@ -222,6 +227,17 @@
         <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">IMPLEMENTED IN THE ACTIVE LOOP</p><h2>Running mechanisms</h2></div><span class="module-state-label active-label">RUNNING CODE PATHS</span></div><div id="active-module-grid" class="module-grid"></div></section>
         <div class="section-heading"><div><p class="eyebrow">COGNITIVE ARCHITECTURE</p><h2>Live subsystem state</h2></div><p id="last-updated" class="muted">Waiting for first snapshot</p></div>
         <section class="panel"><div id="systems-grid" class="systems-grid"></div></section>
+        <section class="module-group" aria-labelledby="research-pillars-title">
+          <div class="module-group-heading"><div><p class="eyebrow">GOOGLE RESEARCH &amp; COGNITIVE EXTENSIONS</p><h2 id="research-pillars-title">Research architecture &amp; contracts</h2></div><span class="module-state-label">TEST-VERIFIED MODULES</span></div>
+          <div id="research-pillars-grid" class="module-grid">
+            <article class="module-card"><span class="module-indicator"></span><div class="module-copy"><b>Titans + MIRAS · Nested Continuum</b><p>Surprise-gated fast adaptation and L2-anchored slow consolidation reducing catastrophic forgetting on held-out continual benchmarks.</p><div class="module-meta"><span>GOOGLE RESEARCH</span><span>CONTINUAL LEARNING</span></div></div></article>
+            <article class="module-card"><span class="module-indicator"></span><div class="module-copy"><b>MoGen Morphology Metrics &amp; Surface</b><p>Sholl intersection profiles, leaf tortuosity, spatial bounding volume, near-collision checks, and deterministic surface point-cloud sampling.</p><div class="module-meta"><span>SYNTHETIC ONLY</span><span>MORPHOLOGY</span></div></div></article>
+            <article class="module-card"><span class="module-indicator"></span><div class="module-copy"><b>ZAPBench &amp; H01 Connectomics M3/M5</b><p>Stimulus-conditioned validation-selected VAR forecasting, H01 multi-contact histograms, and disjoint train/held-out LIF cell-type fitting.</p><div class="module-meta"><span>CONNECTOMICS</span><span>M3 + M5</span></div></div></article>
+            <article class="module-card"><span class="module-indicator"></span><div class="module-copy"><b>Cortical Labs CL Contract</b><p>Transactional stimulation command batch admission, overlap guard, and microsecond-aligned synchronous LIF latency readouts.</p><div class="module-meta"><span>ARXIV:2602.11632</span><span>SIMULATED</span></div></div></article>
+            <article class="module-card"><span class="module-indicator"></span><div class="module-copy"><b>Curated Research &amp; Curriculum</b><p>Read-only provenance-preserving retrieval from CBSE CurriculumGraph and Google Research claims directly into live Chat context.</p><div class="module-meta"><span>READ-ONLY</span><span>IN LIVE LOOP</span></div></div></article>
+            <article class="module-card"><span class="module-indicator"></span><div class="module-copy"><b>Numeric-Only Perception Guard</b><p>Consent-gated POST /perception/features endpoint blocking raw image/audio bytes and base64 URIs while routing numeric vectors to the runtime.</p><div class="module-meta"><span>ZERO RAW MEDIA</span><span>PRIVACY GUARD</span></div></div></article>
+          </div>
+        </section>
         <section class="module-group" aria-labelledby="capability-title">
           <div class="module-group-heading"><div><p class="eyebrow">CAPABILITY REGISTRY · READ-ONLY</p><h2 id="capability-title">Capability status</h2></div><span id="capability-persistence" class="module-state-label">PERSISTENCE —</span></div>
           <p id="capability-state" class="muted" role="status">Waiting for the capability registry…</p>
@@ -323,12 +339,27 @@
         </div>
 
         <section class="panel" aria-labelledby="passkey-title">
-          <div class="panel-heading"><div><p class="eyebrow">DEVICE SECURITY</p><h2 id="passkey-title">Passkey on this device</h2></div><span id="passkey-state" class="subtle-tag">NOT REGISTERED</span></div>
-          <p class="panel-footnote">Add a passkey after signing in with your password. Supported devices can verify with Face ID, Touch ID, Windows Hello, Android biometrics, or a device PIN.</p>
+          <div class="panel-heading"><div><p class="eyebrow">DEVICE SECURITY &amp; HARDWARE BIOMETRICS</p><h2 id="passkey-title">Face ID · Windows Hello · Passkeys</h2></div><span id="passkey-state" class="subtle-tag">NOT REGISTERED</span></div>
+          <p class="panel-footnote">Sign in once with your password, then register a WebAuthn passkey on this device. Windows Hello Face, Touch ID, and Face ID verify biometrics strictly inside your device hardware—raw camera images never leave the browser. Save the non-secret public key in code (via reviewed PR) or env so cross-browser Face/Biometric login stays active automatically.</p>
+          <label class="consent-check" style="margin-top:10px;">
+            <input id="passkey-autoprompt-toggle" type="checkbox"> Auto-prompt my Face / Windows Hello passkey whenever Sign In opens
+          </label>
           <div class="settings-action-row">
-            <button id="passkey-register" class="secondary-button" type="button">Add this device's passkey</button>
+            <button id="passkey-register" class="primary-button" type="button">Register Face / Biometric Passkey</button>
+            <button id="passkey-export-btn" class="secondary-button" type="button">Show public key for env</button>
+            <button id="passkey-save-code-btn" class="secondary-button" type="button">Stage public passkey in code (PR)</button>
           </div>
           <p id="passkey-error" class="error-message" role="alert" hidden></p>
+          <p id="passkey-export-state" class="panel-footnote" role="status" aria-live="polite"></p>
+          <pre id="passkey-export-output" class="learning-proposal-diff" hidden></pre>
+        </section>
+
+        <section class="panel" aria-labelledby="perception-privacy-title">
+          <div class="panel-heading"><div><p class="eyebrow">SENSORY &amp; CAMERA PRIVACY GUARD</p><h2 id="perception-privacy-title">Numeric perception boundary</h2></div><span id="perception-status-tag" class="subtle-tag">RAW MEDIA BLOCKED</span></div>
+          <p id="perception-status-note" class="panel-footnote">Camera previews never leave your browser tab. Only consented numeric vectors ([0..1]) are accepted by POST /perception/features.</p>
+          <div class="settings-action-row">
+            <button id="refresh-perception-btn" class="secondary-button" type="button">Check perception guard</button>
+          </div>
         </section>
       </section>
 
@@ -412,7 +443,10 @@
             <div><code>GET /monitor/overview</code><span>Read-only organism overview</span></div>
             <div><code>GET /monitor/neural</code><span>Live LIF neurons and synapses</span></div>
             <div><code>GET /settings/providers</code><span>Manage connected AI providers</span></div>
-            <div><code>POST /brain/respond</code><span>Chat routed to selected provider</span></div>
+            <div><code>POST /brain/respond</code><span>Chat + read-only research citations</span></div>
+            <div><code>POST /perception/features</code><span>Consent-gated numeric perception</span></div>
+            <div><code>GET /development/learning</code><span>Self-learning patches &amp; GitHub PRs</span></div>
+            <div><code>GET /identity/constitution</code><span>Source-defined Father/owner anchor</span></div>
             <div><code>POST /runtime/pause · /resume</code><span>Owner runtime controls</span></div>
           </div>
         </section>
@@ -420,13 +454,17 @@
         <section class="panel founder-panel" aria-labelledby="founder-title">
           <div class="panel-heading"><div><p class="eyebrow">PROJECT FOUNDER · IDENTITY CONSTITUTION</p><h2 id="founder-title">Father &amp; creator</h2></div><span class="subtle-tag">SOURCE-DEFINED</span></div>
           <p class="founder-name">Aakash Siwach</p>
-          <p class="founder-role">Human founder · Creator · Project owner</p>
-          <p class="founder-bio">Software engineer and open-source developer working across Java/Spring Boot, Python/FastAPI, React/full-stack systems, banking and payment integrations, healthcare applications, QA automation, and AI developer tools.</p>
+          <p class="founder-role">Human founder · Creator · Project owner · Constitutional Father</p>
+          <p class="founder-bio">Defined directly in version-controlled source code (<code>constitution.py</code>). Software engineer and open-source developer working across Java/Spring Boot, Python/FastAPI, React/full-stack systems, banking and payment integrations, healthcare applications, QA automation, and AI developer tools.</p>
           <div class="founder-links">
             <a href="https://www.linkedin.com/in/aakashsiwach/" target="_blank" rel="noopener noreferrer">LinkedIn · Aakash Siwach ↗</a>
             <a href="https://github.com/aakashsiwach" target="_blank" rel="noopener noreferrer">GitHub · @aakashsiwach ↗</a>
           </div>
           <p class="founder-projects">Public projects: <a href="https://github.com/aakashsiwach/artificial-human" target="_blank" rel="noopener noreferrer">Artificial Human</a> · <a href="https://github.com/aakashsiwach/taintmap" target="_blank" rel="noopener noreferrer">TaintMap</a> · <a href="https://github.com/aakashsiwach/codeatlas-rag" target="_blank" rel="noopener noreferrer">CodeAtlas</a> · <a href="https://github.com/aakashsiwach/mergeworthy" target="_blank" rel="noopener noreferrer">mergeworthy</a> · <a href="https://github.com/aakashsiwach/testcase-management" target="_blank" rel="noopener noreferrer">Test Case Management</a> · <a href="https://github.com/aakashsiwach/ai-document-analyzer" target="_blank" rel="noopener noreferrer">AI Document Analyzer</a></p>
+          <div class="admin-action-row">
+            <button id="constitution-pr-btn" class="secondary-button" type="button">Stage owner passkey in constitution.py (PR)</button>
+          </div>
+          <p id="constitution-pr-state" class="panel-footnote" role="status" aria-live="polite"></p>
         </section>
       </section>
     </main>
@@ -471,10 +509,18 @@
 <div id="login-scrim" class="login-scrim" hidden></div>
 <section id="login-panel" class="login-overlay" aria-labelledby="login-title" role="dialog" aria-modal="true" hidden>
   <div class="login-heading">
-    <div><p class="eyebrow">ARTIFICIAL HUMAN ACCOUNT</p><h2 id="login-title">Welcome to Artificial Human</h2></div>
+    <div><p class="eyebrow">ARTIFICIAL HUMAN · SECURE ACCESS</p><h2 id="login-title">Welcome to Artificial Human</h2></div>
     <button id="login-close" class="icon-button" type="button" aria-label="Close sign in"><svg><use href="#i-close"/></svg></button>
   </div>
-  <p class="login-intro">Sign in or create your own Artificial Human workspace. Each account has separate conversations and encrypted multi-provider credentials.</p>
+  <p class="login-intro">Source-defined Father &amp; creator: <strong>Aakash Siwach</strong>. Sign in via password, account workspace, or hardware Face ID / Windows Hello passkey.</p>
+  <div id="passkey-quick-box" class="passkey-quick-box">
+    <div class="passkey-quick-copy">
+      <span class="eyebrow">HARDWARE BIOMETRIC PASSKEY</span>
+      <strong>Face ID · Windows Hello · Touch ID</strong>
+      <small id="login-autoprompt-note">Cryptographic device verification; raw camera images never leave this browser.</small>
+    </div>
+    <button id="passkey-login" class="primary-button" type="button" hidden>Verify with Face / Passkey</button>
+  </div>
   <form id="login-form" class="login-form">
     <label>Username
       <input id="login-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" required>
@@ -485,9 +531,8 @@
     <div class="login-actions">
       <button id="account-submit" class="primary-button" type="submit">Sign in securely</button>
       <button id="account-mode-toggle" class="secondary-button" type="button">Create an account</button>
-      <button id="passkey-login" class="secondary-button" type="button" hidden>Use passkey / biometrics</button>
     </div>
-    <p class="login-foot">Password fallback is protected with PBKDF2 on the server. Passkey verification uses your device's platform authenticator; biometric data never leaves your device.</p>
+    <p class="login-foot">Passwords use salted PBKDF2-SHA256. Hardware passkeys store only a non-secret public key on the server and require your OS biometric check before issuing a signed session.</p>
   </form>
   <p id="connection-error" class="error-message" role="alert" hidden></p>
 </section>

@@ -659,7 +659,8 @@
     }
     return container;
   };
-  const appendMessage = (role, message) => {
+  const chatKnowledgeBadge = byId("chat-knowledge-badge");
+  const appendMessage = (role, message, trace = null) => {
     chatLog.querySelector(".chat-empty")?.remove();
     const bubble = safeNode("article", "chat-message " + role);
     const label = role === "user" ? "You" : role === "context" ? "Restored context" : "Artificial Human";
@@ -667,6 +668,26 @@
     const body = safeNode("div", "chat-body");
     const contentNode = role === "user" ? safeNode("p", "chat-content", message) : renderMarkdownBlock(message);
     body.append(safeNode("span", "chat-role", label), contentNode);
+    if (role === "assistant" && trace && typeof trace === "object") {
+      const knowledge = trace.knowledge || {};
+      const recalledCount = Array.isArray(trace.memories) ? trace.memories.length : 0;
+      const citedCount = Number(knowledge.curated_citations || 0);
+      if (citedCount > 0 || recalledCount > 0 || trace.architecture) {
+        const drawer = document.createElement("details");
+        drawer.className = "chat-trace-drawer";
+        const summary = document.createElement("summary");
+        summary.textContent = "Trace · " + citedCount + " curated citation(s) · " + recalledCount + " recalled memory(s)";
+        const meta = safeNode("div", "chat-trace-meta");
+        if (trace.architecture) meta.append(safeNode("span", "chat-citation-pill", String(trace.architecture)));
+        if (citedCount > 0) meta.append(safeNode("span", "chat-citation-pill", citedCount + " curated seed citation(s)"));
+        if (recalledCount > 0) meta.append(safeNode("span", "chat-citation-pill", recalledCount + " memory item(s)"));
+        drawer.append(summary, meta);
+        body.append(drawer);
+      }
+      if (chatKnowledgeBadge && citedCount > 0) {
+        chatKnowledgeBadge.textContent = "CURATED CITATIONS · " + citedCount + " MATCHED";
+      }
+    }
     bubble.append(body);
     chatLog.append(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
@@ -738,7 +759,11 @@
         throw new Error(payload.detail || "Conversation request failed (HTTP " + response.status + ").");
       }
       typing.remove();
-      appendMessage("assistant", payload.answer || "The model returned an empty response.");
+      appendMessage(
+        "assistant",
+        payload.answer || "The model returned an empty response.",
+        payload.cognitive_trace || null,
+      );
       if (voiceMode && payload.answer && window.speechSynthesis) {
         window.speechSynthesis.cancel();
         window.speechSynthesis.speak(new SpeechSynthesisUtterance(payload.answer));
@@ -829,9 +854,12 @@
     setConnection("idle", " SIGN IN");
     setNotice(message);
   };
-  const setPasskeyRegistered = (registered) => {
+  const constitutionOwnerBadge = byId("constitution-owner-badge");
+  const setPasskeyRegistered = (registered, persisted = false) => {
     passkeyLogin.hidden = !registered;
-    passkeyState.textContent = registered ? "PASSKEY READY" : "NOT REGISTERED";
+    passkeyState.textContent = registered
+      ? (persisted ? "PASSKEY SAVED (CROSS-DEVICE)" : "PASSKEY READY")
+      : "NOT REGISTERED";
   };
   const inspectSession = async () => {
     try {
@@ -841,12 +869,20 @@
         showSignedOut(payload.detail || "The sign-in service is not configured yet.");
         return;
       }
-      setPasskeyRegistered(Boolean(payload.passkey_registered));
+      if (payload.constitution && payload.constitution.owner_name && constitutionOwnerBadge) {
+        const ownerB = constitutionOwnerBadge.querySelector("b");
+        if (ownerB) ownerB.textContent = String(payload.constitution.owner_name);
+      }
+      setPasskeyRegistered(Boolean(payload.passkey_registered), Boolean(payload.passkey_persisted));
       if (payload.authenticated) {
         usernameInput.value = payload.username || "";
         await startAuthenticatedSession();
       } else {
         showSignedOut("");
+        if (payload.passkey_registered && localStorage.getItem("ah_passkey_autoprompt") === "1") {
+          const note = byId("login-autoprompt-note");
+          if (note) note.textContent = "Auto-prompt enabled: click Sign in or Verify with Face / Passkey to complete Windows Hello / Face ID verification.";
+        }
       }
     } catch (error) {
       showSignedOut(error instanceof Error ? error.message : "Cannot reach the sign-in service.");
@@ -952,7 +988,26 @@
     };
   };
 
-  passkeyLogin.addEventListener("click", async () => {
+  const passkeyAutopromptToggle = byId("passkey-autoprompt-toggle");
+  const passkeyExportButton = byId("passkey-export-btn");
+  const passkeySaveCodeButton = byId("passkey-save-code-btn");
+  const passkeyExportState = byId("passkey-export-state");
+  const passkeyExportOutput = byId("passkey-export-output");
+  const constitutionPrButton = byId("constitution-pr-btn");
+  const constitutionPrState = byId("constitution-pr-state");
+  const perceptionStatusTag = byId("perception-status-tag");
+  const perceptionStatusNote = byId("perception-status-note");
+  const refreshPerceptionButton = byId("refresh-perception-btn");
+  const researchPillarsGrid = byId("research-pillars-grid");
+
+  if (passkeyAutopromptToggle) {
+    passkeyAutopromptToggle.checked = localStorage.getItem("ah_passkey_autoprompt") === "1";
+    passkeyAutopromptToggle.addEventListener("change", () => {
+      localStorage.setItem("ah_passkey_autoprompt", passkeyAutopromptToggle.checked ? "1" : "0");
+    });
+  }
+
+  const attemptPasskeyLogin = async () => {
     setError("");
     passkeyLogin.disabled = true;
     try {
@@ -977,7 +1032,84 @@
     } finally {
       passkeyLogin.disabled = false;
     }
+  };
+  passkeyLogin.addEventListener("click", attemptPasskeyLogin);
+
+  // Trigger optional biometric prompt once when opening Sign In if owner opted in and a passkey is registered.
+  let autoPromptedPasskey = false;
+  [byId("owner-login-toggle"), byId("public-sign-in")].forEach((trigger) => {
+    trigger?.addEventListener("click", () => {
+      if (
+        !activeSession &&
+        !autoPromptedPasskey &&
+        !passkeyLogin.hidden &&
+        localStorage.getItem("ah_passkey_autoprompt") === "1"
+      ) {
+        autoPromptedPasskey = true;
+        window.setTimeout(() => attemptPasskeyLogin(), 180);
+      }
+    });
   });
+
+  passkeyExportButton?.addEventListener("click", async () => {
+    if (!activeSession) return;
+    passkeyExportButton.disabled = true;
+    try {
+      const response = await apiFetch("/auth/passkey/public");
+      const payload = await responsePayload(response);
+      if (!response.ok) throw new Error(payload.detail || "Unable to read passkey public record.");
+      if (!payload.configured) {
+        if (passkeyExportState) passkeyExportState.textContent = "Register a device passkey first to export its non-secret public key.";
+        if (passkeyExportOutput) passkeyExportOutput.hidden = true;
+      } else {
+        if (passkeyExportState) passkeyExportState.textContent = "Non-secret public passkey ready (set as env " + payload.env_var + " on your host for cross-device Face/Touch login):";
+        if (passkeyExportOutput) {
+          passkeyExportOutput.textContent = payload.env_var + "=" + payload.env_json;
+          passkeyExportOutput.hidden = false;
+        }
+      }
+    } catch (error) {
+      if (passkeyExportState) passkeyExportState.textContent = error instanceof Error ? error.message : "Export failed.";
+    } finally {
+      passkeyExportButton.disabled = false;
+    }
+  });
+
+  const stageConstitutionPr = async (statusEl) => {
+    if (!activeSession) return;
+    if (statusEl) statusEl.textContent = "Packaging non-secret owner passkey proposal for constitution.py…";
+    try {
+      const response = await apiFetch("/identity/constitution/propose-pr", {method: "POST"});
+      const payload = await responsePayload(response);
+      if (!response.ok) throw new Error(payload.detail || "Unable to stage constitution PR.");
+      if (statusEl) {
+        statusEl.textContent = (payload.note || "Staged constitution PR.") + " Open Admin & tools -> Self-learning code evolution to create the GitHub PR.";
+      }
+      await loadLearningProposals();
+    } catch (error) {
+      if (statusEl) statusEl.textContent = error instanceof Error ? error.message : "Unable to stage constitution PR.";
+    }
+  };
+  passkeySaveCodeButton?.addEventListener("click", () => stageConstitutionPr(passkeyExportState));
+  constitutionPrButton?.addEventListener("click", () => stageConstitutionPr(constitutionPrState));
+
+  const loadPerceptionStatus = async () => {
+    if (!activeSession) return;
+    const response = await apiFetch("/perception/status");
+    if (response.status === 403 || response.status === 404) return;
+    const payload = await responsePayload(response);
+    if (!response.ok || typeof payload !== "object" || payload.raw_media_upload_blocked === undefined) return;
+    if (perceptionStatusTag) {
+      perceptionStatusTag.textContent = payload.raw_media_upload_blocked ? "RAW MEDIA BLOCKED" : "CHECK CONFIG";
+    }
+    if (perceptionStatusNote) {
+      perceptionStatusNote.textContent = "Numeric-only boundary active (" + (payload.runtime_state || "stopped") + "). Pending events: " + Number(payload.pending_sensory_events || 0) + " · Processed: " + Number(payload.processed_events || 0) + ".";
+    }
+  };
+  refreshPerceptionButton?.addEventListener("click", () => {
+    loadPerceptionStatus().catch(() => {});
+  });
+  if (researchPillarsGrid) researchPillarsGrid.dataset.ready = "true";
 
   passkeyRegister.addEventListener("click", async () => {
     setPasskeyError("");
@@ -1431,6 +1563,7 @@
         capabilityState.textContent = error instanceof Error ? error.message : "Unable to load the capability registry.";
       });
       loadLearningProposals().catch(() => {});
+      loadPerceptionStatus().catch(() => {});
     } catch (error) {
       // The free backend sleeps when idle and needs about a minute to wake up.
       // Retry with backoff instead of leaving the dashboard empty.

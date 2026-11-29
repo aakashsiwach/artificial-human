@@ -489,6 +489,32 @@ h3.chat-heading, h4.chat-heading, h5.chat-heading, h6.chat-heading { font-size: 
 .learning-proposal-diff { margin: 0; padding: 10px 12px; max-height: 200px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0e1117; color: #c7e6d9; font: 11.5px/1.5 var(--mono); white-space: pre; }
 .learning-pr-link { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #356d59; border-radius: 8px; background: #162e26; color: var(--accent); font: 12px var(--mono); text-decoration: none; }
 .learning-pr-link:hover { background: #1c3a30; }
+.owner-constitution-card {
+  display: flex; flex-direction: column; gap: 2px; margin: 8px 0 4px; padding: 9px 11px;
+  border: 1px solid #243832; border-radius: 10px;
+  background: linear-gradient(155deg, #12211d 0%, #12161d 100%);
+}
+.owner-constitution-label { font: 9.5px var(--mono); letter-spacing: .9px; color: var(--accent); }
+.owner-constitution-card b { font-size: 13px; color: var(--text); }
+.passkey-quick-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 14px; padding: 12px 14px;
+  border: 1px solid #2c4a40; border-radius: 12px;
+  background: linear-gradient(145deg, #132520 0%, #141922 100%);
+}
+.passkey-quick-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.passkey-quick-copy strong { font-size: 13.5px; color: var(--text); }
+.passkey-quick-copy small { color: var(--text-2); font-size: 12px; line-height: 1.4; }
+.chat-trace-drawer {
+  margin-top: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px;
+  background: #141820; font-size: 12px; color: var(--text-2);
+}
+.chat-trace-drawer summary { cursor: pointer; font: 11px var(--mono); color: #9adbc3; user-select: none; }
+.chat-trace-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chat-citation-pill {
+  padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 99px;
+  background: var(--surface-2); font: 10.5px var(--mono); color: var(--text-2);
+}
 
 /* ------------------------------------------------------------ responsive */
 @media (max-width: 1040px) {

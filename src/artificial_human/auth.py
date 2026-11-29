@@ -184,6 +184,53 @@ def read_credential_token(token: str | None, *, secret: bytes) -> dict[str, Any]
         return None
 
 
+def export_passkey_public_record(
+    *,
+    username: str,
+    credential_id: bytes,
+    credential_public_key: bytes,
+    sign_count: int = 0,
+    label: str = "Owner hardware passkey",
+) -> dict[str, Any]:
+    """Serialize a non-secret WebAuthn public-key descriptor for env or reviewed source."""
+    return {
+        "username": username,
+        "credential_id": _b64encode(credential_id),
+        "credential_public_key": _b64encode(credential_public_key),
+        "sign_count": int(sign_count),
+        "label": label,
+    }
+
+
+def load_passkey_public_record(
+    raw: str | None, *, expected_username: str
+) -> dict[str, Any] | None:
+    """Parse an env/source-defined public WebAuthn credential if valid and owner-matched."""
+    if not raw or not raw.strip():
+        return None
+    try:
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            return None
+        username = str(payload.get("username", ""))
+        if not username or username.casefold() != expected_username.casefold():
+            return None
+        credential_id = _b64decode(str(payload["credential_id"]))
+        public_key = _b64decode(str(payload["credential_public_key"]))
+        sign_count = int(payload.get("sign_count", 0))
+        if not credential_id or not public_key or sign_count < 0:
+            return None
+        return {
+            "username": username,
+            "credential_id": credential_id,
+            "credential_public_key": public_key,
+            "sign_count": sign_count,
+            "label": str(payload.get("label") or "Owner hardware passkey"),
+        }
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+        return None
+
+
 class LoginRateLimiter:
     """Small process-local sliding-window limiter for the single-owner login endpoint."""
 

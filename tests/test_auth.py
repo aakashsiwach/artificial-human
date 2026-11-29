@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from artificial_human.auth import (
     create_credential_token,
+    export_passkey_public_record,
     password_hash,
     read_credential_token,
     read_session_token,
@@ -200,3 +201,60 @@ def test_capability_registry_is_public_read_only_and_identity_enrollment_require
                         json={"username": "aakash", "password": password})
     assert login.status_code == 200
     assert client.get("/identity/enrollment").status_code == 200
+
+
+def test_owner_public_passkey_persists_across_browsers_and_proposes_constitution_pr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    from artificial_human.identity.constitution import is_identity_question
+
+    assert is_identity_question("who is your owner?")
+    assert is_identity_question("do you know your father?")
+
+    password = configure_auth(monkeypatch)
+    public_record = export_passkey_public_record(
+        username="aakash",
+        credential_id=b"hardware-cred-id-01",
+        credential_public_key=b"\xa5\x01\x02\x03&\x20\x01",
+        sign_count=0,
+        label="Aakash Windows Hello Face",
+    )
+    monkeypatch.setenv("ARTIFICIAL_HUMAN_OWNER_PASSKEY_JSON", json.dumps(public_record))
+    organism = ArtificialOrganism(owner_id="aakash", brain_provider=None)
+    client = TestClient(create_app(organism), base_url="https://control.example")
+
+    session_info = client.get("/auth/session").json()
+    assert session_info["authenticated"] is False
+    assert session_info["passkey_registered"] is True
+    assert session_info["passkey_persisted"] is True
+    assert session_info["constitution"]["owner_name"] == "Aakash Siwach"
+
+    # Fresh browser without PASSKEY_COOKIE still receives WebAuthn challenge from saved public key.
+    options = client.post("/auth/passkey/options", headers={"Origin": "https://control.example"})
+    assert options.status_code == 200
+    assert options.json()["allowCredentials"][0]["id"] == public_record["credential_id"]
+
+    # Export and stage PR requires authenticated owner.
+    assert client.get("/auth/passkey/public").status_code == 401
+    login = client.post(
+        "/auth/password",
+        headers={"Origin": "https://control.example"},
+        json={"username": "aakash", "password": password},
+    )
+    assert login.status_code == 200
+
+    exported = client.get("/auth/passkey/public").json()
+    assert exported["configured"] is True
+    assert exported["public_record"]["username"] == "aakash"
+    assert client.get("/identity/constitution").json()["owner_name"] == "Aakash Siwach"
+
+    staged = client.post(
+        "/identity/constitution/propose-pr",
+        headers={"Origin": "https://control.example"},
+    )
+    assert staged.status_code == 201
+    body = staged.json()
+    assert body["created"] is True
+    assert "src/artificial_human/identity/constitution.py" in body["proposal"]["file_paths"]
+    assert "OWNER_PASSKEY_CREDENTIAL" in body["proposal"]["diff"]
