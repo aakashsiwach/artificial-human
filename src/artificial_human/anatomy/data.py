@@ -2,7 +2,7 @@
 from .models import BrainConnection, BrainStructure as S, EvidenceLevel as E, StructureKind as K, VentricularFlow
 
 STRUCTURES = (
-S("brain","Human brain",K.DIVISION,None,"neural_tube","Central nervous system organ within the cranium."),
+S("brain","Human brain",K.DIVISION,"central_nervous_system","neural_tube","Central nervous system organ within the cranium."),
 S("forebrain","Forebrain (prosencephalon)",K.DIVISION,"brain","prosencephalon","Primary embryological forebrain division."),
 S("telencephalon","Telencephalon",K.DIVISION,"forebrain","prosencephalon","Gives rise to cerebral hemispheres and associated telencephalic structures."),
 S("diencephalon","Diencephalon",K.DIVISION,"forebrain","prosencephalon","Central forebrain division surrounding the third ventricle."),
@@ -85,7 +85,7 @@ S("solitary_nucleus","Nucleus of the solitary tract",K.NUCLEUS,"medulla","rhombe
 S("dorsal_motor_vagus","Dorsal motor nucleus of vagus",K.NUCLEUS,"medulla","rhombencephalon","Parasympathetic preganglionic nucleus for vagal output.","bilateral"),
 S("hypoglossal_nucleus","Hypoglossal nucleus (CN XII)",K.NUCLEUS,"medulla","rhombencephalon","Motor nucleus for tongue muscles.","bilateral"),
 S("reticular_formation","Reticular formation",K.REGION,"brain","mesencephalon_metencephalon_myelencephalon","Diffuse interconnected neuronal populations through brainstem; not a single nucleus.","bilateral",E.VARIABLE),
-S("spinal_cord","Spinal cord",K.REGION,"brain","neural_tube","Caudal CNS continuation; connection boundary, not part of brain."),
+S("spinal_cord","Spinal cord",K.REGION,"central_nervous_system","neural_tube","Caudal CNS continuation; connection boundary, not part of brain."),
 S("corpus_callosum","Corpus callosum",K.FIBER_TRACT,"cerebral_white_matter","prosencephalon","Major cerebral commissure with rostrum, genu, body and splenium."),
 S("anterior_commissure","Anterior commissure",K.FIBER_TRACT,"cerebral_white_matter","prosencephalon","Commissural tract connecting selected temporal and olfactory-related regions."),
 S("posterior_commissure","Posterior commissure",K.FIBER_TRACT,"midbrain","mesencephalon","Small midline commissure involved in pretectal and pupillary pathway connections."),
