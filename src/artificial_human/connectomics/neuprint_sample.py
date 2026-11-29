@@ -100,7 +100,7 @@ def build_malecns_sample_manifest(
             "id": str(body_id),
             "evidence": "proofread",
             "confidence": 1.0,
-            "region": row.get("instance") or row.get("type"),
+            "region": None,
             "cell_type": row.get("type"),
         })
 
