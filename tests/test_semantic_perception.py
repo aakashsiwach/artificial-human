@@ -313,4 +313,4 @@ def test_semantic_categories_survive_temporal_video_tracking() -> None:
     assert analysis.tracks
     assert all(track.category == "vehicle" for track in analysis.tracks)
     assert any(event.kind == "appear" and event.detail == "vehicle" for event in analysis.events)
-    assert all(track.category == "vehicle" for track in analysis.as_dict()["tracks"])
+    assert all(track["category"] == "vehicle" for track in analysis.as_dict()["tracks"])
