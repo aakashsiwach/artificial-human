@@ -178,7 +178,6 @@ class ThalamocorticalCircuit:
             "simulation": self.simulation.snapshot().as_dict(),
             "biological_equivalence": False,
         }
-}
 
 
 def run_cortical_ablation_comparison(
