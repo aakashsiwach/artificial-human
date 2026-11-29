@@ -14,6 +14,8 @@
   const notice = byId("app-notice");
   const dashboard = byId("dashboard");
   const statePill = byId("connection-state");
+  const providerSettingsForm = byId("provider-settings-form");
+  const providerSettingsState = byId("provider-settings-state");
   const loadProviderSettings = async () => {
     if (!activeSession || !providerSettingsForm) return;
     const response = await apiFetch("/settings/provider");
@@ -77,8 +79,6 @@
   const identityEnroll = byId("identity-enroll");
   const identityEnrollmentState = byId("identity-enrollment-state");
   const identityEnrollmentList = byId("identity-enrollment-list");
-  const providerSettingsForm = byId("provider-settings-form");
-  const providerSettingsState = byId("provider-settings-state");
 
   const apiBase = "/api";
   const WELCOME = "Welcome back, Aakash. I’m here. What would you like to talk about?";
