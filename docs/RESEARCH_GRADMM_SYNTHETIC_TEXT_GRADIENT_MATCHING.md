@@ -2,8 +2,9 @@
 
 ## Citation
 
-Dang Nguyen, Zeman Li, Mohammadhossein Bateni, Vahab Mirrokni, Meisam Razaviyayn, and Baharan Mirzasoleiman. "Synthetic Text Generation for Training Large Language Models (LLMs) via Gradient Matching." International Conference on Machine Learning (ICML), 2025. Proceedings of Machine Learning Research, volume 267, pages 46008–46025.
+Dang Nguyen, Zeman Li, Mohammad "Hossein" Bateni, Vahab Mirrokni, Meisam Razaviyayn, and Baharan Mirzasoleiman. "Synthetic Text Generation for Training Large Language Models (LLMs) via Gradient Matching." International Conference on Machine Learning (ICML), 2025. Proceedings of Machine Learning Research, volume 267, pages 46008–46025.
 
+- Google Research publication record: https://research.google/pubs/synthetic-text-generation-for-training-large-language-models-llms-via-gradient-matching/
 - OpenReview: https://openreview.net/forum?id=mHySkOp46b
 - PMLR paper: https://proceedings.mlr.press/v267/nguyen25c.html
 - PDF: https://openreview.net/pdf?id=mHySkOp46b
@@ -11,9 +12,11 @@ Dang Nguyen, Zeman Li, Mohammadhossein Bateni, Vahab Mirrokni, Meisam Razaviyayn
 
 ## Paper contribution
 
-The paper proposes GRADMM, a method for constructing human-readable synthetic text for fine-tuning a language model on a target task. It uses an ADMM-based optimization procedure to adjust embeddings of synthetic examples so that their gradients match noisy gradients from target training or validation data. It then maps the optimized embeddings to token sequences with low perplexity.
+The Google Research publication record identifies this as an ICML 2025 paper. Its abstract describes GRADMM, a method for generating human-readable synthetic text for fine-tuning a language model on a target task.
 
-The paper states theoretical convergence, performance and privacy guarantees under its stated assumptions, and reports experiments on classification tasks. These claims are scoped to the paper's formal setup and evaluated tasks; they should not be generalized to arbitrary dialogue, perception, embodied learning, or all forms of model training.
+The method uses Alternating Direction Method of Multipliers (ADMM) to iteratively optimize embeddings of synthetic examples to match noisy gradients from target training or validation data. The optimized embeddings are mapped to token sequences with low perplexity. The authors state convergence, performance and privacy guarantees under their formal assumptions and report experiments on classification tasks.
+
+These claims are scoped to the paper's formal setup and evaluated tasks; they should not be generalized to arbitrary dialogue, perception, embodied learning, or all forms of model training.
 
 ## Relevance to Artificial Human
 
@@ -41,6 +44,6 @@ No GRADMM implementation or model fine-tuning is claimed by this research note.
 
 ## Source links
 
-- PMLR official proceedings page: https://proceedings.mlr.press/v267/nguyen25c.html
 - Google Research publication page: https://research.google/pubs/synthetic-text-generation-for-training-large-language-models-llms-via-gradient-matching/
+- PMLR official proceedings page: https://proceedings.mlr.press/v267/nguyen25c.html
 - Reference implementation: https://github.com/BigML-CS-UCLA/GRADMM
