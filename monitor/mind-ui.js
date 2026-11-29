@@ -119,10 +119,35 @@
   let pixelWidth = 900;
   let pixelHeight = 600;
 
-  const neuralState = () => currentPayload?.organism?.continuous_runtime?.organism?.neural || null;
-  const networkData = () => neuralState()?.network || null;
-  const neuronData = () => (Array.isArray(networkData()?.neurons) ? networkData().neurons : []);
-  const synapseData = () => (Array.isArray(networkData()?.synapses) ? networkData().synapses : []);
+  // The overview and compact neural endpoints intentionally have different
+  // envelopes. Accept both shapes so a harmless response-wrapper change cannot
+  // make the entire workbench look empty.
+  const neuralState = () => {
+    const organism = currentPayload?.organism || {};
+    return organism.continuous_runtime?.organism?.neural
+      || organism.neural
+      || organism.continuous_runtime?.neural
+      || null;
+  };
+  const networkData = () => {
+    const neural = neuralState();
+    if (neural?.network && typeof neural.network === "object") return neural.network;
+    return Array.isArray(neural?.neurons) ? neural : null;
+  };
+  const neuronData = () => {
+    const network = networkData();
+    if (Array.isArray(network?.neurons)) return network.neurons;
+    if (Array.isArray(network?.neuron_states)) {
+      return network.neuron_states.map((item) => ({...item, id: item.id || item.identifier}));
+    }
+    return [];
+  };
+  const synapseData = () => {
+    const network = networkData();
+    if (Array.isArray(network?.synapses)) return network.synapses;
+    if (Array.isArray(network?.connections)) return network.connections;
+    return [];
+  };
 
   function resizeCanvas() {
     if (!canvas || !ctx) return;
@@ -151,7 +176,13 @@
     const neuronById = new Map(neurons.map((item) => [item.id, item]));
     const positions = new Map();
     neurons.forEach((neuron) => {
-      const [x, y] = nodePositions[neuron.id] || [0.5, 0.5];
+      // Known source identifiers use curated display positions. New source
+      // neurons are placed deterministically around a ring instead of stacking
+      // invisibly at the canvas centre.
+      const index = neurons.indexOf(neuron);
+      const angle = (Math.PI * 2 * index / Math.max(1, neurons.length)) - Math.PI / 2;
+      const fallback = [0.5 + Math.cos(angle) * 0.36, 0.5 + Math.sin(angle) * 0.36];
+      const [x, y] = nodePositions[neuron.id] || fallback;
       positions.set(neuron.id, {x: pixelWidth * x, y: pixelHeight * (0.04 + y * 0.88)});
     });
     projectedEdges = [];
@@ -245,7 +276,7 @@
     if (!neurons.some((neuron) => neuron.id === selectedNeuron)) selectedNeuron = neurons[0]?.id || "integration";
     const selected = neurons.find((neuron) => neuron.id === selectedNeuron);
     if (panel) {
-      if (!selected) panel.replaceChildren(el("span", "", "Sign in to inspect live neuron state."));
+      if (!selected) panel.replaceChildren(el("span", "", "Waiting for authenticated live neuron telemetry…"));
       else panel.replaceChildren(el("b", "", nodeNames[selected.id] || selected.id), el("code", "", selected.id), statGrid([
         ["Membrane", Number(selected.membrane_potential_mV || 0).toFixed(2) + " mV"],
         ["Spikes", Number(selected.spike_count || 0).toLocaleString()],
@@ -255,7 +286,7 @@
     }
     if (!list) return;
     if (!neurons.length) {
-      list.replaceChildren(el("span", "neuron-list-empty", "Live unit list appears after sign-in."));
+      list.replaceChildren(el("span", "neuron-list-empty", "No neuron records in the latest runtime snapshot."));
       return;
     }
     syncChipList(list, neurons, "neuronId", selectedNeuron, (neuron) => {
@@ -275,7 +306,7 @@
     if (!synapses.some((item) => item.id === selectedSynapse)) selectedSynapse = synapses[0]?.id || null;
     const selected = synapses.find((item) => item.id === selectedSynapse);
     if (panel) {
-      if (!selected) panel.replaceChildren(el("span", "", "Live synapse state appears after owner sign-in."));
+      if (!selected) panel.replaceChildren(el("span", "", "Waiting for live synapse telemetry…"));
       else {
         const delta = Number(selected.weight_delta || 0);
         panel.replaceChildren(el("b", "", selected.source + " → " + selected.target), el("code", "", selected.id), statGrid([
@@ -290,7 +321,7 @@
     }
     if (!list) return;
     if (!synapses.length) {
-      list.replaceChildren(el("span", "neuron-list-empty", "Live synapse list appears after sign-in."));
+      list.replaceChildren(el("span", "neuron-list-empty", "No synapse records in the latest runtime snapshot."));
       return;
     }
     syncChipList(list, synapses, "synapseId", selectedSynapse, (synapse) => {

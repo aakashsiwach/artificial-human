@@ -765,6 +765,8 @@
   // open, so the free backend is not woken by an idle chat tab.
   const neuralViewOpen = () => !byId("brain-view").hidden || !byId("developing-view").hidden;
   let neuralRefreshInFlight = false;
+  let neuralRetryDelay = 2000;
+  let neuralRetryTimer = 0;
   const refreshNeural = async () => {
     if (!activeSession || neuralRefreshInFlight || document.hidden || !neuralViewOpen()) return;
     neuralRefreshInFlight = true;
@@ -779,18 +781,26 @@
         throw new Error(payload.detail || "Live neural telemetry returned HTTP " + response.status + ".");
       }
       window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
+      neuralRetryDelay = 2000;
+      window.clearTimeout(neuralRetryTimer);
       setConnection("connected", " CONNECTED");
       setNotice("");
     } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unable to refresh live neural telemetry.";
       setConnection("failed", " NEURAL FEED ISSUE");
-      setNotice(error instanceof Error ? error.message : "Unable to refresh live neural telemetry.");
+      setNotice(reason + " Retrying neural feed in " + Math.round(neuralRetryDelay / 1000) + "s…");
+      window.clearTimeout(neuralRetryTimer);
+      neuralRetryTimer = window.setTimeout(refreshNeural, neuralRetryDelay);
+      neuralRetryDelay = Math.min(neuralRetryDelay * 2, 30000);
     } finally {
       neuralRefreshInFlight = false;
     }
   };
   window.addEventListener("organism:view", refreshNeural);
   document.addEventListener("visibilitychange", refreshNeural);
-  window.setInterval(refreshNeural, 1100);
+  // The feed is compact and read-only. A modest poll interval avoids hammering
+  // a sleeping free-tier API; failures use bounded exponential retry above.
+  window.setInterval(refreshNeural, 3000);
   window.addEventListener("pagehide", () => {
     if (speechRecognition) speechRecognition.abort();
     stopCamera();
