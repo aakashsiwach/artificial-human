@@ -80,7 +80,7 @@ try {
     return image && !image.hidden && image.src.startsWith("blob:");
   });
 
-  await page.locator("#identity-enrollment summary").click();
+  await page.locator(".identity-enrollment summary").click();
   await page.locator("#identity-name").fill("Browser Test");
   await page.locator("#identity-assertion").check();
   await page.locator("#identity-consent").check();
