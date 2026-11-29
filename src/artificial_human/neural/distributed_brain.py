@@ -7,7 +7,7 @@ is provenance-aware and deliberately does not label synthetic fixtures as real d
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 import math
 from typing import Iterable, Sequence
