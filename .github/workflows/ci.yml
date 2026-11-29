@@ -44,6 +44,8 @@ jobs:
       - name: Organism evaluation (offline, fixed-seed baselines and ablations)
         if: matrix.python-version == '3.13'
         run: python scripts/evaluate_organism.py --output benchmark-output/organism-evaluation.json
+      - name: Connectome activity forecasting baselines (offline, fixed seeds, simulated data)
+        run: artificial-human activity-eval --output benchmark-output/connectome-activity-forecasting.json
       - name: Upload offline benchmark reports
         uses: actions/upload-artifact@v4
         with:

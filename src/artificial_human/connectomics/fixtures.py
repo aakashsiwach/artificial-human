@@ -67,3 +67,100 @@ def tiny_synthetic_connectome(*, version: str = "1.0.0") -> dict[str, Any]:
     }
     document["checksum"] = payload_checksum(document)
     return document
+
+
+# Explicit structure-to-dynamics parameterisation used ONLY for the simulated
+# fixture. These are engineering assumptions, not measured biophysics.
+SIMULATION_PROFILE: dict[str, Any] = {
+    "profile": "linear-rate-from-contact-counts",
+    "version": "1",
+    "weight": "sign(pre) * contact_count / (1.6 * max_row_abs_contact_sum)",
+    "sign": "-1 if presynaptic cell_type == 'interneuron' else +1 (assumed, not measured)",
+    "leak": 0.3,
+    "drive": "1.0 to region 'input' during stimulus epochs (50 frames on / 50 off)",
+    "noise_sd": 0.05,
+}
+
+
+def simulated_activity_from_connectome(
+    *, frames: int = 1200, seed: int = 7, version: str = "1.0.0"
+) -> tuple[Any, dict[str, str]]:
+    """Simulate rate activity on the synthetic connectome's own specimen.
+
+    Returns ``(recording, roi_to_neuron)``. The ground-truth ROI mapping lets
+    alignment tests check correspondences; neuron ``h`` is not imaged and the
+    extra ROI ``roi-x`` (pure noise) has no structural partner.
+    """
+    import random
+
+    from artificial_human.connectomics.activity import (
+        ActivityRecording,
+        Epoch,
+        SignalKind,
+    )
+    from artificial_human.connectomics.provenance import (
+        EvidenceCategory,
+        Provenance,
+        Transformation,
+    )
+
+    document = tiny_synthetic_connectome(version=version)
+    cells = [n for n in document["neurons"] if n["id"] != "h"]
+    ids = [n["id"] for n in cells]
+    index = {neuron_id: i for i, neuron_id in enumerate(ids)}
+    sign = {n["id"]: (-1.0 if n["cell_type"] == "interneuron" else 1.0) for n in cells}
+    counts = [[0.0] * len(ids) for _ in ids]
+    for synapse in document["synapses"]:
+        if synapse["pre"] in index and synapse["post"] in index:
+            counts[index[synapse["post"]]][index[synapse["pre"]]] += 1.0
+    norm = 1.6 * max(sum(row) for row in counts)
+    weights = [[sign[ids[j]] * counts[i][j] / norm for j in range(len(ids))]
+               for i in range(len(ids))]
+    inputs = [i for i, n in enumerate(cells) if n["region"] == "input"]
+    rng = random.Random(seed)
+    leak, noise = SIMULATION_PROFILE["leak"], SIMULATION_PROFILE["noise_sd"]
+    state = [0.0] * len(ids)
+    traces: list[tuple[float, ...]] = []
+    epochs = []
+    for t in range(frames):
+        stimulus = (t // 50) % 2 == 1
+        if stimulus and t % 50 == 0:
+            epochs.append(Epoch(t, min(t + 50, frames), "stimulus_on"))
+        new = []
+        for i in range(len(ids)):
+            value = leak * state[i] + sum(w * s for w, s in zip(weights[i], state, strict=True))
+            if stimulus and i in inputs:
+                value += 1.0
+            new.append(value + rng.gauss(0.0, noise))
+        state = new
+        traces.append((*(round(v, 6) for v in state), round(rng.gauss(0.0, noise), 6)))
+    meta = document["dataset"]
+    provenance = Provenance(
+        source_url=meta["source_url"],
+        dataset=meta["dataset"],
+        dataset_version=meta["dataset_version"],
+        specimen_id=meta["specimen_id"],
+        species=meta["species"],
+        modality="simulated_activity",
+        coordinate_frame=meta["coordinate_frame"],
+        coordinate_units=meta["coordinate_units"],
+        licence=meta["licence"],
+        attribution=meta["attribution"],
+        evidence=EvidenceCategory.SIMULATED,
+    )
+    roi_ids = tuple(f"roi-{neuron_id}" for neuron_id in ids) + ("roi-x",)
+    recording = ActivityRecording(
+        recording_id=f"simulated-activity-seed{seed}",
+        provenance=provenance,
+        signal_kind=SignalKind.SIMULATED_RATE,
+        sampling_rate_hz=10.0,
+        cell_ids=roi_ids,
+        traces=tuple(traces),
+        epochs=tuple(epochs),
+        preprocessing=(Transformation(
+            "simulate_linear_rate", "fixture",
+            tuple(sorted((k, str(v)) for k, v in SIMULATION_PROFILE.items())) + (("seed", str(seed)),),
+            "deterministic structure/activity fixture",
+        ),),
+    )
+    return recording, {f"roi-{neuron_id}": neuron_id for neuron_id in ids}

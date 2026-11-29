@@ -189,6 +189,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     connectome.add_argument("--manifest", type=Path, help="Path to a manifest JSON file")
     connectome.add_argument("--min-confidence", type=float, default=0.0)
+    activity = commands.add_parser(
+        "activity-eval",
+        help="Run fixed-seed activity forecasting baselines on the simulated connectome fixture",
+    )
+    activity.add_argument("--output", type=Path, help="Write the JSON report to this path")
+    activity.add_argument("--context", type=_positive_int, default=4)
+    activity.add_argument("--horizon", type=_positive_int, default=8)
 
     prenatal = commands.add_parser(
         "prenatal", help="Run the in-memory prenatal developmental simulation"
@@ -411,6 +418,53 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cognition_eval(args)
     elif args.command == "connectome":
         return _connectome(args)
+    elif args.command == "activity-eval":
+        return _activity_eval(args)
+    return 0
+
+
+def _activity_eval(args: argparse.Namespace) -> int:
+    from artificial_human.connectomics.activity import temporal_split
+    from artificial_human.connectomics.fixtures import (
+        SIMULATION_PROFILE,
+        simulated_activity_from_connectome,
+    )
+    from artificial_human.connectomics.forecasting import (
+        EvaluationConfig,
+        LinearARForecaster,
+        MeanForecaster,
+        PersistenceForecaster,
+        evaluate_forecasters,
+    )
+
+    config = EvaluationConfig(context=args.context, horizon=args.horizon)
+    seeds: dict[str, object] = {}
+    for seed in (7, 11, 23):
+        recording, _ = simulated_activity_from_connectome(seed=seed)
+        split = temporal_split(recording.frames, context=config.context, horizon=config.horizon)
+        seeds[str(seed)] = evaluate_forecasters(
+            recording,
+            split,
+            [MeanForecaster(), PersistenceForecaster(), LinearARForecaster(),
+             LinearARForecaster(multivariate=True)],
+            config,
+        )
+    report = {
+        "benchmark": "simulated-connectome-activity-forecasting",
+        "simulation_profile": SIMULATION_PROFILE,
+        "limitations": [
+            "simulated linear-rate data generated from a synthetic graph; not biological activity",
+            "stimulus timing is exogenous and not provided to any forecaster",
+            "ZAPBench-style metric only; not a reproduction of ZAPBench results",
+        ],
+        "seeds": seeds,
+    }
+    text = json.dumps(report, indent=2)
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
     return 0
 
 

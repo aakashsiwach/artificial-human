@@ -1,0 +1,550 @@
+{
+  "benchmark": "simulated-connectome-activity-forecasting",
+  "simulation_profile": {
+    "profile": "linear-rate-from-contact-counts",
+    "version": "1",
+    "weight": "sign(pre) * contact_count / (1.6 * max_row_abs_contact_sum)",
+    "sign": "-1 if presynaptic cell_type == 'interneuron' else +1 (assumed, not measured)",
+    "leak": 0.3,
+    "drive": "1.0 to region 'input' during stimulus epochs (50 frames on / 50 off)",
+    "noise_sd": 0.05
+  },
+  "limitations": [
+    "simulated linear-rate data generated from a synthetic graph; not biological activity",
+    "stimulus timing is exogenous and not provided to any forecaster",
+    "ZAPBench-style metric only; not a reproduction of ZAPBench results"
+  ],
+  "seeds": {
+    "7": {
+      "recording": {
+        "recording_id": "simulated-activity-seed7",
+        "specimen": "tiny-synthetic-connectome@1.0.0/synthetic-specimen-1",
+        "evidence": "simulated",
+        "signal_kind": "simulated_rate",
+        "sampling_rate_hz": 10.0,
+        "frames": 1200,
+        "cells": 8,
+        "epochs": [
+          {
+            "start": 50,
+            "end": 100,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 150,
+            "end": 200,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 250,
+            "end": 300,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 350,
+            "end": 400,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 450,
+            "end": 500,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 550,
+            "end": 600,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 650,
+            "end": 700,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 750,
+            "end": 800,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 850,
+            "end": 900,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 950,
+            "end": 1000,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 1050,
+            "end": 1100,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 1150,
+            "end": 1200,
+            "label": "stimulus_on"
+          }
+        ],
+        "preprocessing": [
+          {
+            "operation": "simulate_linear_rate",
+            "actor": "fixture",
+            "parameters": {
+              "drive": "1.0 to region 'input' during stimulus epochs (50 frames on / 50 off)",
+              "leak": "0.3",
+              "noise_sd": "0.05",
+              "profile": "linear-rate-from-contact-counts",
+              "sign": "-1 if presynaptic cell_type == 'interneuron' else +1 (assumed, not measured)",
+              "version": "1",
+              "weight": "sign(pre) * contact_count / (1.6 * max_row_abs_contact_sum)",
+              "seed": "7"
+            },
+            "reason": "deterministic structure/activity fixture"
+          }
+        ],
+        "checksum": "sha256:4fa6ab892faef0318ac1f89aa0b51ff30c7dd265f04d29978b99382f0accaadc"
+      },
+      "split": {
+        "train": [
+          0,
+          705
+        ],
+        "validation": [
+          717,
+          952
+        ],
+        "test": [
+          964,
+          1199
+        ],
+        "gap": 12,
+        "checksum": "sha256:44e143ee51cf354b037f8c5885cf61a7e6048ce49e93fb331af93aeb1149b823"
+      },
+      "metric": "mean absolute error per forecast step, averaged over cells and test windows",
+      "context_frames": 4,
+      "horizon_frames": 8,
+      "test_windows": 28,
+      "train_frames": 705,
+      "results": {
+        "mean": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.287228,
+            0.293034,
+            0.290433,
+            0.288217,
+            0.28644,
+            0.290911,
+            0.288588,
+            0.289205
+          ],
+          "mae_mean": 0.289257
+        },
+        "persistence": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.062459,
+            0.075327,
+            0.092095,
+            0.092601,
+            0.107291,
+            0.112979,
+            0.127341,
+            0.13147
+          ],
+          "mae_mean": 0.100195
+        },
+        "linear_ar": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.059552,
+            0.075301,
+            0.090993,
+            0.097038,
+            0.112211,
+            0.125673,
+            0.14356,
+            0.154358
+          ],
+          "mae_mean": 0.107336
+        },
+        "linear_var": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.053676,
+            0.068384,
+            0.082309,
+            0.089577,
+            0.110425,
+            0.123165,
+            0.141108,
+            0.152386
+          ],
+          "mae_mean": 0.102629
+        }
+      },
+      "ranking": [
+        "persistence",
+        "linear_var",
+        "linear_ar",
+        "mean"
+      ],
+      "forecast_evidence": "predicted"
+    },
+    "11": {
+      "recording": {
+        "recording_id": "simulated-activity-seed11",
+        "specimen": "tiny-synthetic-connectome@1.0.0/synthetic-specimen-1",
+        "evidence": "simulated",
+        "signal_kind": "simulated_rate",
+        "sampling_rate_hz": 10.0,
+        "frames": 1200,
+        "cells": 8,
+        "epochs": [
+          {
+            "start": 50,
+            "end": 100,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 150,
+            "end": 200,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 250,
+            "end": 300,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 350,
+            "end": 400,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 450,
+            "end": 500,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 550,
+            "end": 600,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 650,
+            "end": 700,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 750,
+            "end": 800,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 850,
+            "end": 900,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 950,
+            "end": 1000,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 1050,
+            "end": 1100,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 1150,
+            "end": 1200,
+            "label": "stimulus_on"
+          }
+        ],
+        "preprocessing": [
+          {
+            "operation": "simulate_linear_rate",
+            "actor": "fixture",
+            "parameters": {
+              "drive": "1.0 to region 'input' during stimulus epochs (50 frames on / 50 off)",
+              "leak": "0.3",
+              "noise_sd": "0.05",
+              "profile": "linear-rate-from-contact-counts",
+              "sign": "-1 if presynaptic cell_type == 'interneuron' else +1 (assumed, not measured)",
+              "version": "1",
+              "weight": "sign(pre) * contact_count / (1.6 * max_row_abs_contact_sum)",
+              "seed": "11"
+            },
+            "reason": "deterministic structure/activity fixture"
+          }
+        ],
+        "checksum": "sha256:63ae1ed3232c1075f64a9b6bd62dce33d70a1934543b3ff22ca60dce7f10331d"
+      },
+      "split": {
+        "train": [
+          0,
+          705
+        ],
+        "validation": [
+          717,
+          952
+        ],
+        "test": [
+          964,
+          1199
+        ],
+        "gap": 12,
+        "checksum": "sha256:44e143ee51cf354b037f8c5885cf61a7e6048ce49e93fb331af93aeb1149b823"
+      },
+      "metric": "mean absolute error per forecast step, averaged over cells and test windows",
+      "context_frames": 4,
+      "horizon_frames": 8,
+      "test_windows": 28,
+      "train_frames": 705,
+      "results": {
+        "mean": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.285243,
+            0.290951,
+            0.28776,
+            0.285867,
+            0.284976,
+            0.286213,
+            0.290518,
+            0.292075
+          ],
+          "mae_mean": 0.28795
+        },
+        "persistence": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.060435,
+            0.073858,
+            0.092194,
+            0.095055,
+            0.106776,
+            0.109279,
+            0.127579,
+            0.132417
+          ],
+          "mae_mean": 0.099699
+        },
+        "linear_ar": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.053189,
+            0.067854,
+            0.084438,
+            0.091133,
+            0.110371,
+            0.119757,
+            0.143665,
+            0.153252
+          ],
+          "mae_mean": 0.102957
+        },
+        "linear_var": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.050609,
+            0.061917,
+            0.079312,
+            0.088054,
+            0.10543,
+            0.115961,
+            0.141662,
+            0.152869
+          ],
+          "mae_mean": 0.099477
+        }
+      },
+      "ranking": [
+        "linear_var",
+        "persistence",
+        "linear_ar",
+        "mean"
+      ],
+      "forecast_evidence": "predicted"
+    },
+    "23": {
+      "recording": {
+        "recording_id": "simulated-activity-seed23",
+        "specimen": "tiny-synthetic-connectome@1.0.0/synthetic-specimen-1",
+        "evidence": "simulated",
+        "signal_kind": "simulated_rate",
+        "sampling_rate_hz": 10.0,
+        "frames": 1200,
+        "cells": 8,
+        "epochs": [
+          {
+            "start": 50,
+            "end": 100,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 150,
+            "end": 200,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 250,
+            "end": 300,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 350,
+            "end": 400,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 450,
+            "end": 500,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 550,
+            "end": 600,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 650,
+            "end": 700,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 750,
+            "end": 800,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 850,
+            "end": 900,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 950,
+            "end": 1000,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 1050,
+            "end": 1100,
+            "label": "stimulus_on"
+          },
+          {
+            "start": 1150,
+            "end": 1200,
+            "label": "stimulus_on"
+          }
+        ],
+        "preprocessing": [
+          {
+            "operation": "simulate_linear_rate",
+            "actor": "fixture",
+            "parameters": {
+              "drive": "1.0 to region 'input' during stimulus epochs (50 frames on / 50 off)",
+              "leak": "0.3",
+              "noise_sd": "0.05",
+              "profile": "linear-rate-from-contact-counts",
+              "sign": "-1 if presynaptic cell_type == 'interneuron' else +1 (assumed, not measured)",
+              "version": "1",
+              "weight": "sign(pre) * contact_count / (1.6 * max_row_abs_contact_sum)",
+              "seed": "23"
+            },
+            "reason": "deterministic structure/activity fixture"
+          }
+        ],
+        "checksum": "sha256:3740017ec0a1db531d62b30873d55c030db90ed4c978c0096b30b0e1f76de5d1"
+      },
+      "split": {
+        "train": [
+          0,
+          705
+        ],
+        "validation": [
+          717,
+          952
+        ],
+        "test": [
+          964,
+          1199
+        ],
+        "gap": 12,
+        "checksum": "sha256:44e143ee51cf354b037f8c5885cf61a7e6048ce49e93fb331af93aeb1149b823"
+      },
+      "metric": "mean absolute error per forecast step, averaged over cells and test windows",
+      "context_frames": 4,
+      "horizon_frames": 8,
+      "test_windows": 28,
+      "train_frames": 705,
+      "results": {
+        "mean": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.286977,
+            0.287043,
+            0.282437,
+            0.284669,
+            0.283613,
+            0.288735,
+            0.289138,
+            0.29057
+          ],
+          "mae_mean": 0.286648
+        },
+        "persistence": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.061223,
+            0.0729,
+            0.088277,
+            0.09409,
+            0.105738,
+            0.105903,
+            0.120319,
+            0.126426
+          ],
+          "mae_mean": 0.09686
+        },
+        "linear_ar": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.057964,
+            0.067675,
+            0.081892,
+            0.089234,
+            0.104943,
+            0.118112,
+            0.134477,
+            0.145679
+          ],
+          "mae_mean": 0.099997
+        },
+        "linear_var": {
+          "model_version": "1",
+          "mae_per_step": [
+            0.052994,
+            0.063946,
+            0.077698,
+            0.088498,
+            0.103435,
+            0.116416,
+            0.130596,
+            0.140498
+          ],
+          "mae_mean": 0.09676
+        }
+      },
+      "ranking": [
+        "linear_var",
+        "persistence",
+        "linear_ar",
+        "mean"
+      ],
+      "forecast_evidence": "predicted"
+    }
+  }
+}
