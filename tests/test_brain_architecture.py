@@ -41,8 +41,10 @@ def test_organism_tick_uses_brain_network_coordinator():
     assert 0.1 <= organism.snapshot()["modulation"]["learning_gate"] <= 1.0
     assert 0.0 <= organism.snapshot()["brainstem"]["arousal"] <= 1.0
     assert 0.0 <= organism.snapshot()["brain_support"]["energy"] <= 1.0
+    assert organism.snapshot()["hippocampal_memory"]["count"] == 1
     organism.reset()
     assert organism.snapshot()["brain_architecture"]["activity_retained"] == 0
     assert organism.snapshot()["modulation"]["learning_gate"] == 0.5
     assert organism.snapshot()["brainstem"]["sleep_pressure"] == 0.0
     assert organism.snapshot()["brain_support"]["energy"] == 1.0
+    assert organism.snapshot()["hippocampal_memory"]["count"] == 0
