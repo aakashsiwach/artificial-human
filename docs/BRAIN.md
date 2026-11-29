@@ -302,3 +302,8 @@ These results are a baseline for future mechanisms. No algorithm was changed to 
 The current implementation is a modular computational prototype. It is not a human brain simulation. The following capabilities remain research and implementation work:
 
 This milestone does not implement spiking neurons, synaptic plasticity, a biologically realistic neural network, multimodal vision/hearing, emotional appraisal, homeostatic drives, basal-ganglia-like reinforcement learning, cerebellar motor adaptation, a full autobiographical memory system, or biological sleep stages. These must be researched, specified, implemented, and evaluated as distinct subsystems rather than claimed from an LLM prompt.
+
+
+## Research-to-implementation traceability
+
+Use the [Brain Research Implementation Matrix](BRAIN_RESEARCH_IMPLEMENTATION_MATRIX.md) as the subsystem-by-subsystem register of scientific principles, current source modules, implementation gaps, evidence standards, and release gates. Update it whenever a brain-inspired mechanism is added, materially changed, or evaluated. The matrix is the acceptance checklist for claims that the neural architecture or brain-research translation is complete.
