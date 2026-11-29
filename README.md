@@ -2,7 +2,7 @@
 
 **Artificial Human is an open-source computational artificial-mind research project grounded in human neuroscience and cognitive science.** It explores how explicit neural, memory, learning, prediction, regulation, and action mechanisms can work together as one continuously advancing software organism.
 
-The goal is not to wrap a language model around a database and call it a brain. Source code defines the architecture and initial mechanisms; the active organism keeps bounded live state in process memory. Language models are optional adapters, not the source of the organism's core neural activity.
+The goal is not to wrap a language model around a database and call it a brain. Source code defines the architecture and initial mechanisms; the active organism can use bounded process memory or an opt-in consent-aware SQLite memory substrate. Language models are optional adapters, not the source of the organism's core neural activity.
 
 > **Scientific boundary:** this is an experimental computational model. It is not biological tissue, a complete human brain, a literal human, or evidence of intelligence, sentience, subjective experience, or consciousness. Biological labels describe research questions and hypotheses, not one-to-one anatomical replicas.
 
@@ -24,7 +24,7 @@ The goal is not to wrap a language model around a database and call it a brain. 
 
 The Control Room calls the Render service through a same-origin Vercel /api proxy. The browser does not need a manually entered API URL or bearer token. Owner sign-in is required for private Control Room features; do not publish passwords, session secrets, provider keys, or API tokens.
 
-**Hosting note:** the current Render backend uses the free service plan. Free services can spin down after inactivity, and the process-local organism state is lost on a restart, sleep-related restart, or redeploy. This deployment is not durable storage or a guarantee of always-on neural execution. The Control Room's camera preview is opt-in and local to the browser; captured frames are not uploaded to the API or fed into the organism.
+**Hosting note:** the current Render backend uses the free service plan. The default organism memory mode remains process-local and is lost on restart. An opt-in SQLite backend is available with `ARTIFICIAL_HUMAN_MEMORY_BACKEND=sqlite` and `ARTIFICIAL_HUMAN_DB_PATH` pointing to a private persistent disk; it is not enabled automatically. Free services can spin down, and no deployed persistence claim is valid until the disk and restart behavior are verified. The Control Room's camera preview is opt-in and local to the browser; captured frames are not uploaded to the API or fed into the organism.
 
 Deployment configuration and owner setup are documented in [Control Room and monitoring deployment](docs/MONITORING.md).
 
@@ -36,7 +36,7 @@ Deployment configuration and owner setup are documented in [Control Room and mon
 | Neural substrate | Deterministic leaky-integrate-and-fire (LIF) neurons, excitatory/inhibitory synapses, delayed events, bounded queues, and inspectable spike traces |
 | Development | A 12-neuron developmental LIF program with stage-dependent connectivity, membrane maturation, bounded STDP-inspired plasticity, homeostasis, conduction-delay refinement, and functional pruning |
 | Integration | A continuous organism loop connecting synthetic sensory input, attention, working memory, episodic recall, neural activity, world prediction, action selection, and a simulated body |
-| Memory | Consent-aware, owner-scoped memory interfaces and bounded in-memory stores; optional local semantic embeddings and temporal/hybrid retrieval in the request-oriented cognitive system |
+| Memory | Consent-aware, owner-scoped memory with bounded in-memory default or opt-in SQLite persistence; optional local semantic embeddings and temporal/hybrid retrieval |
 | Evaluation | Deterministic cognitive, neural, developmental, action-selection, adaptive-control, and organism-level benchmarks with fixed seeds and ablations |
 | Self-development | Immutable proposal/evidence contracts plus an opt-in, operator-injected Linux Bubblewrap executor for allowlisted checks; no autonomous source adoption, merge or deployment |
 | Language model | Optional OpenAI-compatible provider adapter; core continuous neural/runtime functions do not require an LLM call |
