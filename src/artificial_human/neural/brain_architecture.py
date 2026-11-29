@@ -45,7 +45,7 @@ class BrainEvent:
             raise ValueError("modality is required")
         if isinstance(self.timestamp, bool) or not isinstance(self.timestamp, int) or self.timestamp < 0:
             raise ValueError("timestamp must be a non-negative integer")
-        if isinstance(self.confidence, bool) or not 0.0 <= self.confidence <= 1.0:
+        if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)) or not 0.0 <= self.confidence <= 1.0:
             raise ValueError("confidence must be in [0, 1]")
         if isinstance(self.feature_count, bool) or not 1 <= self.feature_count <= 64:
             raise ValueError("feature_count must be in [1, 64]")
@@ -65,14 +65,14 @@ _NETWORKS: Final[tuple[NetworkDefinition, ...]] = (
     NetworkDefinition("thalamocortical", "Thalamocortical coordination", ("thalamus", "cortex"), "modality routing and recurrent integration", "population encoder and recurrent LIF substrate"),
     NetworkDefinition("attention_control", "Attention and salience", ("cortex",), "competition and priority selection", "AttentionSystem"),
     NetworkDefinition("executive_working_memory", "Executive and working memory", ("prefrontal_cortex", "cortex"), "goal maintenance and bounded active context", "WorkingMemory and cognitive planner"),
-    NetworkDefinition("hippocampal_memory", "Medial temporal memory", ("hippocampus",), "episodic binding and retrieval", "episodic stores and replay proposals"),
+    NetworkDefinition("hippocampal_memory", "Medial temporal memory", ("hippocampal_formation",), "episodic binding and retrieval", "episodic stores and replay proposals"),
     NetworkDefinition("basal_ganglia_action", "Cortico-basal-ganglia action loop", ("basal_ganglia", "thalamus"), "action valuation and selection", "bounded ActionSelectionCircuit"),
     NetworkDefinition("cerebellar_prediction", "Cerebellar prediction and calibration", ("cerebellum",), "forward prediction and error correction", "adaptive forward controller"),
-    NetworkDefinition("brainstem_arousal", "Brainstem and arousal regulation", ("brainstem", "hypothalamus"), "state and resource regulation", "runtime resource governor; not a neural arousal circuit"),
+    NetworkDefinition("brainstem_arousal", "Brainstem and arousal regulation", ("midbrain", "pons", "medulla", "hypothalamus"), "state and resource regulation", "runtime resource governor; not a neural arousal circuit"),
     NetworkDefinition("affective_valuation", "Affective and motivational valuation", ("amygdala", "hypothalamus"), "salience and reward modulation", "bounded reward and salience signals; no emotion inference"),
     NetworkDefinition("language_social", "Language and social cognition", ("cortex",), "symbolic communication and social context", "optional language provider; not a brain model"),
-    NetworkDefinition("autonomic_interoceptive", "Autonomic and interoceptive regulation", ("hypothalamus", "brainstem"), "internal-state signal integration", "interoceptive event channel; no physiological control"),
-    NetworkDefinition("sleep_consolidation", "Sleep and systems consolidation", ("hippocampus", "cortex"), "replay and memory transformation proposals", "SleepSystem and episodic replay"),
+    NetworkDefinition("autonomic_interoceptive", "Autonomic and interoceptive regulation", ("hypothalamus", "medulla", "pons"), "internal-state signal integration", "interoceptive event channel; no physiological control"),
+    NetworkDefinition("sleep_consolidation", "Sleep and systems consolidation", ("hippocampal_formation", "cortex"), "replay and memory transformation proposals", "SleepSystem and episodic replay"),
 )
 
 _MODALITY_NETWORKS: Final[dict[str, tuple[str, ...]]] = {
@@ -135,6 +135,13 @@ class BrainArchitecture:
             self._activity.append(cycle)
             self._counts[event.modality.casefold()] += 1
             return cycle
+
+    def reset(self) -> None:
+        """Clear bounded activity telemetry without changing network definitions."""
+        with self._lock:
+            self._activity.clear()
+            self._counts.clear()
+            self._sequence = 0
 
     def snapshot(self) -> dict[str, object]:
         with self._lock:
