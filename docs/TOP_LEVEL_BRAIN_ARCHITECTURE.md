@@ -50,3 +50,28 @@ resulting prediction error updates the model through the existing bounded,
 optionally delayed feedback path. Prediction, observation, update status and
 model counters are exposed in the cycle result and snapshot. This remains a
 simulation-only controller; it has no physical actuator interface.
+
+
+## Integrated recurrent cortex and neural replay (research phase)
+
+The organism loop now includes a separate bounded six-neuron recurrent
+thalamocortical/cortical LIF subnetwork. Its relay, excitatory/inhibitory
+populations, association unit and executive feedback produce measurable spikes.
+The resulting bounded attention and memory gates condition sensory selection,
+working-memory salience and hippocampal engram encoding. A coarse cortical
+state also becomes part of the learned action-state representation.
+
+Temporal episodic replay is connected to the same simulation-owned neural
+engrams: after an episode is encoded, the loop records only opaque event IDs in
+a bounded sequence store, replays temporal neighbours, and strengthens matching
+engrams under the loop's explicit synthetic simulation consent. Replay and
+circuit state are visible in tick results and snapshots; reset clears both.
+
+The new circuit includes recurrent-disabled, inhibition-disabled and
+disconnected controls, plus a bounded scaling benchmark. These controls test
+the contribution of computational mechanisms; they do not establish that the
+network reproduces biological thalamocortical or cortical physiology.
+
+See [Integrated Brain Research Phase](INTEGRATED_BRAIN_RESEARCH_PHASE.md) for
+the status of all five requested workstreams and the optional MaleCNS sample
+import procedure.
