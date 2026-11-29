@@ -1,6 +1,24 @@
 """Deterministic, in-memory neural simulation primitives."""
 
-from artificial_human.neural.neuron_taxonomy import (\n    BrainRegion, FunctionalType, StructuralType, Neurotransmitter,\n    PopulationEstimate, NeuronProfile, NeuronTaxonomy,\n    REFERENCE_TOTAL_NEURONS, REGIONAL_POPULATIONS,\n    cortical_chemical_reference, validate_profiles,\n)\n\nfrom artificial_human.neural.adaptive_control import (
+from artificial_human.neural.neuron_taxonomy import (
+    BrainRegion,
+    FunctionalType,
+    StructuralType,
+    Neurotransmitter,
+    PopulationEstimate,
+    NeuronProfile,
+    NeuronTaxonomy,
+    REFERENCE_TOTAL_NEURONS,
+    REGIONAL_POPULATIONS,
+    CHEMICAL_POPULATION_ESTIMATES,
+    FUNCTIONAL_GROUP_DESCRIPTIONS,
+    STRUCTURAL_TYPE_DESCRIPTIONS,
+    NEUROTRANSMITTER_DESCRIPTIONS,
+    cortical_chemical_reference,
+    validate_profiles,
+)
+
+from artificial_human.neural.adaptive_control import (
     AdaptiveControlComparison,
     AdaptiveForwardController,
     ForwardMotorCommand,
