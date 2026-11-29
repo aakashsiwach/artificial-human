@@ -64,7 +64,7 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 
 ## Session 2026-11-29 (continued) — M5 connectome-informed circuits
 
-**Status:** implemented and pushed to main. CI result is recorded below once verified.
+**Status:** on main (`eb08f08`, `d4b93d2`). CI **passed** for `d4b93d2` ([run 46245893090](https://github.com/aakashsiwach/artificial-human/actions/runs/46245893090)).
 
 - **Files:** `src/artificial_human/connectomics/circuit.py`, `fixtures.py` (`fixture_annotations`), `src/artificial_human/cli.py` (`circuit-eval`), `.github/workflows/ci.yml`, `tests/test_connectome_circuit.py`, `docs/CONNECTOME_CIRCUITS.md`, `docs/benchmarks/connectome-circuit-transfer.{md,json}`.
 - **Details:** versioned graph→LIF parameterisation profile with listed assumptions; signs from Phase 4 identity annotations via a named sign map; circuits built from a proofreading-ledger snapshot record the manifest checksum and ledger version; seven control variants plus lesions; deterministic input→hub transfer task on the existing `NeuralSimulation` kernel.
@@ -72,6 +72,16 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 - **Result:** connectome gain 0.92 vs median shuffled 0.48 (2/10 ≥), median random 0.33 (1/10 ≥), fixed-weight 0.91, no-inhibition 0.96, sign-flip 0, lesion c 0. Topology matters (partly by fixture design); contact counts and inhibition barely matter at this size.
 - **Calibration:** weight per contact (36) is the smallest grid value at which all hub cells fire in the connectome variant; the criterion was set before the control comparison.
 - **Limitations:** synthetic graph; fixture-assumed transmitters; shared LIF parameters; no fitted parameters or held-out stimuli yet.
+
+## Session 2026-11-29 (continued) — M6 semantic perception
+
+**Status:** implemented and pushed to main. CI result is recorded below once verified.
+
+- **Files:** `src/artificial_human/perception/{__init__,vision,audio,video,service,benchmark}.py`, `src/artificial_human/cli.py` (`perception-eval`), `.github/workflows/ci.yml`, `tests/test_semantic_perception.py`, `docs/SEMANTIC_PERCEPTION.md`, `docs/benchmarks/semantic-perception.{md,json}`.
+- **Details:** dependency-free baseline encoders (vision: colour-homogeneous proto-objects, attributes, relations, salience focus; audio: silence/tonal/noise segments, pitch, onsets, pluggable ASR defaulting to unavailable; video: sampling, motion, cuts, tracks, events). `PerceptionService` routes every input through the existing consent ledger, adds rate limits, bounded retention, prediction-error salience, consent-scoped episodic memory writes, runtime projection, revocation purge and audiovisual binding.
+- **Tests:** 16 new tests (consent denial, budgets, rate limits, raw-byte audit, memory write/recall/purge, runtime projection, binding, ablations).
+- **Benchmark (eval seeds 1000–1059, run once after freezing):** clean procedural tasks 1.00 across vision/audio/video/binding; pixel-shuffle ablation detection 0.00; majority-count baseline 0.15. Failure modes: vision count 0.13 at pixel noise SD 40; audio frame labels 0.70 and onset F1 0.56 with background noise ≥ 0.02 (fixed silence threshold).
+- **Limitations:** procedural stimuli only; no learned recogniser, ASR model or natural media; not exposed via the HTTP API; no live camera/microphone capture into this service.
 
 ## Next concrete tasks
 
