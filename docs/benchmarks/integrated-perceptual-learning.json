@@ -1,0 +1,37 @@
+{
+  "benchmark": "integrated-perceptual-learning",
+  "pipeline": [
+    "consent",
+    "perception",
+    "attention_focus",
+    "prediction_error_salience",
+    "episodic_memory",
+    "runtime_projection",
+    "complementary_learning",
+    "sleep_replay",
+    "recall"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "train_scenes_per_colour": 3,
+  "heldout_scenes": 32,
+  "delay": 400.0,
+  "results": {
+    "sleep_heldout_immediate": 1.0,
+    "sleep_heldout_delayed": 1.0,
+    "majority_baseline": 0.5,
+    "no_sleep_heldout_immediate": 0.8187,
+    "no_sleep_heldout_delayed": 0.7438
+  },
+  "observations_projected_to_runtime": 880,
+  "episodic_memory_traces_written": 880,
+  "evidence": "predicted",
+  "limitations": [
+    "procedural single-object scenes; colour categories defined by the evaluation; online linear learner"
+  ]
+}

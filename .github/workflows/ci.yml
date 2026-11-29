@@ -55,6 +55,11 @@ jobs:
         run: artificial-human learning-eval --output benchmark-output/complementary-learning.json
       - name: Curriculum graph audit and retrieval evaluation (offline, deterministic)
         run: artificial-human curriculum-eval --output benchmark-output/curriculum-retrieval.json
+      - name: Integrated perceptual learning and measured improvement proposal (offline)
+        if: matrix.python-version == '3.13'
+        run: |
+          artificial-human integration-eval --output benchmark-output/integrated-perceptual-learning.json
+          artificial-human improvement-proposal --base-revision "$GITHUB_SHA" --output benchmark-output/measured-improvement-proposal.json
       - name: Upload offline benchmark reports
         uses: actions/upload-artifact@v4
         with:

@@ -218,6 +218,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Build the provenance-aware curriculum graph, audit coverage and evaluate retrieval",
     )
     curriculum_eval.add_argument("--output", type=Path, help="Write the JSON report to this path")
+    integration = commands.add_parser(
+        "integration-eval",
+        help="Evaluate the perception -> memory -> learning -> recall loop with sleep controls",
+    )
+    integration.add_argument("--output", type=Path, help="Write the JSON report to this path")
+    improvement = commands.add_parser(
+        "improvement-proposal",
+        help="Measure a gap and prepare an unapplied, human-review code proposal",
+    )
+    improvement.add_argument("--output", type=Path, help="Write the JSON report to this path")
+    improvement.add_argument("--repo", type=Path, default=Path("."))
+    improvement.add_argument("--base-revision", help="40-character commit SHA (default: HEAD)")
 
     prenatal = commands.add_parser(
         "prenatal", help="Run the in-memory prenatal developmental simulation"
@@ -450,7 +462,43 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _learning_eval(args)
     elif args.command == "curriculum-eval":
         return _curriculum_eval(args)
+    elif args.command == "integration-eval":
+        from artificial_human.learning.perceptual_learning import run_integration_eval
+
+        return _write_report(run_integration_eval(), args.output)
+    elif args.command == "improvement-proposal":
+        from artificial_human.development.measured_improvement import build_noise_floor_proposal
+
+        revision = args.base_revision or _head_revision(args.repo)
+        return _write_report(build_noise_floor_proposal(args.repo, revision), args.output)
     return 0
+
+
+def _write_report(report: dict[str, object], output: Path | None) -> int:
+    text = json.dumps(report, indent=2)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text + NEWLINE, encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
+def _head_revision(repo: Path) -> str:
+    """Resolve HEAD from .git without running a shell."""
+    git = repo / ".git"
+    head = (git / "HEAD").read_text(encoding="utf-8").strip()
+    if not head.startswith("ref: "):
+        return head
+    ref = head[5:]
+    ref_file = git / ref
+    if ref_file.exists():
+        return ref_file.read_text(encoding="utf-8").strip()
+    packed = git / "packed-refs"
+    for line in packed.read_text(encoding="utf-8").splitlines():
+        if line.endswith(" " + ref):
+            return line.split()[0]
+    raise ValueError("cannot resolve HEAD revision")
 
 
 def _curriculum_eval(args: argparse.Namespace) -> int:
