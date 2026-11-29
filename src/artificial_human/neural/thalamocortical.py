@@ -223,3 +223,37 @@ def run_cortical_ablation_comparison(
             "simulation_steps": circuit.simulation.step_index,
         })
     return tuple(reports)
+
+
+def run_cortical_scaling_benchmark(
+    *, cycle_counts: tuple[int, ...] = (10, 100, 500)
+) -> tuple[dict[str, Any], ...]:
+    """Measure wall time and peak traced allocation at bounded network workloads."""
+    import time
+    import tracemalloc
+
+    if not cycle_counts or len(cycle_counts) > 8 or any(
+        isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 10_000
+        for value in cycle_counts
+    ):
+        raise ValueError("cycle_counts must contain 1..8 workloads in [1, 10000]")
+    reports: list[dict[str, Any]] = []
+    for count in cycle_counts:
+        circuit = ThalamocorticalCircuit()
+        tracemalloc.start()
+        started = time.perf_counter()
+        for index in range(count):
+            circuit.process((0.8, 0.4, 0.2), gain=1.0 if index % 2 == 0 else 0.7)
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        _, peak_bytes = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        reports.append({
+            "cycles": count,
+            "simulation_steps": circuit.simulation.step_index,
+            "neurons": len(circuit.simulation.neurons),
+            "synapses": len(circuit.simulation.synapses),
+            "total_spikes": circuit.total_spikes,
+            "elapsed_ms": round(elapsed_ms, 3),
+            "peak_traced_bytes": peak_bytes,
+        })
+    return tuple(reports)
