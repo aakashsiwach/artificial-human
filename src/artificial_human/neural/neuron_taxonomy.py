@@ -83,6 +83,42 @@ REGIONAL_POPULATIONS: Final[tuple[PopulationEstimate, ...]] = (
 )
 
 
+# Qualitative definitions deliberately avoid unsupported whole-nervous-system shares.
+FUNCTIONAL_GROUP_DESCRIPTIONS: Final[dict[FunctionalType, str]] = {
+    FunctionalType.INTERNEURON: "Local CNS processing and connections between neurons.",
+    FunctionalType.SENSORY_AFFERENT: "Carries receptor information toward the CNS.",
+    FunctionalType.MOTOR_EFFERENT: "Carries CNS commands toward muscles or glands.",
+    FunctionalType.PROJECTION_NEURON: "Projects to another brain or spinal-cord region; may be excitatory or inhibitory.",
+    FunctionalType.NEUROMODULATORY: "Modulates circuit activity, often through diffuse projections.",
+}
+
+STRUCTURAL_TYPE_DESCRIPTIONS: Final[dict[StructuralType, str]] = {
+    StructuralType.MULTIPOLAR: "One axon and multiple dendrites; common in the human CNS.",
+    StructuralType.BIPOLAR: "One axon and one dendrite; found in specialized sensory pathways.",
+    StructuralType.PSEUDOUNIPOLAR: "One process that bifurcates; typical of many primary sensory neurons.",
+    StructuralType.UNIPOLAR: "A single process; uncommon in mature humans and seen during development.",
+}
+
+CHEMICAL_POPULATION_ESTIMATES: Final[tuple[PopulationEstimate, ...]] = (
+    PopulationEstimate(
+        "dopaminergic_midbrain_neurons", 500_000, "neurons", "human midbrain",
+        lower_bound=400_000, upper_bound=600_000,
+        evidence_note="Approximate range; midpoint stored as estimate, not an exact census.",
+    ),
+)
+
+NEUROTRANSMITTER_DESCRIPTIONS: Final[dict[Neurotransmitter, str]] = {
+    Neurotransmitter.GLUTAMATE: "Major excitatory transmitter; cortical share reference is scoped separately.",
+    Neurotransmitter.GABA: "Major inhibitory transmitter; cortical share reference is scoped separately.",
+    Neurotransmitter.DOPAMINE: "Involved in reward, motivation and movement; many neurons are in midbrain nuclei.",
+    Neurotransmitter.SEROTONIN: "Involved in mood, sleep and appetite; cell bodies cluster in brainstem raphe nuclei.",
+    Neurotransmitter.ACETYLCHOLINE: "Involved in muscle activation, attention and memory.",
+    Neurotransmitter.NOREPINEPHRINE: "Involved in alertness and stress responses; locus coeruleus is a major source.",
+    Neurotransmitter.GLYCINE: "An important inhibitory transmitter, especially in spinal cord and brainstem.",
+    Neurotransmitter.OTHER: "Other or not-yet-specified chemical phenotypes.",
+}
+
+
 @dataclass(frozen=True, slots=True)
 class NeuronProfile:
     neuron_id: str
@@ -147,12 +183,16 @@ class NeuronTaxonomy:
     def reference_counts_by_axis() -> dict[str, object]:
         return {
             "brain_region": REGIONAL_POPULATIONS,
+            "chemical_population_estimates": CHEMICAL_POPULATION_ESTIMATES,
             "functional": {
                 item.value: None for item in FunctionalType
             },
             "structural": {item.value: None for item in StructuralType},
             "neurotransmitter": {item.value: None for item in Neurotransmitter},
-            "note": "Unknown global counts remain None; no unsupported percentages are fabricated.",
+            "functional_descriptions": FUNCTIONAL_GROUP_DESCRIPTIONS,
+            "structural_descriptions": STRUCTURAL_TYPE_DESCRIPTIONS,
+            "neurotransmitter_descriptions": NEUROTRANSMITTER_DESCRIPTIONS,
+            "note": "Unknown global counts remain None; the frequently repeated >99% interneuron claim is not treated as a validated whole-CNS estimate because its denominator and taxonomy vary.",
         }
 
 
