@@ -313,7 +313,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         }
         auth_public = (request.method, request.url.path) in auth_public_routes
         monitor_route = request.method == "GET" and request.url.path in {
-            "/monitor/overview", "/monitor/neural",
+            "/monitor/overview", "/monitor/neural", "/organism/capabilities",
         }
         interactive_enabled = os.getenv("ARTIFICIAL_HUMAN_INTERACTIVE_MODE", "").lower() in {
             "1", "true", "yes",

@@ -176,3 +176,21 @@ def test_public_control_room_requires_cookie_or_legacy_bearer(
         headers={"Authorization": "Bearer legacy-private-token"},
     )
     assert legacy.status_code == 200
+
+
+def test_capability_registry_requires_owner_session_in_monitor_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    password = configure_auth(monkeypatch)
+    monkeypatch.setenv("ARTIFICIAL_HUMAN_MONITOR_ONLY", "true")
+    client = TestClient(create_app(ArtificialOrganism(owner_id="cap-owner", brain_provider=None)),
+                        base_url="https://control.example")
+    assert client.get("/organism/capabilities").status_code == 401
+    login = client.post("/auth/password", headers={"Origin": "https://control.example"},
+                        json={"username": "aakash", "password": password})
+    assert login.status_code == 200
+    response = client.get("/organism/capabilities")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["persistence"]["mode"] == "volatile"
+    assert set(body["claims"].values()) == {False}

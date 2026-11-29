@@ -723,6 +723,41 @@
   let refreshInFlight = false;
   let retryTimer = 0;
   let retryDelay = 5000;
+  const capabilityGrid = byId("capability-grid");
+  const capabilityState = byId("capability-state");
+  const capabilityPersistence = byId("capability-persistence");
+  const capabilityCardClass = {active: "", partial: "partial", experimental: "partial", dormant: "dormant"};
+  const renderCapabilities = (payload) => {
+    const items = Array.isArray(payload.capabilities) ? payload.capabilities : [];
+    const persistence = payload.persistence || {};
+    capabilityPersistence.textContent = "PERSISTENCE " + pretty(persistence.mode).toUpperCase();
+    capabilityGrid.replaceChildren(...items.map((item) => {
+      const card = safeNode("article", ("module-card " + (capabilityCardClass[item.status] ?? "dormant")).trim());
+      card.append(safeNode("span", "module-indicator"));
+      const copy = safeNode("div", "module-copy");
+      copy.append(safeNode("b", "", item.title), safeNode("p", "", item.limitation));
+      const meta = safeNode("div", "module-meta");
+      meta.append(
+        safeNode("span", "", pretty(item.status).toUpperCase()),
+        safeNode("span", "", pretty(item.evidence).toUpperCase()),
+        safeNode("span", "", pretty(item.persistence).toUpperCase()),
+        safeNode("span", "", item.in_live_runtime ? "IN LIVE LOOP" : "OFFLINE MODULE"),
+      );
+      if (item.evaluation) meta.append(safeNode("span", "", item.evaluation));
+      copy.append(meta);
+      card.append(copy);
+      return card;
+    }));
+    const counts = items.reduce((acc, item) => ({...acc, [item.status]: (acc[item.status] || 0) + 1}), {});
+    capabilityState.textContent = Object.entries(counts).map(([key, value]) => value + " " + key).join(" · ") || "No capabilities reported.";
+  };
+  const loadCapabilities = async () => {
+    const response = await apiFetch("/organism/capabilities");
+    const payload = await responsePayload(response);
+    if (!response.ok) throw new Error(payload.detail || "Capability registry returned HTTP " + response.status + ".");
+    renderCapabilities(payload);
+  };
+
   const refresh = async (includeProviderStatus = false) => {
     if (!activeSession || refreshInFlight) return;
     window.clearTimeout(retryTimer);
@@ -741,6 +776,9 @@
       render(payload);
       setNotice("");
       retryDelay = 5000;
+      loadCapabilities().catch((error) => {
+        capabilityState.textContent = error instanceof Error ? error.message : "Unable to load the capability registry.";
+      });
     } catch (error) {
       // The free backend sleeps when idle and needs about a minute to wake up.
       // Retry with backoff instead of leaving the dashboard empty.
