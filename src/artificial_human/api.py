@@ -289,7 +289,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     account_store: AccountStore | None = None
     if public_deployment:
         account_secret = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_ENCRYPTION_KEY", "") or os.getenv("ARTIFICIAL_HUMAN_AUTH_SESSION_SECRET", "")
-        account_path = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_DB_PATH", "/var/data/artificial-human-accounts.sqlite3")
+        account_path = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_DB_PATH", ".artificial-human/accounts.sqlite3")
         account_store = AccountStore(account_path, account_secret)
     app = FastAPI(
         title="Artificial Human",
@@ -340,7 +340,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "1", "true", "yes",
         }
         interactive_route = interactive_enabled and (
-            (request.method == "GET" and request.url.path == "/brain/status")
+            (request.method in {"GET", "PUT"} and request.url.path == "/settings/provider")
+            or (request.method == "GET" and request.url.path == "/brain/status")
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
             or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
