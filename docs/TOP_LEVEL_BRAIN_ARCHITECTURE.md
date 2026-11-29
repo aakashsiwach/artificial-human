@@ -14,6 +14,8 @@
 - Typed inter-network messages travel through a bounded, one-cycle-delayed queue with explicit delivery sequencing and dropped-message accounting under backpressure.
 - A smoothed, bounded global modulation controller tracks reward-prediction error, surprise, uncertainty and salience; its learning gate modulates action-policy updates and its attention gain modulates sensory salience.
 - Brainstem-inspired arousal/vigilance/sleep-pressure state and a finite support-budget controller (energy, oxygen, perfusion and buffering) are updated in every organism cycle and exposed in snapshots. These are explicit simulation abstractions, not physiological models.
+- A bounded cross-tick multisensory evidence window fuses recent vision, audition, touch, proprioception and interoception estimates through the existing reliability- and common-cause-aware integrator; stale cues expire after two timestamp units.
+- Global learning modulation now gates synaptic plasticity during both sensory-driven LIF experience and recurrent propagation, in addition to gating action-policy learning.
 
 ## Important interpretation
 
@@ -24,10 +26,10 @@ Anatomical structures are taken from the versioned local atlas. The atlas is str
 ## Next implementation work within this architecture
 
 1. Extend delayed inter-network queues with cancellation, priority policies, modality synchronization and recurrent-cycle stability controls.
-2. Connect modality-specific sensory encoders to their corresponding pathways while preserving permission, provenance, uncertainty and raw-media privacy boundaries.
+2. Expand modality-specific sensory encoders and permission/provenance contracts across all live input adapters; the organism numeric-event path now performs bounded cross-tick cue fusion.
 3. Add recurrent thalamocortical and cortico-cortical subnetworks with measurable delay, excitation/inhibition, ablation and stability tests.
-4. Extend the bounded modulation controller into plasticity and sleep scheduling, and evaluate its gains against fixed-gain and no-modulation baselines; do not label these as dopamine/serotonin biology without validated mechanisms.
-5. Connect hippocampal pattern separation/completion, replay and cortical semantic consolidation with interference and delayed-recall evaluations.
+4. Extend modulation into sleep scheduling and compare fixed-gain/no-modulation baselines; do not label computational control signals as dopamine/serotonin biology.
+5. Extend hippocampal pattern separation/completion into replay and cortical semantic consolidation with interference and delayed-recall evaluations.
 6. Expand motor, cerebellar and basal-ganglia pathways using closed-loop simulated tasks and held-out dynamics.
 7. Expand brainstem/autonomic and interoceptive computational models with circadian and sleep-stage experiments; no physical actuation or medical inference.
 8. Validate glial/vascular/metabolic support abstractions against explicit resource-constrained baselines and measurable coupling.
