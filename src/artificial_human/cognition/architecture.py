@@ -353,33 +353,34 @@ class CognitiveArchitecture:
         # graph; this durable graph provides one-hop recall after restart.
         repository = self.learning.repository
         direct_records = {item.memory.id: item.memory for item in retrieved}
-        for index, first_id in enumerate(direct_memory_ids):
-            first_record = direct_records[first_id]
-            for second_id in direct_memory_ids[index + 1:]:
-                second_record = direct_records[second_id]
-                if first_record.consent_id != second_record.consent_id:
-                    continue
-                if (first_id, second_id) in contradictions or (second_id, first_id) in contradictions:
-                    continue
-                repository.associate(
-                    owner_id, first_id, second_id, relation="co_retrieved",
-                    strength=0.08, context_id=association_context_id,
-                    consent_id=first_record.consent_id,
-                )
         persistent_activations: dict[str, float] = {}
-        for direct_id in direct_memory_ids:
-            for edge in repository.associations(
-                owner_id, memory_id=direct_id,
-                context_id=association_context_id, limit=100,
-            ):
-                other_id = (
-                    edge.to_memory_id if edge.from_memory_id == direct_id
-                    else edge.from_memory_id
-                )
-                if other_id not in direct_ids:
-                    persistent_activations[other_id] = max(
-                        persistent_activations.get(other_id, 0.0), edge.strength
+        if not association_context_id.startswith("request-"):
+            for index, first_id in enumerate(direct_memory_ids):
+                first_record = direct_records[first_id]
+                for second_id in direct_memory_ids[index + 1:]:
+                    second_record = direct_records[second_id]
+                    if first_record.consent_id != second_record.consent_id:
+                        continue
+                    if (first_id, second_id) in contradictions or (second_id, first_id) in contradictions:
+                        continue
+                    repository.associate(
+                        owner_id, first_id, second_id, relation="co_retrieved",
+                        strength=0.08, context_id=association_context_id,
+                        consent_id=first_record.consent_id,
                     )
+            for direct_id in direct_memory_ids:
+                for edge in repository.associations(
+                    owner_id, memory_id=direct_id,
+                    context_id=association_context_id, limit=100,
+                ):
+                    other_id = (
+                        edge.to_memory_id if edge.from_memory_id == direct_id
+                        else edge.from_memory_id
+                    )
+                    if other_id not in direct_ids:
+                        persistent_activations[other_id] = max(
+                            persistent_activations.get(other_id, 0.0), edge.strength
+                        )
         associated = list(self.relational_memory.activate(
             direct_memory_ids,
             context_id=association_context_id,
