@@ -237,8 +237,10 @@ class CallableSpeechRecognizer:
         if not samples or isinstance(sample_rate_hz, bool) or sample_rate_hz < 1:
             raise ValueError("speech recognition requires samples and a positive sample rate")
         result = self.transcribe_fn(samples, sample_rate_hz)
-        if result is None or not result.strip():
+        if result is None:
             return Transcript("unavailable", None, self.name)
         if not isinstance(result, str) or len(result) > self.max_characters:
             raise ValueError("speech provider returned an invalid or oversized transcript")
+        if not result.strip():
+            return Transcript("unavailable", None, self.name)
         return Transcript("ok", result.strip(), self.name)
