@@ -1,0 +1,51 @@
+# Implementation progress ledger
+
+This ledger records verified work against the [connectomics implementation roadmap](CONNECTOMICS_IMPLEMENTATION_ROADMAP.md) and the [main roadmap](ROADMAP.md). It separates what is **on main**, what is **local only** and what is **proposed**. A local test run does not prove that CI passed or that a deployment happened.
+
+## Runtime contract reconciliation
+
+The execution brief asks for SQLite persistence "where explicitly configured". The charter and roadmap say the active runtime is RAM-only. Both hold with the existing design: SQLite stays an explicit, opt-in legacy backend (`ARTIFICIAL_HUMAN_MEMORY_BACKEND=sqlite`), and public deployments are forced to memory. New subsystems (connectomics) are RAM-only. A durable database is not being added to the active runtime.
+
+## Session 2026-11-29
+
+### Audit findings
+
+- Main at `f11b544` was clean. The baseline suite passed locally: 568 passed, with 1 skip for the Linux-only Bubblewrap test.
+- `origin/docs/google-connectomics-research-dossier` (research dossier plus connectomics roadmap, PR #95 into that branch) had not been merged into main.
+- `origin/feat/synthetic-neuron-morphology` had not been merged and had a Ruff `UP037` failure.
+- `render.yaml` uses `plan: free` and has no `disk:` block. Render free web services cannot attach persistent disks, so the deployed backend is volatile. The live `/health` returned `ok`. Render dashboard verification is **blocked** until the owner selects a Render workspace for the MCP connector.
+- The GitHub CLI (`gh`) is not installed locally and the GitHub MCP connection failed, so CI status for pushes must be checked on github.com.
+
+### M0 — Persistence honesty — **done locally, pushed to main (see commit below)**
+
+- **Files:** `src/artificial_human/organism.py`, `tests/test_durable_organism_memory.py`, `tests/test_in_memory_runtime.py`.
+- **Change:** a new `ArtificialOrganism.persistence_status()` is exposed as `status()["runtime"]["persistence"]`. A SQLite path alone now reports `file_backed_unverified`. It reports `durable` only when the database is inside an operator-declared, writable `ARTIFICIAL_HUMAN_PERSISTENT_VOLUME` and its schema version can be read. `systems.storage` no longer claims `sqlite_restart_persistent` without that check.
+- **Tests:** volatile mode reported as volatile; public deployment forces volatile; a path alone is not durable; a path outside the declared volume is not durable; a declared-volume database is durable and a memory survives organism re-creation.
+- **Limitation:** an in-process check cannot prove that a host volume survives redeploys. This is an operator declaration plus local checks.
+
+### M1/M2 — Connectomics provenance and structural graph — **done locally, pushed to main**
+
+- **Files:** `src/artificial_human/connectomics/{__init__,provenance,models,manifest,repository,graph,fixtures}.py`, `src/artificial_human/cli.py`, `tests/test_connectomics.py`, `docs/CONNECTOMICS_DATA_FOUNDATION.md`.
+- **Details:** see [Connectomics data foundation](CONNECTOMICS_DATA_FOUNDATION.md).
+- **Tests:** 30 connectomics tests (provenance, manifest rejection, idempotent/atomic/cancellable import, budgets, audit, specimen isolation, graph queries with known answers, CLI).
+- **Limitation:** only the synthetic fixture has been imported. No real dataset has been ingested or licence-reviewed yet.
+
+### Merged research branches
+
+- Connectomics dossier, structure/activity research and implementation roadmap (docs only).
+- Synthetic neuron morphology baseline, with its Ruff failure fixed. It is labelled synthetic and is not MoGen.
+
+### Verification (local, Windows, Python 3.12.10)
+
+- `ruff check .`: pass
+- `mypy src`: pass (124 files)
+- `pytest`: 611 passed, 1 skipped (Linux-only Bubblewrap)
+- CI on GitHub: **not yet verified** at the time of writing. Check the Actions run for the pushed commit.
+- Deployment: Render auto-deploys on passing checks (`autoDeployTrigger: checksPass`). The deployed SHA has **not** been verified.
+
+## Next concrete tasks
+
+1. Confirm CI is green for the pushed main commit, and the Render deployed SHA (needs the workspace selection).
+2. M3: activity time-series contract plus persistence/mean/linear-AR forecasting baselines with strict temporal splits, on a synthetic fixture first.
+3. M4: versioned proofreading/annotation ledger (split, merge, partner correction, reversal) on top of `Provenance`.
+4. Choose and licence-review a small real extract (FlyWire/MaleCNS via neuPrint) for the first `observed`/`predicted` import.
