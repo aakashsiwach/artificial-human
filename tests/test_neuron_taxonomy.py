@@ -10,6 +10,7 @@ from artificial_human.neural.neuron_taxonomy import (
     NeuronTaxonomy,
     PopulationEstimate,
     StructuralType,
+    CHEMICAL_POPULATION_ESTIMATES,
     cortical_chemical_reference,
     validate_profiles,
 )

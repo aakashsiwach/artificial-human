@@ -12,7 +12,6 @@ import json
 import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Iterable
 from uuid import uuid4
 
 
@@ -54,7 +53,7 @@ class AdaptiveWeight:
     observations: int = 0
     alpha: float = 0.1
 
-    def update(self, reward: float) -> "AdaptiveWeight":
+    def update(self, reward: float) -> AdaptiveWeight:
         _finite(reward, "reward")
         _finite(self.alpha, "alpha")
         if not 0 < self.alpha <= 1 or not 0 <= self.value <= 1:

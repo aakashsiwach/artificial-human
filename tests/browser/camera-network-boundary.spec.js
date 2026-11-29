@@ -31,7 +31,7 @@ await page.route("**/api/**", async (route) => {
   apiRequests.push({ method: request.method(), path, body, headers: request.headers() });
 
   if (path === "/auth/session") {
-    return route.fulfill({ json: { authenticated: true, username: "browser-test", passkey_registered: false } });
+    return route.fulfill({ json: { authenticated: false, username: null, passkey_registered: false } });
   }
   if (path.startsWith("/brain/sessions/")) {
     return route.fulfill({ json: { session_found: false, turns: [] } });
@@ -73,6 +73,12 @@ try {
   assert.equal(await page.locator("#camera-preview").isVisible(), false);
   assert.equal(await page.evaluate(() => window.__cameraRequestCount), 0,
     "camera must not be requested on page load");
+
+  // Sign in through the public UI before exercising the authenticated composer.
+  await page.locator("#public-sign-in").click();
+  await page.locator("#login-username").fill("browser-test");
+  await page.locator("#login-password").fill("test-password");
+  await page.locator("#account-submit").click();
 
   // ChatGPT-style composer: Enter sends, the reply renders in the log.
   await page.locator("#chat-input").waitFor({ state: "visible" });
