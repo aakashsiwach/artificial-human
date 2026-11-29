@@ -12,6 +12,11 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 const apiRequests = [];
+const browserErrors = [];
+page.on("pageerror", (error) => browserErrors.push(error.message));
+page.on("console", (message) => {
+  if (message.type() === "error") browserErrors.push(message.text());
+});
 let cameraRequests = 0;
 
 await page.addInitScript(() => {
@@ -83,7 +88,19 @@ try {
   await page.locator("#login-username").fill("browser-test");
   await page.locator("#login-password").fill("test-password");
   await page.locator("#login-form button[type='submit']").click();
-  await page.waitForFunction(() => !document.querySelector("#dashboard").hidden);
+  try {
+    await page.waitForFunction(() => !document.querySelector("#dashboard").hidden, { timeout: 5000 });
+  } catch {
+    const diagnostic = await page.evaluate(() => ({
+      dashboardHidden: document.querySelector("#dashboard")?.hidden,
+      loginError: document.querySelector("#connection-error")?.textContent,
+      loginPanelHidden: document.querySelector("#login-panel")?.hidden,
+    }));
+    throw new Error(
+      `Authentication did not open dashboard: ${JSON.stringify(diagnostic)}; ` +
+      `apiRequests=${JSON.stringify(apiRequests)}; browserErrors=${JSON.stringify(browserErrors)}`
+    );
+  }
 
   // ChatGPT-style composer: Enter sends, the reply renders in the log.
   await page.locator("#chat-input").waitFor({ state: "visible" });
