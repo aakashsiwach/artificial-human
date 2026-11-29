@@ -4,7 +4,14 @@
 
 This layer intentionally contains no cognition, learning, neural dynamics, or behaviour. It represents anatomical structures and known large-scale relationships as typed, stable, inspectable data. Later BIOS/OS-like layers may refer to these IDs without redefining anatomy.
 
-## Nervous-system root and developmental top-to-bottom hierarchy\n\n- **Nervous system**\n  - **Central nervous system (CNS):** brain and spinal cord. The spinal cord is a CNS structure, but not a brain division.\n  - **Peripheral nervous system (PNS):** cranial and spinal nerves, peripheral ganglia and sensory endings. Its major functional groupings include somatic and autonomic systems; autonomic organization includes sympathetic, parasympathetic and enteric components.\n- **Brain** (within CNS)\n\n## Developmental top-to-bottom hierarchy
+## Nervous-system root and developmental top-to-bottom hierarchy
+
+- **Nervous system**
+  - **Central nervous system (CNS):** brain and spinal cord. The spinal cord is a CNS structure, but not a brain division.
+  - **Peripheral nervous system (PNS):** cranial and spinal nerves, peripheral ganglia and sensory endings. Its major functional groupings include somatic and autonomic systems; autonomic organization includes sympathetic, parasympathetic and enteric components.
+- **Brain** (within CNS)
+
+## Developmental top-to-bottom hierarchy
 
 - **Forebrain / prosencephalon**
   - **Telencephalon:** cerebral hemispheres, cerebral cortex and lobes, insula, limbic lobe, basal nuclei, hippocampal formation, amygdala, septal nuclei and cerebral white matter.
