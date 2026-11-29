@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from artificial_human.core.models import MemoryKind
 from artificial_human.knowledge.profile_loader import ProfileChunk, load_profile, profile_chunks
@@ -35,85 +34,39 @@ def _kind_for(chunk: ProfileChunk) -> MemoryKind:
 
 def assimilate_profile(
     organism: ArtificialOrganism,
-    profile_path: str | Path,
     *,
-    consent_id: str,
+    source_path: str | Path,
+    owner_id: str,
+    explicit_consent: bool,
 ) -> AssimilationReport:
-    """Learn profile facts into the live organism, requiring existing owner consent.
+    """Incrementally assimilate a profile using the owner's explicit consent."""
+    if not explicit_consent:
+        raise ConsentRequiredError("explicit owner consent is required for profile assimilation")
+    if not owner_id.strip():
+        raise ValueError("owner_id is required")
 
-    Stable chunk IDs make repeated imports idempotent within the current memory
-    lifetime. A changed chunk supersedes its previous representation. The source
-    JSON is never used as a retrieval backend.
-    """
-    owner_id = organism.owner_id
-    if not consent_id.strip():
-        raise ConsentRequiredError("An explicit personal_memory consent_id is required")
-    profile = load_profile(profile_path)
+    profile = load_profile(source_path)
     chunks = profile_chunks(profile)
-
-    # Validate consent before doing any work; repository writes enforce it again.
-    if not organism.memory.has_active_consent(owner_id, "personal_memory"):
-        raise ConsentRequiredError("Active personal_memory consent is required")
-    organism.memory._consent(owner_id, consent_id, "personal_memory")
-
-    existing = organism.memory.iter_visible(owner_id)
-    by_chunk = {
-        str(item.metadata.get("profile_chunk_id")): item
-        for item in existing
-        if item.metadata.get("profile_id") == profile["profile_id"]
-        and item.metadata.get("profile_chunk_id")
-    }
-
-    assimilated = unchanged = indexed = index_skipped = 0
+    assimilated = unchanged = indexed = skipped = 0
     memory_ids: list[str] = []
-    for chunk in chunks:
-        previous = by_chunk.get(chunk.chunk_id)
-        if previous and previous.metadata.get("content_hash") == chunk.content_hash:
-            unchanged += 1
-            memory_ids.append(previous.id)
-            continue
 
-        metadata = {
-            **chunk.metadata,
-            "profile_chunk_id": chunk.chunk_id,
-            "content_hash": chunk.content_hash,
-            "memory_role": "learned_owner_knowledge",
-            "retrieval_policy": "associative_contextual",
-        }
-        if previous:
-            record, _link, outcome = organism.long_term_memory.supersede(
-                owner_id=owner_id,
-                memory_id=previous.id,
-                kind=_kind_for(chunk),
-                content=chunk.content,
-                source=f"profile_assimilation:{chunk.source}",
-                consent_id=consent_id,
-                metadata=metadata,
-                epistemic_status="asserted",
-                note="Owner profile chunk updated; prior representation retained as history.",
-            )
+    for chunk in chunks:
+        outcome = organism.remember(
+            chunk.content,
+            owner_id=owner_id,
+            kind=_kind_for(chunk),
+            source=f"profile:{chunk.category}:{chunk.key}",
+            consent=True,
+            metadata={"profile_category": chunk.category, "profile_key": chunk.key},
+        )
+        memory_ids.append(outcome.memory_id)
+        if outcome.created:
+            assimilated += 1
         else:
-            record, outcome = organism.long_term_memory.add(
-                owner_id=owner_id,
-                kind=_kind_for(chunk),
-                content=chunk.content,
-                source=f"profile_assimilation:{chunk.source}",
-                consent_id=consent_id,
-                fact_key=f"profile.{chunk.category}.{chunk.chunk_id}",
-                epistemic_status="asserted",
-                metadata=metadata,
-            )
-        assimilated += 1
-        memory_ids.append(record.id)
-        if outcome.status == "indexed":
+            unchanged += 1
+        if outcome.indexed:
             indexed += 1
         else:
-            index_skipped += 1
+            skipped += 1
 
-    return AssimilationReport(
-        assimilated=assimilated,
-        unchanged=unchanged,
-        indexed=indexed,
-        index_skipped_or_failed=index_skipped,
-        memory_ids=tuple(memory_ids),
-    )
+    return AssimilationReport(assimilated, unchanged, indexed, skipped, tuple(memory_ids))
