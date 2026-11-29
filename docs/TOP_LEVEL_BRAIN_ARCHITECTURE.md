@@ -11,7 +11,7 @@
 - Modality-to-network routing for vision, audition, touch, proprioception, interoception, memory, sleep and language.
 - Bounded activity history, event counters, uncertainty metadata, and a reset operation.
 - Per-cycle network routing is returned in the organism tick result and included in its snapshot.
-- Typed inter-network messages connect active candidate networks through an explicit, bounded routing graph.
+- Typed inter-network messages travel through a bounded, one-cycle-delayed queue with explicit delivery sequencing and dropped-message accounting under backpressure.
 - A smoothed, bounded global modulation controller tracks reward-prediction error, surprise, uncertainty and salience; its learning gate modulates action-policy updates and its attention gain modulates sensory salience.
 
 ## Important interpretation
@@ -22,7 +22,7 @@ Anatomical structures are taken from the versioned local atlas. The atlas is str
 
 ## Next implementation work within this architecture
 
-1. Turn typed inter-network messages into bounded, delayed queues with explicit delivery, backpressure, cancellation and recurrent-cycle semantics.
+1. Extend delayed inter-network queues with cancellation, priority policies, modality synchronization and recurrent-cycle stability controls.
 2. Connect modality-specific sensory encoders to their corresponding pathways while preserving permission, provenance, uncertainty and raw-media privacy boundaries.
 3. Add recurrent thalamocortical and cortico-cortical subnetworks with measurable delay, excitation/inhibition, ablation and stability tests.
 4. Extend the bounded modulation controller into plasticity and sleep scheduling, and evaluate its gains against fixed-gain and no-modulation baselines; do not label these as dopamine/serotonin biology without validated mechanisms.
