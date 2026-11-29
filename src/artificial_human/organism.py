@@ -117,6 +117,56 @@ class ArtificialOrganism:
         self.sleep.clear_owner(self.owner_id)
         self.schema_extraction.clear_owner(self.owner_id)
 
+    def persistence_status(self) -> dict[str, Any]:
+        """Report persistence honestly.
+
+        A SQLite file is only *file-backed*. It counts as durable across
+        redeploys only when the operator declares a mounted persistent volume
+        (``ARTIFICIAL_HUMAN_PERSISTENT_VOLUME``) and the database lives inside
+        it. Ephemeral host filesystems (e.g. Render free-tier instances, which
+        cannot attach disks) lose such files on redeploy or restart.
+        """
+        if self.volatile_runtime:
+            return {
+                "mode": "volatile",
+                "backend": "memory",
+                "survives_process_restart": False,
+                "survives_redeploy": False,
+                "durability_verified": False,
+                "reason": "bounded in-process memory; restart resets state",
+            }
+        path = Path(str(getattr(self.memory, "path", ""))).resolve()
+        volume_setting = os.getenv("ARTIFICIAL_HUMAN_PERSISTENT_VOLUME", "").strip()
+        volume = Path(volume_setting).resolve() if volume_setting else None
+        inside_volume = volume is not None and volume.is_dir() and path.is_relative_to(volume)
+        writable = path.parent.is_dir() and os.access(path.parent, os.W_OK)
+        schema_version: int | None = None
+        schema_reader = getattr(self.memory, "schema_version", None)
+        if callable(schema_reader):
+            try:
+                schema_version = int(schema_reader())
+            except Exception:  # report, never crash status
+                schema_version = None
+        verified = bool(inside_volume and writable and schema_version is not None)
+        return {
+            "mode": "durable" if verified else "file_backed_unverified",
+            "backend": "sqlite",
+            "database_path": str(path),
+            "declared_persistent_volume": str(volume) if volume else None,
+            "inside_declared_volume": inside_volume,
+            "directory_writable": writable,
+            "schema_version": schema_version,
+            "survives_process_restart": writable,
+            "survives_redeploy": verified,
+            "durability_verified": verified,
+            "reason": (
+                "database is inside a declared, writable persistent volume"
+                if verified
+                else "no declared persistent volume contains the database; "
+                "the file may be lost on redeploy"
+            ),
+        }
+
     def reasoning_status(self) -> dict[str, object]:
         if isinstance(self.chat_provider, OpenAICompatibleProvider):
             provider_status = self.chat_provider.status()
@@ -132,6 +182,7 @@ class ArtificialOrganism:
 
     def status(self) -> dict[str, Any]:
         reasoning = self.reasoning_status()
+        persistence = self.persistence_status()
         return {
             "name": "Artificial Human",
             "version": __version__,
@@ -141,7 +192,13 @@ class ArtificialOrganism:
                 "brain": "cognitive_cycle_ready" if reasoning["configured"] else "cognitive_cycle_ready_provider_not_configured",
                 "identity": "ready",
                 "memory": "durable_sqlite_consent_scoped" if not self.volatile_runtime else "bounded_in_memory_consent_scoped",
-                "storage": "sqlite_restart_persistent" if not self.volatile_runtime else "bounded_process_memory_restart_resets_state",
+                "storage": (
+                    "bounded_process_memory_restart_resets_state"
+                    if self.volatile_runtime
+                    else "sqlite_durable_volume_verified"
+                    if persistence["durability_verified"]
+                    else "sqlite_file_backed_durability_unverified"
+                ),
                 "memory_retrieval": (
                     "hybrid_lexical_semantic_temporal"
                     if self.embedding_provider is not None
@@ -164,6 +221,7 @@ class ArtificialOrganism:
                 "external_database_connected": False,
                 "personal_experience_persists_restart": not self.volatile_runtime,
                 "identity_source": "version_controlled_source_code",
+                "persistence": persistence,
             },
             "cognitive_systems": self.cognitive_brain.architecture.status(),
             "neural_dynamics": self.neural_dynamics.snapshot().as_dict(),

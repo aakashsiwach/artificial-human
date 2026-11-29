@@ -91,6 +91,14 @@ def test_default_organism_never_initialises_sqlite_or_disk_files(tmp_path, monke
         "external_database_connected": False,
         "personal_experience_persists_restart": False,
         "identity_source": "version_controlled_source_code",
+        "persistence": {
+            "mode": "volatile",
+            "backend": "memory",
+            "survives_process_restart": False,
+            "survives_redeploy": False,
+            "durability_verified": False,
+            "reason": "bounded in-process memory; restart resets state",
+        },
     }
 
 
