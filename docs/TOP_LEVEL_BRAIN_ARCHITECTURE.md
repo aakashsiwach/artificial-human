@@ -39,3 +39,14 @@ Anatomical structures are taken from the versioned local atlas. The atlas is str
 ## Non-goals and safety
 
 This prototype does not claim consciousness, sentience, human-level cognition, medical capability, or biological equivalence. No autonomous code mutation, unreviewed self-modification, biometric identity inference, or physical actuation is introduced.
+
+
+## Adaptive motor prediction feedback
+
+The organism action cycle now feeds the selected bounded motor command and
+current simulated velocity into the adaptive forward model. Its predicted next
+velocity is compared with the simulated body's observed next velocity, and the
+resulting prediction error updates the model through the existing bounded,
+optionally delayed feedback path. Prediction, observation, update status and
+model counters are exposed in the cycle result and snapshot. This remains a
+simulation-only controller; it has no physical actuator interface.
