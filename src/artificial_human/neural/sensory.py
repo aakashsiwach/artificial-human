@@ -204,10 +204,11 @@ class VisionEncoder:
     def encode(self, event: SensoryEvent, encoder: PopulationEncoder) -> EncodedPercept:
         if event.modality is not self.modality:
             raise ValueError("vision encoder received another modality")
+        # Preserve the spatial feature map. Collapsing it to four global
+        # moments destroys the coarse image layout needed by downstream circuits.
         values = _observed(event)
-        mean, contrast, rms, peak = _moments(values)
-        adjacent = sum(abs(b - a) for a, b in zip(values, values[1:], strict=False)) / max(1, len(values) - 1)
-        return _percept(event, encoder, (mean, contrast, adjacent, peak), quality=1.0 / (1.0 + rms * 0.01))
+        _mean, _contrast, rms, _peak = _moments(values)
+        return _percept(event, encoder, values, quality=1.0 / (1.0 + rms * 0.01))
 
 
 class AuditionEncoder:
