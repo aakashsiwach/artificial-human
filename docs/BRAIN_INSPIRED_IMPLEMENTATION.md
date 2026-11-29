@@ -25,13 +25,18 @@ This project implements selected, testable computational functions inspired by n
 - A source with no extracted claims creates no factual memory.
 - Research import requires active owner personal_memory consent.
 
-### Slice B — associative cognitive memory (next)
+### Slice B — associative cognitive memory (implementation started)
 
-- Create typed, provenance-preserving associations between concepts and events.
-- Keep episodic, semantic, procedural, and working-memory roles distinct.
-- Retrieval should combine lexical, semantic, temporal, and graph context.
-- Contradictions and corrections must remain visible and traceable.
-- Association strength must be bounded, inspectable, and reversible.
+- Added a schema-v3 typed association table with `related_to`, `co_retrieved`, `caused_by`, `part_of`, and `learned_with` relations.
+- Each edge is owner-scoped, consent-scoped, context-scoped, and has a bounded strength in the range 0–1.
+- Repeated co-activation strengthens an existing edge with a saturating update; the graph does not store memory text.
+- Both SQLite and volatile repository adapters implement association creation and retrieval.
+- Revoking consent removes associated edges; deleting an endpoint removes its edges.
+- Explicit conversation sessions learn durable co-retrieval links and can use one-hop graph recall after restart. Request-only conversations do not persist associations.
+- API routes expose creation and inspection of owner-visible associations.
+- Contradictions remain a separate relation and are not converted into positive associations.
+
+Remaining work: add graph-aware ranking and evaluation, decay/consolidation policies, explicit owner review for inferred causal edges, and broader integration tests. The current automatic learner only creates `co_retrieved` edges; it does not infer causal relationships.
 
 ### Slice C — consolidation and adaptive learning
 
