@@ -6,6 +6,7 @@ from artificial_human.neural.neuron_taxonomy import (
     BrainRegion,
     FunctionalType,
     Neurotransmitter,
+    CHEMICAL_POPULATION_ESTIMATES,
     NeuronProfile,
     NeuronTaxonomy,
     PopulationEstimate,
