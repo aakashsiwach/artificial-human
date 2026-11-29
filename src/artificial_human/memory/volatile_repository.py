@@ -19,10 +19,12 @@ from uuid import uuid4
 
 from artificial_human.core.models import MemoryKind
 from artificial_human.memory.repository import (
+    AssociationRelation,
     ConsentGrant,
     ConsentRequiredError,
     IndexCounts,
     LearningExample,
+    MemoryAssociation,
     MemoryLink,
     MemoryNotFoundError,
     MemoryRecord,
@@ -65,6 +67,7 @@ class InMemoryMemoryRepository(MemoryStore):
         self._consents: dict[str, ConsentGrant] = {}
         self._records: dict[str, MemoryRecord] = {}
         self._links: dict[str, MemoryLink] = {}
+        self._associations: dict[str, MemoryAssociation] = {}
         self._embeddings: dict[tuple[str, str], StoredEmbedding] = {}
         self._index_failures: dict[tuple[str, str], dict[str, str]] = {}
         self._training_examples: dict[str, LearningExample] = {}
@@ -87,6 +90,7 @@ class InMemoryMemoryRepository(MemoryStore):
             self._consents.clear()
             self._records.clear()
             self._links.clear()
+            self._associations.clear()
             self._embeddings.clear()
             self._index_failures.clear()
             self._training_examples.clear()
@@ -145,6 +149,12 @@ class InMemoryMemoryRepository(MemoryStore):
                     link.from_memory_id in revoked_ids or link.to_memory_id in revoked_ids
                 ):
                     self._links.pop(link_id, None)
+            for association_id, association in list(self._associations.items()):
+                if association.owner_id == owner_id and (
+                    association.from_memory_id in revoked_ids
+                    or association.to_memory_id in revoked_ids
+                ):
+                    self._associations.pop(association_id, None)
             for example_id, example in list(self._training_examples.items()):
                 if example.owner_id == owner_id and example.consent_id == consent_id:
                     self._training_examples.pop(example_id, None)
@@ -451,6 +461,66 @@ class InMemoryMemoryRepository(MemoryStore):
             self._links[link.id] = link
             return link
 
+    def associate(
+        self, owner_id: str, memory_id: str, other_memory_id: str, *,
+        relation: AssociationRelation = "related_to", strength: float = 0.5,
+        context_id: str = "global", consent_id: str,
+    ) -> MemoryAssociation:
+        self._ensure_open()
+        allowed = {"related_to", "co_retrieved", "caused_by", "part_of", "learned_with"}
+        if relation not in allowed:
+            raise ValueError("unsupported association relation")
+        if memory_id == other_memory_id:
+            raise ValueError("a memory cannot be associated with itself")
+        if not 0.0 <= strength <= 1.0:
+            raise ValueError("association strength must be between 0 and 1")
+        if not context_id.strip() or len(context_id) > 128:
+            raise ValueError("context_id must contain 1-128 characters")
+        with self._lock:
+            first = self._visible_record(owner_id, memory_id)
+            second = self._visible_record(owner_id, other_memory_id)
+            self._consent(owner_id, consent_id, "personal_memory")
+            if first.consent_id != consent_id or second.consent_id != consent_id:
+                raise MemoryNotFoundError(memory_id)
+            left, right = sorted((memory_id, other_memory_id))
+            existing = next((item for item in self._associations.values()
+                if item.owner_id == owner_id and item.from_memory_id == left
+                and item.to_memory_id == right and item.relation == relation
+                and item.context_id == context_id), None)
+            now = self._now()
+            if existing is not None:
+                updated = min(1.0, existing.strength + strength * (1.0 - existing.strength))
+                item = replace(existing, strength=updated, updated_at=now)
+            else:
+                if len(self._associations) >= self.max_links:
+                    raise ValueError("in-memory association capacity reached")
+                item = MemoryAssociation(
+                    id=str(uuid4()), owner_id=owner_id, from_memory_id=left,
+                    to_memory_id=right, relation=relation, strength=strength,
+                    context_id=context_id, consent_id=consent_id,
+                    created_at=now, updated_at=now,
+                )
+            self._associations[item.id] = item
+            return item
+
+    def associations(
+        self, owner_id: str, *, memory_id: str | None = None,
+        context_id: str | None = None, limit: int = 500,
+    ) -> builtins.list[MemoryAssociation]:
+        self._ensure_open()
+        if not 1 <= limit <= 2000:
+            raise ValueError("limit must be between 1 and 2000")
+        with self._lock:
+            items = [
+                item for item in self._associations.values()
+                if item.owner_id == owner_id
+                and (memory_id is None or memory_id in (item.from_memory_id, item.to_memory_id))
+                and (context_id is None or item.context_id == context_id)
+                and self._visible_record(owner_id, item.from_memory_id)
+                and self._visible_record(owner_id, item.to_memory_id)
+            ]
+        return sorted(items, key=lambda item: (-item.strength, item.updated_at))
+
     def links(self, owner_id: str) -> builtins.list[MemoryLink]:
         self._ensure_open()
         with self._lock:
@@ -489,6 +559,9 @@ class InMemoryMemoryRepository(MemoryStore):
             for link_id, link in list(self._links.items()):
                 if link.from_memory_id == memory_id or link.to_memory_id == memory_id:
                     self._links.pop(link_id, None)
+            for association_id, association in list(self._associations.items()):
+                if memory_id in (association.from_memory_id, association.to_memory_id):
+                    self._associations.pop(association_id, None)
             for key in [key for key in self._embeddings if key[0] == memory_id]:
                 self._embeddings.pop(key, None)
             for key in [key for key in self._index_failures if key[0] == memory_id]:
