@@ -1,0 +1,271 @@
+{
+  "schema_version": 1,
+  "title": "Artificial Human education memory — starter pack",
+  "description": "A deliberately small, transparent starter knowledge pack. It is not a complete or officially validated BCA/MCA syllabus. Entries are source-attributed starter explanations and must be expanded against current university and regulator documents.",
+  "entries": [
+    {
+      "id": "edu-degree-bca",
+      "topic": "BCA",
+      "title": "Bachelor of Computer Applications (BCA)",
+      "programme": "BCA",
+      "level": "undergraduate",
+      "content": "BCA is an undergraduate degree focused on computer applications, programming, software development, databases, operating systems, networking and related computing foundations. Exact duration, eligibility, subjects and assessment structure vary by university and admission year.",
+      "keywords": [
+        "degree",
+        "bachelor",
+        "computer applications",
+        "undergraduate",
+        "curriculum",
+        "subjects",
+        "duration",
+        "eligibility"
+      ],
+      "source": {
+        "title": "UGC — Curriculum and Credit Framework for Undergraduate Programmes (framework context; institution-specific BCA syllabus must be checked)",
+        "url": "https://www.ugc.gov.in/",
+        "evidence_status": "framework_reference_not_bca_syllabus"
+      }
+    },
+    {
+      "id": "edu-degree-mca",
+      "topic": "MCA",
+      "title": "Master of Computer Applications (MCA)",
+      "programme": "MCA",
+      "level": "postgraduate",
+      "content": "MCA is a postgraduate computing degree that builds on prior study and develops advanced capability in software systems, algorithms, databases, networks, application engineering and, depending on the institution, areas such as cloud computing, data science and artificial intelligence. Exact duration, eligibility and subjects vary by university and admission year.",
+      "keywords": [
+        "degree",
+        "master",
+        "computer applications",
+        "postgraduate",
+        "curriculum",
+        "subjects",
+        "duration",
+        "eligibility"
+      ],
+      "source": {
+        "title": "AICTE — Approval Process Handbook and model curriculum resources (institution-specific MCA syllabus must be checked)",
+        "url": "https://www.aicte-india.org/",
+        "evidence_status": "official_portal_reference_not_verified_specific_syllabus"
+      }
+    },
+    {
+      "id": "edu-compare-bca-mca",
+      "topic": "BCA MCA comparison",
+      "title": "Difference between BCA and MCA",
+      "programme": "BCA+MCA",
+      "level": "undergraduate_and_postgraduate",
+      "content": "BCA is an undergraduate degree and MCA is a postgraduate degree. BCA generally establishes foundational computing and application-development knowledge; MCA generally develops more advanced and deeper computing knowledge. The precise subject sequence, eligibility rules and duration depend on the university and applicable regulations.",
+      "keywords": [
+        "difference",
+        "compare",
+        "comparison",
+        "bca",
+        "mca",
+        "undergraduate",
+        "postgraduate",
+        "bachelor",
+        "master"
+      ],
+      "source": {
+        "title": "Artificial Human curated starter explanation; validate against current official university and regulator documents",
+        "url": "https://www.ugc.gov.in/",
+        "evidence_status": "curated_starter_not_official_syllabus"
+      }
+    },
+    {
+      "id": "edu-bca-programming",
+      "topic": "BCA programming",
+      "title": "Programming fundamentals in BCA",
+      "programme": "BCA",
+      "level": "undergraduate",
+      "content": "Programming fundamentals commonly include algorithms, variables, data types, operators, control flow, functions, arrays, strings, debugging and basic problem solving. The programming languages used vary across institutions and syllabus revisions.",
+      "keywords": [
+        "programming",
+        "algorithm",
+        "variables",
+        "data types",
+        "loops",
+        "functions",
+        "arrays",
+        "strings",
+        "coding"
+      ],
+      "source": {
+        "title": "Artificial Human curated computing-foundations starter; institution syllabus required for official coverage",
+        "url": "https://www.ugc.gov.in/",
+        "evidence_status": "curated_starter"
+      }
+    },
+    {
+      "id": "edu-bca-dsa",
+      "topic": "BCA data structures algorithms",
+      "title": "Data structures and algorithms",
+      "programme": "BCA",
+      "level": "undergraduate",
+      "content": "Data structures organize information for efficient use. Common foundations include arrays, linked lists, stacks, queues, trees, graphs, searching and sorting. Algorithm analysis considers time and space complexity, often expressed with Big-O notation.",
+      "keywords": [
+        "data structures",
+        "algorithms",
+        "array",
+        "linked list",
+        "stack",
+        "queue",
+        "tree",
+        "graph",
+        "sorting",
+        "searching",
+        "big o",
+        "complexity"
+      ],
+      "source": {
+        "title": "Artificial Human curated computing-foundations starter; institution syllabus required for official coverage",
+        "url": "https://www.ugc.gov.in/",
+        "evidence_status": "curated_starter"
+      }
+    },
+    {
+      "id": "edu-bca-dbms",
+      "topic": "BCA DBMS",
+      "title": "Database management systems",
+      "programme": "BCA",
+      "level": "undergraduate",
+      "content": "A database management system stores, organizes, retrieves and protects data. Core topics include relational models, tables, keys, SQL, normalization, transactions, indexes and database security.",
+      "keywords": [
+        "database",
+        "dbms",
+        "sql",
+        "relational",
+        "tables",
+        "keys",
+        "normalization",
+        "transactions",
+        "indexes"
+      ],
+      "source": {
+        "title": "Artificial Human curated computing-foundations starter; institution syllabus required for official coverage",
+        "url": "https://www.ugc.gov.in/",
+        "evidence_status": "curated_starter"
+      }
+    },
+    {
+      "id": "edu-bca-os",
+      "topic": "BCA operating systems",
+      "title": "Operating systems",
+      "programme": "BCA",
+      "level": "undergraduate",
+      "content": "An operating system manages computer resources and provides services to programs. Foundational topics include processes, threads, scheduling, memory management, file systems, synchronization and deadlocks.",
+      "keywords": [
+        "operating system",
+        "os",
+        "process",
+        "thread",
+        "scheduling",
+        "memory management",
+        "file system",
+        "deadlock"
+      ],
+      "source": {
+        "title": "Artificial Human curated computing-foundations starter; institution syllabus required for official coverage",
+        "url": "https://www.ugc.gov.in/",
+        "evidence_status": "curated_starter"
+      }
+    },
+    {
+      "id": "edu-bca-networks",
+      "topic": "BCA computer networks",
+      "title": "Computer networks",
+      "programme": "BCA",
+      "level": "undergraduate",
+      "content": "Computer networking studies how devices exchange data. Foundations include network models, TCP/IP, addressing, routing, switching, DNS, HTTP, transport protocols and network security basics.",
+      "keywords": [
+        "network",
+        "tcp",
+        "ip",
+        "osi",
+        "routing",
+        "switching",
+        "dns",
+        "http",
+        "protocol"
+      ],
+      "source": {
+        "title": "Artificial Human curated computing-foundations starter; institution syllabus required for official coverage",
+        "url": "https://www.ugc.gov.in/",
+        "evidence_status": "curated_starter"
+      }
+    },
+    {
+      "id": "edu-mca-advanced",
+      "topic": "MCA advanced computing",
+      "title": "Advanced computing and software engineering",
+      "programme": "MCA",
+      "level": "postgraduate",
+      "content": "Postgraduate computing commonly extends foundational programming and systems knowledge into advanced algorithms, software architecture, distributed systems, secure software engineering, scalable databases and research or project work. The exact mix is institution-dependent.",
+      "keywords": [
+        "advanced",
+        "software engineering",
+        "architecture",
+        "distributed systems",
+        "scalability",
+        "secure software",
+        "research",
+        "project"
+      ],
+      "source": {
+        "title": "Artificial Human curated postgraduate computing starter; institution syllabus required for official coverage",
+        "url": "https://www.aicte-india.org/",
+        "evidence_status": "curated_starter"
+      }
+    },
+    {
+      "id": "edu-mca-ai",
+      "topic": "MCA artificial intelligence",
+      "title": "Artificial intelligence and machine learning",
+      "programme": "MCA",
+      "level": "postgraduate",
+      "content": "AI studies methods for systems that perform tasks associated with perception, prediction, planning or language. Machine learning is a subfield in which models identify patterns from data. Study commonly includes data preparation, supervised and unsupervised learning, evaluation, overfitting and responsible use.",
+      "keywords": [
+        "artificial intelligence",
+        "ai",
+        "machine learning",
+        "ml",
+        "supervised",
+        "unsupervised",
+        "model",
+        "training",
+        "evaluation",
+        "overfitting"
+      ],
+      "source": {
+        "title": "Artificial Human curated postgraduate computing starter; institution syllabus required for official coverage",
+        "url": "https://www.aicte-india.org/",
+        "evidence_status": "curated_starter"
+      }
+    },
+    {
+      "id": "edu-mca-cloud",
+      "topic": "MCA cloud computing",
+      "title": "Cloud computing",
+      "programme": "MCA",
+      "level": "postgraduate",
+      "content": "Cloud computing provides on-demand access to configurable computing resources such as servers, storage, networks and managed platforms. Core concepts include virtualization, containers, elasticity, service models, deployment models, reliability, security and cost management.",
+      "keywords": [
+        "cloud",
+        "computing",
+        "virtualization",
+        "containers",
+        "iaas",
+        "paas",
+        "saas",
+        "deployment",
+        "scalability"
+      ],
+      "source": {
+        "title": "Artificial Human curated postgraduate computing starter; institution syllabus required for official coverage",
+        "url": "https://www.aicte-india.org/",
+        "evidence_status": "curated_starter"
+      }
+    }
+  ]
+}
