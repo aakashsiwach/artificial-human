@@ -56,7 +56,7 @@ S("septal_nuclei","Septal nuclei",K.NUCLEUS,"limbic_system","prosencephalon","Ba
 S("thalamus","Thalamus",K.REGION,"diencephalon","prosencephalon","Paired nuclear complex with sensory, motor and association relay nuclei.","bilateral"),
 S("hypothalamus","Hypothalamus",K.REGION,"diencephalon","prosencephalon","Diencephalic region containing multiple homeostatic and neuroendocrine nuclei.","bilateral"),
 S("infundibulum","Infundibulum",K.SUPPORT,"hypothalamus","prosencephalon","Pituitary stalk connecting hypothalamus to pituitary gland."),
-S("pituitary_gland","Pituitary gland",K.SUPPORT,"brain","neuroectoderm_and_oral_ectoderm","Endocrine gland connected to hypothalamus; not itself brain tissue."),
+S("pituitary_gland","Pituitary gland",K.SUPPORT,None,"neuroectoderm_and_oral_ectoderm","Endocrine gland connected to hypothalamus by the infundibulum; not itself brain or CNS tissue."),
 S("epithalamus","Epithalamus",K.REGION,"diencephalon","prosencephalon","Diencephalic region including habenula and pineal body.","bilateral"),
 S("pineal_gland","Pineal gland",K.SUPPORT,"epithalamus","prosencephalon","Endocrine organ secreting melatonin; not a neural nucleus."),
 S("habenula","Habenular complex",K.NUCLEUS,"epithalamus","prosencephalon","Epithalamic nuclei.","bilateral"),
