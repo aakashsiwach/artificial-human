@@ -485,6 +485,9 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     def register_account(payload: AuthenticationRequest, request: Request, response: Response) -> dict[str, Any]:
         if account_store is None:
             raise HTTPException(status_code=503, detail="Public account registration is not enabled.")
+        registration_key = (request.client.host if request.client else "unknown") + ":account-registration"
+        if not login_limiter.allow(registration_key):
+            raise HTTPException(status_code=429, detail="Too many registration attempts. Try again in 15 minutes.", headers={"Retry-After": "900"})
         try:
             owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "aakash").strip().casefold()
             if payload.username.strip().casefold() == owner_name:
