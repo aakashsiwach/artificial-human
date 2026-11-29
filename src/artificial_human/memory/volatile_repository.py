@@ -109,7 +109,7 @@ class InMemoryMemoryRepository(MemoryStore):
         self._ensure_open()
         if not owner_id.strip() or not purpose.strip():
             raise ValueError("owner_id and purpose are required")
-        if purpose not in {"personal_memory", "personal_learning", "external_embedding"}:
+        if purpose not in {"personal_memory", "personal_learning", "external_embedding", "identity_enrollment"}:
             raise ValueError("unsupported consent purpose")
         with self._lock:
             if len(self._consents) >= self.max_consents:

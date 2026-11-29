@@ -308,6 +308,19 @@
             <button id="camera-stop" class="secondary-button" type="button" disabled>Stop camera</button>
           </div>
           <p id="camera-error" class="error-message" role="alert" hidden></p>
+          <div class="identity-enrollment" aria-labelledby="identity-enrollment-title">
+            <h4 id="identity-enrollment-title">Teach your identity (text only)</h4>
+            <p class="camera-note">After starting the camera and capturing a local snapshot, you can explicitly assert your own identity. Only the name and description you type are sent to the private API; the image is never sent or stored.</p>
+            <label for="identity-name">Your name</label>
+            <input id="identity-name" type="text" maxlength="120" autocomplete="name" placeholder="Name to remember">
+            <label for="identity-description">Optional description</label>
+            <textarea id="identity-description" rows="2" maxlength="2000" placeholder="A description you write yourself"></textarea>
+            <label class="consent-check"><input id="identity-assertion" type="checkbox"> This is me. I am the signed-in owner and I confirm this identity information.</label>
+            <label class="consent-check"><input id="identity-consent" type="checkbox"> I consent to storing only this text as volatile owner memory. Camera frames are not uploaded or retained.</label>
+            <button id="identity-enroll" class="secondary-button" type="button" disabled>Save my owner-asserted identity</button>
+            <p id="identity-enrollment-state" class="camera-note" role="status" aria-live="polite"></p>
+            <div id="identity-enrollment-list" class="identity-enrollment-list"></div>
+          </div>
         </section>
   <section class="panel passkey-panel" aria-labelledby="passkey-title">
           <div class="panel-heading">
