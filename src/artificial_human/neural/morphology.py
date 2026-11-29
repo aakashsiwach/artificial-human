@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 import random
-from typing import Literal
+from typing import Any, Literal
 
 Compartment = Literal["soma", "axon", "dendrite"]
 
@@ -82,6 +82,152 @@ class SyntheticNeuron:
             "branch_points": sum(count > 1 for count in children),
             "provenance": self.provenance,
             "biological_observation": self.biological_observation,
+        }
+
+    def morphology_metrics(
+        self, *, shell_step: float = 2.0, shell_count: int = 12
+    ) -> dict[str, Any]:
+        """Compute quantitative geometry & Sholl metrics for morphology comparison."""
+        self.validate()
+        if shell_step <= 0 or not math.isfinite(shell_step) or shell_count < 1:
+            raise ValueError("shell_step must be positive and shell_count >= 1")
+        soma = self.points[0].position
+        radii = [p.radius for p in self.points]
+        xs = [p.position.x for p in self.points]
+        ys = [p.position.y for p in self.points]
+        zs = [p.position.z for p in self.points]
+        dx = max(xs) - min(xs)
+        dy = max(ys) - min(ys)
+        dz = max(zs) - min(zs)
+
+        edges = [
+            (point.parent_index, idx)
+            for idx, point in enumerate(self.points)
+            if point.parent_index is not None
+        ]
+        children_count = [0] * len(self.points)
+        for parent_idx, _ in edges:
+            children_count[parent_idx] += 1
+
+        # Sholl intersections: edges straddling concentric spheres centered at soma.
+        distances = [p.position.distance_to(soma) for p in self.points]
+        sholl_profile: list[dict[str, float | int]] = []
+        max_crossings = 0
+        critical_radius = shell_step
+        for k in range(1, shell_count + 1):
+            radius = round(k * shell_step, 6)
+            crossings = 0
+            for u, v in edges:
+                du, dv = distances[u], distances[v]
+                if (du < radius <= dv) or (dv < radius <= du):
+                    crossings += 1
+            if crossings > max_crossings:
+                max_crossings = crossings
+                critical_radius = radius
+            sholl_profile.append({"radius": radius, "crossings": crossings})
+
+        # Leaf tortuosity: accumulated path length from soma / straight-line distance.
+        path_from_soma = [0.0] * len(self.points)
+        for parent_idx, child_idx in edges:
+            seg_len = self.points[child_idx].position.distance_to(self.points[parent_idx].position)
+            path_from_soma[child_idx] = path_from_soma[parent_idx] + seg_len
+        tortuosities: list[float] = []
+        for idx in range(1, len(self.points)):
+            if children_count[idx] == 0:
+                direct = max(distances[idx], 1e-6)
+                tortuosities.append(max(1.0, path_from_soma[idx] / direct))
+
+        # Near-collision proxy between non-adjacent segments.
+        midpoints: list[tuple[Point3D, float, int, int]] = []
+        for u, v in edges:
+            pu, pv = self.points[u].position, self.points[v].position
+            mid = Point3D((pu.x + pv.x) * 0.5, (pu.y + pv.y) * 0.5, (pu.z + pv.z) * 0.5)
+            r = 0.5 * (self.points[u].radius + self.points[v].radius)
+            midpoints.append((mid, r, u, v))
+        collisions = 0
+        for i in range(len(midpoints)):
+            mi, ri, u1, v1 = midpoints[i]
+            for j in range(i + 1, len(midpoints)):
+                mj, rj, u2, v2 = midpoints[j]
+                if u1 in (u2, v2) or v1 in (u2, v2):
+                    continue
+                if mi.distance_to(mj) < (ri + rj):
+                    collisions += 1
+
+        axon_points = sum(1 for p in self.points[1:] if p.compartment == "axon")
+        return {
+            "neuron_id": self.neuron_id,
+            "provenance": self.provenance,
+            "biological_observation": self.biological_observation,
+            "sholl_profile": sholl_profile,
+            "sholl_max_crossings": max_crossings,
+            "sholl_critical_radius": critical_radius,
+            "mean_tortuosity": sum(tortuosities) / len(tortuosities) if tortuosities else 1.0,
+            "spatial_extent": {
+                "dx": dx,
+                "dy": dy,
+                "dz": dz,
+                "bounding_volume": dx * dy * dz,
+            },
+            "radius_stats": {
+                "min": min(radii),
+                "mean": sum(radii) / len(radii),
+                "max": max(radii),
+            },
+            "axon_fraction": axon_points / max(1, len(self.points) - 1),
+            "near_collision_pairs": collisions,
+        }
+
+    def sample_surface_points(
+        self, *, count: int = 256, seed: int = 0
+    ) -> dict[str, Any]:
+        """Deterministically sample cylindrical surface points from the synthetic tree."""
+        self.validate()
+        if isinstance(count, bool) or count < 1 or count > 50_000:
+            raise ValueError("count must be in [1, 50000]")
+        segments: list[tuple[Point3D, Point3D, float, float, float]] = []
+        for pt in self.points:
+            if pt.parent_index is None:
+                continue
+            parent = self.points[pt.parent_index]
+            length = pt.position.distance_to(parent.position)
+            if length > 0:
+                segments.append((parent.position, pt.position, parent.radius, pt.radius, length))
+        if not segments:
+            raise ValueError("morphology has no positive-length segments")
+
+        rng = random.Random(seed)
+        weights = [seg[4] for seg in segments]
+        sampled: list[Point3D] = []
+        for _ in range(count):
+            p0, p1, r0, r1, length = rng.choices(segments, weights=weights, k=1)[0]
+            t = rng.random()
+            ax = (p1.x - p0.x) / length
+            ay = (p1.y - p0.y) / length
+            az = (p1.z - p0.z) / length
+            # Pick a deterministic orthogonal basis around axis (ax, ay, az).
+            ref = (1.0, 0.0, 0.0) if abs(ax) < 0.8 else (0.0, 1.0, 0.0)
+            ux = ay * ref[2] - az * ref[1]
+            uy = az * ref[0] - ax * ref[2]
+            uz = ax * ref[1] - ay * ref[0]
+            unorm = math.sqrt(ux * ux + uy * uy + uz * uz) or 1.0
+            ux, uy, uz = ux / unorm, uy / unorm, uz / unorm
+            vx = ay * uz - az * uy
+            vy = az * ux - ax * uz
+            vz = ax * uy - ay * ux
+            theta = rng.uniform(0.0, 2.0 * math.pi)
+            radius = r0 + t * (r1 - r0)
+            cx = p0.x + t * (p1.x - p0.x) + radius * (math.cos(theta) * ux + math.sin(theta) * vx)
+            cy = p0.y + t * (p1.y - p0.y) + radius * (math.cos(theta) * uy + math.sin(theta) * vy)
+            cz = p0.z + t * (p1.z - p0.z) + radius * (math.cos(theta) * uz + math.sin(theta) * vz)
+            sampled.append(Point3D(cx, cy, cz))
+        return {
+            "neuron_id": self.neuron_id,
+            "species": self.species,
+            "point_count": len(sampled),
+            "provenance": "synthetic_surface_point_cloud",
+            "biological_observation": False,
+            "points": tuple(sampled),
         }
 
 

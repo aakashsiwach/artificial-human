@@ -64,3 +64,22 @@ def test_training_mix_keeps_provenance_counts_separate() -> None:
 def test_training_mix_rejects_negative_counts() -> None:
     with pytest.raises(ValueError):
         mix_synthetic_examples(-1, 2, synthetic_fraction=0.1)
+
+
+def test_morphology_metrics_and_surface_point_cloud() -> None:
+    neuron = SyntheticNeuronGenerator(
+        GeneratorConfig(point_count=48)
+    ).generate(neuron_id="sholl-sample", species="mouse", seed=11)
+    metrics = neuron.morphology_metrics(shell_step=2.0, shell_count=10)
+    assert metrics["biological_observation"] is False
+    assert metrics["sholl_max_crossings"] >= 1
+    assert len(metrics["sholl_profile"]) == 10
+    assert metrics["mean_tortuosity"] >= 1.0
+    assert metrics["spatial_extent"]["bounding_volume"] >= 0.0
+    assert metrics["radius_stats"]["min"] > 0.0
+
+    cloud = neuron.sample_surface_points(count=128, seed=5)
+    assert cloud["provenance"] == "synthetic_surface_point_cloud"
+    assert cloud["biological_observation"] is False
+    assert cloud["point_count"] == 128
+    assert len(cloud["points"]) == 128

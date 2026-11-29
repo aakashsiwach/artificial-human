@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
+import re
 from typing import Any, Literal
 
 from artificial_human import __version__
@@ -19,6 +21,8 @@ from artificial_human.development.learning_pr import LearningProposalRegistry
 from artificial_human.identity.constitution import core_identity_profile
 from artificial_human.identity.repository import IdentityRepository
 from artificial_human.immune.engine import ImmuneSystem
+from artificial_human.knowledge.curriculum_graph import CurriculumGraph
+from artificial_human.knowledge.curriculum_sources import build_default_graph
 from artificial_human.learning import AdaptiveEvolution, LearningSystem
 from artificial_human.memory.embeddings import EmbeddingProvider, embedding_provider_from_env
 from artificial_human.memory.cognitive import InMemoryCognitiveMemory
@@ -28,6 +32,7 @@ from artificial_human.memory.repository import MemoryRepository
 from artificial_human.memory.search import SearchConfig
 from artificial_human.memory.system import LongTermMemory
 from artificial_human.metabolism.governor import ResourceGovernor
+from artificial_human.neural.local_media import LocalMediaAdapter
 from artificial_human.regeneration.engine import RepairEngine
 from artificial_human.sensory.manual import ManualSensor
 from artificial_human.sleep.consolidation import SleepSystem
@@ -91,6 +96,9 @@ class ArtificialOrganism:
         self.organism_loop = OrganismLoop()
         self.neural_simulation = self.organism_loop.neural_development.simulation
         self.runtime = ContinuousOrganismRuntime(self.organism_loop)
+        self.curriculum_graph: CurriculumGraph = build_default_graph()
+        self._research_sources = self._load_research_sources()
+        self.perception_adapter = LocalMediaAdapter()
         retriever = MemoryRetriever()
         self.cognitive_brain = BrainService(
             self.chat_provider,
@@ -105,6 +113,7 @@ class ArtificialOrganism:
             ),
             working_memory_sessions=self.cognitive_memory.working,
             neural_runtime_summary=self._live_lif_summary,
+            curated_knowledge_lookup=self.curated_knowledge_lookup,
         )
         self.senses = ManualSensor()
         self.immune = ImmuneSystem()
@@ -172,6 +181,61 @@ class ArtificialOrganism:
                 "the file may be lost on redeploy"
             ),
         }
+
+    @staticmethod
+    def _load_research_sources() -> tuple[dict[str, Any], ...]:
+        research_path = Path(__file__).resolve().parents[2] / "knowledge" / "research" / "brain_research.json"
+        if not research_path.is_file():
+            return ()
+        try:
+            payload = json.loads(research_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return ()
+        sources = payload.get("sources")
+        if not isinstance(sources, list):
+            return ()
+        return tuple(item for item in sources if isinstance(item, dict))
+
+    def curated_knowledge_lookup(self, query: str) -> list[dict[str, Any]]:
+        """Read-only lookup across curated curriculum & research seeds (never mutates memory)."""
+        citations: list[dict[str, Any]] = []
+        for hit in self.curriculum_graph.search(query, limit=2):
+            node = self.curriculum_graph.nodes[hit.node_id]
+            citations.append({
+                "kind": "curriculum",
+                "title": hit.title,
+                "node_kind": hit.kind,
+                "score": hit.score,
+                "summary": node.text[:280] if node.text else hit.title,
+                "citations": list(hit.citations),
+                "read_only": True,
+            })
+
+        tokens = {t for t in re.findall(r"[a-z0-9]{3,}", query.casefold())}
+        if tokens and self._research_sources:
+            scored_claims: list[tuple[int, dict[str, Any]]] = []
+            for source in self._research_sources:
+                title = str(source.get("title", ""))
+                topics = " ".join(str(t) for t in source.get("topics", []))
+                for claim in source.get("claims", []):
+                    if not isinstance(claim, str):
+                        continue
+                    haystack = f"{title} {topics} {claim}".casefold()
+                    overlap = sum(1 for tok in tokens if tok in haystack)
+                    if overlap:
+                        scored_claims.append((overlap, {
+                            "kind": "research",
+                            "title": title,
+                            "publisher": source.get("publisher"),
+                            "url": source.get("url"),
+                            "evidence_status": source.get("evidence_status"),
+                            "claim": claim[:280],
+                            "read_only": True,
+                        }))
+            scored_claims.sort(key=lambda item: -item[0])
+            for _, entry in scored_claims[:2]:
+                citations.append(entry)
+        return citations
 
     def _live_lif_summary(self) -> dict[str, Any]:
         snap = self.neural_simulation.snapshot()

@@ -19,6 +19,8 @@ This is a connectomics training-data improvement. It does not imply that generat
 - structural validation (single soma root, ordered acyclic parent links, finite coordinates and positive radii);
 - geometry summaries (segment count, path length and branch points);
 - explicit synthetic provenance and a flag that generated data are not biological observations;
+- quantitative `morphology_metrics()` (Sholl profile, critical radius, leaf tortuosity, spatial extent, radius statistics, and near-collision proxy);
+- deterministic cylindrical `sample_surface_points()` emitting explicitly labelled `synthetic_surface_point_cloud` coordinates;
 - training-mix accounting that reports the actual synthetic fraction.
 
 This is a data-contract and pipeline foundation. It is **not** MoGen's learned flow-matching model, does not consume electron-microscopy volumes, does not reconstruct neurites, and is not integrated into PATHFINDER (which is not part of this repository).

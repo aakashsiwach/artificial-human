@@ -171,6 +171,19 @@ class ConnectomeGraph:
         return {"reciprocal_pairs": reciprocal, "feed_forward_loops": feed_forward,
                 "three_cycles": cycles}
 
+    def multi_contact_distribution(self) -> dict[str, int]:
+        """Histogram of repeated synaptic contact counts across directed edges."""
+        single = sum(1 for e in self.edges.values() if e.contact_count == 1)
+        mid = sum(1 for e in self.edges.values() if 2 <= e.contact_count <= 3)
+        high = sum(1 for e in self.edges.values() if e.contact_count >= 4)
+        peak = max((e.contact_count for e in self.edges.values()), default=0)
+        return {
+            "single_contact": single,
+            "two_to_three_contacts": mid,
+            "four_or_more_contacts": high,
+            "max_contacts": peak,
+        }
+
     def subgraph(self, neuron_ids: Iterable[str]) -> ConnectomeGraph:
         keep = set(neuron_ids)
         missing = keep - set(self.nodes)

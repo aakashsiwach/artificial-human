@@ -189,3 +189,11 @@ def test_rejected_inference_stays_untrusted() -> None:
     rejected = store.review("o", fact.id, reviewer="owner", accept=False)
     assert rejected.review_state == "rejected" and not rejected.trusted
     assert store.retrieve("o", "hobby") == ()
+
+
+def test_nested_continuum_learner_retains_prior_task_better_than_no_replay() -> None:
+    baseline = run_condition(0, "no_replay")["A_studied_slow"]
+    continuum = run_condition(0, "nested_continuum")
+    assert continuum["A_studied_slow"] >= baseline
+    assert continuum["B_studied_slow"] >= 0.7
+    assert continuum["episodic_live_after_delay"] > 0.0

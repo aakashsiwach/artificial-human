@@ -32,12 +32,13 @@ them.
 
 from __future__ import annotations
 
-import itertools
-import math
-import random
+from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
+import itertools
+import math
+import random
 from typing import Any
 
 
@@ -296,3 +297,131 @@ class ComplementaryLearningSystem:
             "replayed": self.replayed,
             "storage": "bounded_process_memory_restart_resets_state",
         }
+
+
+@dataclass(frozen=True, slots=True)
+class ContinuumSnapshot:
+    """Observable state of the nested multi-timescale continuum learner."""
+
+    fast_updates: int
+    medium_updates: int
+    slow_consolidations: int
+    surprise_ema: float
+    surprising_stored: int
+
+
+class NestedContinuumLearner:
+    """Multi-timescale learner combining surprise gating (Titans/MIRAS) and
+    nested consolidation frequencies (Nested Learning / Hope).
+
+    Engineering abstraction (not biological consolidation):
+    - Level 1 (fast weights): adapts every example using surprise-scaled SGD.
+    - Level 2 (medium continuum buffer): retains surprising/high-error traces
+      using Miras-style bounded momentum/decay and interleaves them periodically.
+    - Level 3 (slow consolidated anchor): updates at lower frequency toward
+      high-confidence parameters while applying an L2 retention anchor so new
+      tasks do not erase previously consolidated weights.
+    """
+
+    def __init__(
+        self,
+        n_features: int,
+        n_classes: int,
+        *,
+        fast_lr: float = 0.08,
+        medium_lr: float = 0.05,
+        anchor_strength: float = 0.06,
+        consolidation_period: int = 8,
+        medium_capacity: int = 256,
+        seed: int = 0,
+    ) -> None:
+        if n_features < 1 or n_classes < 2:
+            raise ValueError("invalid continuum learner shape")
+        if fast_lr <= 0 or medium_lr <= 0 or anchor_strength < 0 or consolidation_period < 1 or medium_capacity < 1:
+            raise ValueError("invalid continuum hyperparameters")
+        rng = random.Random(seed)
+        self.n_features = n_features
+        self.n_classes = n_classes
+        self.fast_lr = fast_lr
+        self.medium_lr = medium_lr
+        self.anchor_strength = anchor_strength
+        self.consolidation_period = consolidation_period
+        self.medium_capacity = medium_capacity
+        self.weights = [[rng.gauss(0.0, 0.01) for _ in range(n_features)] for _ in range(n_classes)]
+        self.bias = [0.0] * n_classes
+        self.anchor_weights = [row[:] for row in self.weights]
+        self.anchor_bias = self.bias[:]
+        self._surprise_buffer: deque[tuple[tuple[float, ...], int, float]] = deque(maxlen=medium_capacity)
+        self._rng = random.Random(seed + 17)
+        self.fast_updates = 0
+        self.medium_updates = 0
+        self.slow_consolidations = 0
+        self.surprise_ema = 0.0
+        self.surprising_stored = 0
+
+    def probabilities(self, features: Sequence[float]) -> list[float]:
+        logits = [
+            sum(w * x for w, x in zip(row, features, strict=True)) + b
+            for row, b in zip(self.weights, self.bias, strict=True)
+        ]
+        top = max(logits)
+        exps = [math.exp(v - top) for v in logits]
+        total = sum(exps)
+        return [v / total for v in exps]
+
+    def predict(self, features: Sequence[float]) -> Recall:
+        probs = self.probabilities(features)
+        label = max(range(self.n_classes), key=lambda k: (probs[k], -k))
+        return Recall(label, "continuum", round(probs[label], 6))
+
+    def _sgd_anchored_step(self, features: Sequence[float], label: int, lr: float) -> float:
+        probs = self.probabilities(features)
+        surprise = max(0.0, min(1.0, 1.0 - probs[label]))
+        scale = 0.5 + surprise
+        for k in range(self.n_classes):
+            error = probs[k] - (1.0 if k == label else 0.0)
+            row = self.weights[k]
+            anchor_row = self.anchor_weights[k]
+            for i, x in enumerate(features):
+                reg = self.anchor_strength * (row[i] - anchor_row[i])
+                row[i] -= lr * (scale * error * x + reg)
+            bias_reg = self.anchor_strength * (self.bias[k] - self.anchor_bias[k])
+            self.bias[k] -= lr * (scale * error + bias_reg)
+        return surprise
+
+    def train_step(self, features: Sequence[float], label: int) -> float:
+        if not 0 <= label < self.n_classes:
+            raise ValueError("label out of range")
+        surprise = self._sgd_anchored_step(features, label, self.fast_lr)
+        self.fast_updates += 1
+        self.surprise_ema = 0.85 * self.surprise_ema + 0.15 * surprise
+        if surprise >= 0.25 or len(self._surprise_buffer) < self.n_classes:
+            self._surprise_buffer.append((tuple(float(v) for v in features), label, surprise))
+            self.surprising_stored += 1
+
+        if self.fast_updates % self.consolidation_period == 0 and self._surprise_buffer:
+            # Nested medium-frequency continuum rehearsal weighted by surprise.
+            items = list(self._surprise_buffer)
+            weights = [max(0.05, s) for _, _, s in items]
+            for feat, lbl, _ in self._rng.choices(items, weights=weights, k=min(4, len(items))):
+                self._sgd_anchored_step(feat, lbl, self.medium_lr)
+                self.medium_updates += 1
+            # Slow anchor moves cautiously toward current parameters (exponential continuum update).
+            blend = 0.2
+            for k in range(self.n_classes):
+                for i in range(self.n_features):
+                    self.anchor_weights[k][i] = (
+                        (1.0 - blend) * self.anchor_weights[k][i] + blend * self.weights[k][i]
+                    )
+                self.anchor_bias[k] = (1.0 - blend) * self.anchor_bias[k] + blend * self.bias[k]
+            self.slow_consolidations += 1
+        return surprise
+
+    def snapshot(self) -> ContinuumSnapshot:
+        return ContinuumSnapshot(
+            fast_updates=self.fast_updates,
+            medium_updates=self.medium_updates,
+            slow_consolidations=self.slow_consolidations,
+            surprise_ema=round(self.surprise_ema, 6),
+            surprising_stored=self.surprising_stored,
+        )

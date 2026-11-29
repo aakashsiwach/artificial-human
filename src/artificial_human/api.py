@@ -7,6 +7,7 @@ from datetime import datetime
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Any, Literal
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from artificial_human.accounts import AccountError, AccountStore
 from artificial_human.auth import (
@@ -222,6 +223,35 @@ class SignalRequest(BaseModel):
     name: str
     value: float
     source: str = "manual"
+
+
+class NumericPerceptRequest(BaseModel):
+    """Bounded numeric sensory feature vector; raw media bytes are forbidden."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    modality: Literal["vision", "audition", "touch", "proprioception", "interoception"]
+    features: list[float] = Field(min_length=1, max_length=32)
+    timestamp_ms: int = Field(ge=0)
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    consent_id: str = Field(min_length=1, max_length=200)
+    source: str = Field(default="local_encoder", min_length=1, max_length=200)
+
+    @field_validator("features")
+    @classmethod
+    def _validate_features(cls, value: list[float]) -> list[float]:
+        for item in value:
+            if isinstance(item, bool) or not math.isfinite(item) or not 0.0 <= item <= 1.0:
+                raise ValueError("features must contain finite numbers in [0.0, 1.0]")
+        return value
+
+    @field_validator("source")
+    @classmethod
+    def _reject_data_uri(cls, value: str) -> str:
+        lowered = value.strip().casefold()
+        if lowered.startswith(("data:", "blob:")) or "base64" in lowered:
+            raise ValueError("raw media URIs or base64 strings are not permitted")
+        return value
 
 
 class RuntimeEventRequest(BaseModel):
@@ -468,6 +498,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method == "GET" and request.url.path == "/development/learning")
             or (request.method == "POST" and request.url.path.startswith("/development/proposals/"))
+            or (request.method == "GET" and request.url.path == "/perception/status")
+            or (request.method == "POST" and request.url.path == "/perception/features")
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
             or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
             or (
@@ -2375,6 +2407,51 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 "reviewers_requested": list(pr_result.reviewers_requested),
             },
             "note": "Pull Request created for owner review. GitHub notifies requested reviewers by email; merge manually after CI passes.",
+        }
+
+    @app.get("/perception/status")
+    def get_perception_status() -> dict[str, Any]:
+        organism_ref = get_organism()
+        snapshot = organism_ref.runtime.snapshot()
+        return {
+            "raw_media_upload_blocked": True,
+            "numeric_features_only": True,
+            "required_consent_purpose": "sensory_perception",
+            "runtime_state": snapshot.state.value,
+            "pending_sensory_events": snapshot.pending_events,
+            "processed_events": snapshot.processed_events,
+            "dropped_events": snapshot.dropped_events,
+        }
+
+    @app.post("/perception/features", status_code=201)
+    def submit_numeric_percept(payload: NumericPerceptRequest) -> dict[str, Any]:
+        organism_ref = get_organism()
+        try:
+            organism_ref.memory._consent(
+                organism_ref.owner_id, payload.consent_id, "sensory_perception"
+            )
+        except ConsentRequiredError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        event = SensoryEvent(
+            modality=Modality(payload.modality),
+            values=tuple(float(v) for v in payload.features),
+            timestamp=payload.timestamp_ms,
+            confidence=payload.confidence,
+        )
+        accepted = organism_ref.runtime.submit_event(event)
+        mean_signal = round(sum(payload.features) / len(payload.features), 4)
+        organism_ref.senses.capture(
+            source=f"numeric:{payload.modality}",
+            subject=payload.source,
+            value=f"mean={mean_signal}",
+        )
+        return {
+            "accepted": accepted,
+            "raw_media_accepted": False,
+            "modality": payload.modality,
+            "feature_count": len(payload.features),
+            "mean_signal": mean_signal,
+            "pending_sensory_events": organism_ref.runtime.snapshot().pending_events,
         }
 
     return app

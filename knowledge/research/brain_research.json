@@ -129,6 +129,164 @@
       "limitations": [
         "OpenReview served a browser verification page during this research pass; no paper-level claims are imported."
       ]
+    },
+    {
+      "id": "google-h01-human-cortex-2024",
+      "title": "Ten years of neuroscience at Google yields maps of human brain (H01)",
+      "url": "https://research.google/blog/ten-years-of-neuroscience-at-google-yields-maps-of-human-brain/",
+      "publisher": "Google Research & Lichtman Lab (Harvard)",
+      "published": "2024-05-02",
+      "topics": [
+        "connectomics",
+        "human_cortex",
+        "synapse_reconstruction",
+        "proofreading"
+      ],
+      "claims": [
+        "H01 reconstructs roughly 1 cubic millimeter of human temporal cortex across 1.4 petabytes of nanoscale serial-section EM data.",
+        "The tissue sample contains approximately 57,000 cells (16,000 neurons, 32,000 glia, 8,000 vascular cells) and 150 million synapses.",
+        "96.5% of axon-target pairs had one synapse, whereas rare connected pairs exhibited over 50 repeated synaptic contacts."
+      ],
+      "evidence_status": "publisher_article",
+      "limitations": [
+        "H01 is a single surgical sample from an epilepsy patient, not a complete or representative human brain.",
+        "Structural synapse counts do not measure live synaptic efficacy or physiological firing."
+      ]
+    },
+    {
+      "id": "google-zapbench-zebrafish-2025",
+      "title": "ZAPBench: a benchmark for whole-brain activity prediction in zebrafish",
+      "url": "https://research.google/blog/zapbench-a-benchmark-for-whole-brain-activity-prediction-in-zebrafish/",
+      "publisher": "Google Research, HHMI Janelia & Harvard",
+      "published": "2025-03-01",
+      "topics": [
+        "activity_forecasting",
+        "zebrafish",
+        "functional_imaging",
+        "benchmark"
+      ],
+      "claims": [
+        "ZAPBench records 4D light-sheet cellular-resolution activity from over 70,000 neurons in a behaving larval zebrafish under virtual-reality stimuli.",
+        "It pairs volumetric activity time series with stimulus conditions to evaluate whole-brain activity forecasting models.",
+        "ZAPBench benchmarks functional prediction; predicted neuronal traces must remain distinct from measured optical recordings."
+      ],
+      "evidence_status": "publisher_article",
+      "limitations": [
+        "A zebrafish brain differs fundamentally in scale and circuit organization from a mammalian or human cortex.",
+        "Fish1 structural anatomy and Fish2/ZAPBench activity come from separate specimens unless matched in Fire & Wire."
+      ]
+    },
+    {
+      "id": "google-malecns-2026",
+      "title": "A connectomics milestone: Mapping the complete male fruit fly brain (MaleCNS)",
+      "url": "https://research.google/blog/a-connectomics-milestone-mapping-the-complete-male-fruit-fly-brain/",
+      "publisher": "HHMI Janelia, Google Research, MRC LMB & Cambridge",
+      "published": "2026-09-03",
+      "topics": [
+        "connectomics",
+        "drosophila",
+        "sensory_motor_pathways",
+        "neurotransmitters"
+      ],
+      "claims": [
+        "MaleCNS maps 166,691 neurons and approximately 125 million synaptic connections across central brain, optic lobes, and ventral nerve cord.",
+        "Proofread reconstructions use iterative flood-filling networks (FFNs), expert CAVE/neuPrint validation, and annotated cell types.",
+        "Distinguishes proofread cell identities from predicted neurotransmitter profiles and multi-contact synapse observations."
+      ],
+      "evidence_status": "publisher_article",
+      "limitations": [
+        "Drosophila central nervous system organization does not generalize directly to vertebrate or human cognition.",
+        "Static connectome weights represent contact counts rather than measured biophysical conductances."
+      ]
+    },
+    {
+      "id": "google-titans-miras-2025",
+      "title": "Titans + MIRAS: Helping AI have long-term memory",
+      "url": "https://research.google/blog/titans-miras-helping-ai-have-long-term-memory/",
+      "publisher": "Google Research",
+      "published": "2025-12-04",
+      "topics": [
+        "long_term_memory",
+        "test_time_learning",
+        "surprise_gating",
+        "associative_memory"
+      ],
+      "claims": [
+        "Titans augments sequence models with a neural long-term memory module updated at test time based on a gradient surprise signal.",
+        "MIRAS unifies neural memory design choices around memory architecture, attentional bias, retention regularization, and update algorithm.",
+        "Surprise-weighted momentum and adaptive decay help preserve salient historical information without unbounded context growth."
+      ],
+      "evidence_status": "publisher_article",
+      "limitations": [
+        "Test-time weight adaptation in neural architectures is an ML optimization mechanism, not biological synaptic plasticity.",
+        "Requires controlled decay and retention regularization to avoid destabilizing prior representations."
+      ]
+    },
+    {
+      "id": "google-nested-learning-2025",
+      "title": "Introducing Nested Learning: A new ML paradigm for continual learning",
+      "url": "https://research.google/blog/introducing-nested-learning-a-new-ml-paradigm-for-continual-learning/",
+      "publisher": "Google Research",
+      "published": "2025-11-07",
+      "topics": [
+        "continual_learning",
+        "nested_optimization",
+        "continuum_memory",
+        "catastrophic_forgetting"
+      ],
+      "claims": [
+        "Nested Learning models an adaptive system as multi-frequency nested optimization problems across fast working updates and slow consolidation.",
+        "Continuum Memory Systems generalize strict fast/slow boundaries into a spectrum of update frequencies to resist catastrophic forgetting.",
+        "Hope demonstrates self-modifying recurrent continuum memory updates for in-context and continual adaptation."
+      ],
+      "evidence_status": "publisher_article",
+      "limitations": [
+        "Multi-frequency gradient optimization reduces interference on benchmark tasks but does not solve open-world lifelong learning.",
+        "Must be evaluated against no-replay and experience-replay baselines on held-out retention splits."
+      ]
+    },
+    {
+      "id": "google-gradmm-icml-2025",
+      "title": "Synthetic Text Generation for Training Large Language Models via Gradient Matching (GRADMM)",
+      "url": "https://research.google/pubs/synthetic-text-generation-for-training-large-language-models-llms-via-gradient-matching/",
+      "publisher": "Google Research (ICML 2025, PMLR 267)",
+      "published": "2025-07-13",
+      "topics": [
+        "synthetic_data",
+        "gradient_matching",
+        "dataset_condensation",
+        "privacy_preserving_ml"
+      ],
+      "claims": [
+        "GRADMM optimizes synthetic training examples via ADMM to match target gradients while keeping text coherent and compact.",
+        "Generated synthetic samples are offline model-training artifacts and must remain separate from episodic or personal memory."
+      ],
+      "evidence_status": "publisher_article",
+      "limitations": [
+        "Formal privacy and accuracy guarantees apply only under the paper's stated classification setup.",
+        "Synthetic text is not personally experienced or independently observed knowledge."
+      ]
+    },
+    {
+      "id": "google-research-at-2026",
+      "title": "Research@ 2026: 10 ways we're amplifying human ingenuity",
+      "url": "https://research.google/blog/research-2026-10-ways-were-amplifying-human-ingenuity/",
+      "publisher": "Google Research",
+      "published": "2026-10-14",
+      "topics": [
+        "co_scientist",
+        "empirical_verification",
+        "deep_review",
+        "human_in_the_loop"
+      ],
+      "claims": [
+        "Describes structured multi-stage research workflows combining hypothesis generation, empirical variation testing, and independent verification review.",
+        "Emphasizes human-in-the-loop accountability and reproducible validation over unreviewed autonomous edits."
+      ],
+      "evidence_status": "publisher_article",
+      "limitations": [
+        "Research-workflow descriptions are high-level articles rather than drop-in technical specifications."
+      ]
     }
   ],
   "learning_policy": {

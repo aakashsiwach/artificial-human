@@ -145,6 +145,100 @@ class LinearARForecaster:
         return output
 
 
+class StimulusConditionedForecaster:
+    """Validation-selected VAR forecaster with optional stimulus-epoch conditioning.
+
+    Selects ridge regularization on an internal chronological holdout inside
+    the training split (never inspecting test frames) and optionally accepts
+    per-frame binary stimulus indicators during training and prediction.
+    """
+
+    name = "stimulus_conditioned_var"
+    version = "1"
+
+    def __init__(
+        self,
+        *,
+        lags: int = 2,
+        ridge_candidates: tuple[float, ...] = (1e-3, 1e-2, 1e-1, 1.0),
+    ) -> None:
+        if lags < 1 or not ridge_candidates or any(r <= 0 for r in ridge_candidates):
+            raise ValueError("lags must be >= 1 and ridge_candidates positive")
+        self.lags = lags
+        self.ridge_candidates = ridge_candidates
+        self.selected_ridge: float | None = None
+        self._inner: LinearARForecaster | None = None
+        self._epoch_means: dict[str, list[float]] = {}
+        self._global_mean: list[float] | None = None
+
+    def fit(self, frames: Frames, *, epoch_labels: Sequence[str] | None = None) -> None:
+        if len(frames) <= self.lags + 4:
+            raise ValueError("training segment too short for validation selection")
+        if epoch_labels is not None and len(epoch_labels) != len(frames):
+            raise ValueError("epoch_labels length must match frames")
+        cells = len(frames[0])
+        self._global_mean = [sum(f[c] for f in frames) / len(frames) for c in range(cells)]
+        if epoch_labels is not None:
+            grouped: dict[str, list[Sequence[float]]] = {}
+            for frame, label in zip(frames, epoch_labels, strict=True):
+                grouped.setdefault(label, []).append(frame)
+            self._epoch_means = {
+                lbl: [sum(f[c] for f in grp) / len(grp) for c in range(cells)]
+                for lbl, grp in grouped.items()
+            }
+        else:
+            self._epoch_means = {}
+
+        split_idx = max(self.lags + 2, int(len(frames) * 0.8))
+        sub_train = frames[:split_idx]
+        sub_val = frames[split_idx:]
+        best_ridge = self.ridge_candidates[0]
+        if len(sub_val) >= 1 and len(sub_train) > self.lags + 1:
+            best_mae = float("inf")
+            for ridge in self.ridge_candidates:
+                candidate = LinearARForecaster(lags=self.lags, ridge=ridge, multivariate=True)
+                candidate.fit(sub_train)
+                preds = candidate.predict(sub_train[-self.lags:], len(sub_val))
+                mae = sum(
+                    abs(p - a)
+                    for pred_row, actual_row in zip(preds, sub_val, strict=True)
+                    for p, a in zip(pred_row, actual_row, strict=True)
+                ) / (len(sub_val) * cells)
+                if mae < best_mae:
+                    best_mae = mae
+                    best_ridge = ridge
+        self.selected_ridge = best_ridge
+        final = LinearARForecaster(lags=self.lags, ridge=best_ridge, multivariate=True)
+        final.fit(frames)
+        self._inner = final
+
+    def predict(
+        self,
+        context: Frames,
+        horizon: int,
+        *,
+        future_epoch_labels: Sequence[str] | None = None,
+    ) -> list[list[float]]:
+        if self._inner is None or self._global_mean is None:
+            raise RuntimeError("fit before predict")
+        preds = self._inner.predict(context, horizon)
+        if future_epoch_labels is None or not self._epoch_means:
+            return preds
+        if len(future_epoch_labels) != horizon:
+            raise ValueError("future_epoch_labels length must match horizon")
+        adjusted: list[list[float]] = []
+        for row, lbl in zip(preds, future_epoch_labels, strict=True):
+            epoch_mean = self._epoch_means.get(lbl)
+            if epoch_mean is None:
+                adjusted.append(row)
+            else:
+                adjusted.append([
+                    round(0.8 * r + 0.2 * em, 6)
+                    for r, em in zip(row, epoch_mean, strict=True)
+                ])
+        return adjusted
+
+
 @dataclass(frozen=True, slots=True)
 class EvaluationConfig:
     context: int = 4

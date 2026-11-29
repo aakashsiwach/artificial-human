@@ -475,3 +475,79 @@ def evaluate_circuit_controls(
         "lesions": lesion_results,
         "evidence": "simulated",
     }
+
+
+def fit_cell_type_parameters(
+    graph: ConnectomeGraph,
+    *,
+    sign_source: SignSource,
+    source_version: str,
+    train_task: TransferTask,
+    heldout_task: TransferTask,
+    candidate_weights: Sequence[float] = (24.0, 36.0, 48.0, 60.0),
+    base_profile: ParameterisationProfile | None = None,
+) -> dict[str, Any]:
+    """Fit weight_per_contact strictly on train_task, then evaluate on heldout_task.
+
+    Implements M5 follow-up parameter fitting with disjoint stimulus sets so
+    held-out circuit gain is never used to choose parameters.
+    """
+    if not candidate_weights or any(w <= 0 for w in candidate_weights):
+        raise ValueError("candidate_weights must be positive")
+    template = base_profile or ParameterisationProfile()
+    best_weight = template.weight_per_contact
+    best_train_score = (-1.0, -1.0)
+    best_train_result: dict[str, Any] | None = None
+
+    for weight in candidate_weights:
+        profile = ParameterisationProfile(
+            name=f"{template.name}-fitted",
+            version=template.version,
+            weight_per_contact=float(weight),
+            max_weight=max(template.max_weight, float(weight) * 10.0),
+            unknown_sign=template.unknown_sign,
+            modulatory_sign=template.modulatory_sign,
+            min_confidence=template.min_confidence,
+            base_delay_steps=template.base_delay_steps,
+            conduction_um_per_step=template.conduction_um_per_step,
+            synapse_time_constant_ms=template.synapse_time_constant_ms,
+            lif=template.lif,
+        )
+        circuit = build_circuit(graph, profile, sign_source=sign_source, source_version=source_version)
+        train_eval = run_transfer_experiment(circuit, train_task)
+        spearman = float(train_eval["transfer_spearman"] or 0.0)
+        gain = float(train_eval["gain_at_max_drive"] or 0.0)
+        # Prefer bounded gain close to 1.0 with highest monotonic rank transfer.
+        score = (spearman, -abs(gain - 1.0))
+        if best_train_result is None or score > best_train_score:
+            best_train_score = score
+            best_weight = float(weight)
+            best_train_result = train_eval
+
+    fitted_profile = ParameterisationProfile(
+        name=f"{template.name}-fitted",
+        version=template.version,
+        weight_per_contact=best_weight,
+        max_weight=max(template.max_weight, best_weight * 10.0),
+        unknown_sign=template.unknown_sign,
+        modulatory_sign=template.modulatory_sign,
+        min_confidence=template.min_confidence,
+        base_delay_steps=template.base_delay_steps,
+        conduction_um_per_step=template.conduction_um_per_step,
+        synapse_time_constant_ms=template.synapse_time_constant_ms,
+        lif=template.lif,
+    )
+    heldout_report = evaluate_circuit_controls(
+        graph,
+        sign_source=sign_source,
+        source_version=source_version,
+        profile=fitted_profile,
+        task=heldout_task,
+        seeds=(0, 1, 2),
+    )
+    return {
+        "fitted_weight_per_contact": best_weight,
+        "train_result": best_train_result,
+        "heldout_evaluation": heldout_report,
+        "evidence": "simulated",
+    }

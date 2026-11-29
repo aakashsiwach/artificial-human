@@ -55,6 +55,7 @@ class BrainService:
         knowledge_network: AssociativeKnowledgeNetwork | None = None,
         conversation_contexts: ConversationContextSessions | None = None,
         neural_runtime_summary: Callable[[], dict[str, Any]] | None = None,
+        curated_knowledge_lookup: Callable[[str], list[dict[str, Any]]] | None = None,
         context_window_tokens: int = 16_000,
         reserved_output_tokens: int = 1_200,
     ) -> None:
@@ -72,6 +73,7 @@ class BrainService:
             raise ValueError("Context window and output reserve must be positive and usable")
         self.conversation_contexts = conversation_contexts or ConversationContextSessions()
         self.neural_runtime_summary = neural_runtime_summary
+        self.curated_knowledge_lookup = curated_knowledge_lookup
         self.context_window_tokens = context_window_tokens
         self.reserved_output_tokens = reserved_output_tokens
 
@@ -143,8 +145,9 @@ class BrainService:
             "it has completed a curriculum, answer that personal-history question directly, then "
             "separately explain the verified state of its educational knowledge. The bundled "
             "school curriculum is a representative, incomplete CBSE/NCERT-aligned seed, not the "
-            "complete Class 1–12 syllabus, and curated curriculum retrieval is not yet connected "
-            "to this live response path. Higher-education maps are also representative reference "
+            "complete Class 1–12 syllabus; read-only curated curriculum and research citations may "
+            "be supplied in CURATED REFERENCE CITATIONS with their source and verification labels. "
+            "Higher-education maps are also representative reference "
             "pathways, not proof of completing a degree or every institution's syllabus. Do not "
             "claim to have studied, mastered, passed, or completed any subject or grade unless "
             "an explicit, verifiable learning record and assessment result are supplied in context. "
@@ -302,6 +305,15 @@ class BrainService:
             if self.neural_runtime_summary is not None
             else None
         )
+        curated_citations = (
+            self.curated_knowledge_lookup(query)
+            if self.curated_knowledge_lookup is not None
+            else []
+        )
+        cognitive_trace["knowledge"] = {
+            "curated_citations": len(curated_citations),
+            "read_only": True,
+        }
         sections = [
             f"CURRENT SENSORY INPUT:\n{cycle.percept.content}",
             "PERCEPTION AND ATTENTION TRACE:\n"
@@ -327,6 +339,11 @@ class BrainService:
             sections.append(
                 "TRUSTED SOURCE-CODE FOUNDATIONAL KNOWLEDGE (version-controlled facts):\n"
                 f"{json.dumps(core_knowledge_payload, ensure_ascii=False)}"
+            )
+        if curated_citations:
+            sections.append(
+                "CURATED REFERENCE CITATIONS (read-only verified seeds, not personal memories):\n"
+                f"{json.dumps(curated_citations, ensure_ascii=False, separators=(',', ':'))}"
             )
         if memory_payload:
             sections.append(

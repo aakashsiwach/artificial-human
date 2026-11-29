@@ -29,6 +29,7 @@ from artificial_human.learning.complementary import (
     CLSConfig,
     ComplementaryLearningSystem,
     EvidenceKind,
+    NestedContinuumLearner,
 )
 
 N_FEATURES = 12
@@ -88,6 +89,37 @@ def run_condition(seed: int, condition: str, *, replay_per_epoch: int = 40,
         replay_trusted_only=gate))
     rng = random.Random(seed + 99)
     before_b: float | None = None
+    if condition == "nested_continuum":
+        continuum = NestedContinuumLearner(
+            N_FEATURES, 2 * CLASSES_PER_TASK, seed=seed,
+        )
+        for _ in range(EPOCHS):
+            order_a = list(data["A_study"])
+            rng.shuffle(order_a)
+            for features, label in order_a:
+                continuum.train_step(features, label)
+        before_b = _accuracy(continuum.predict, data["A_study"])
+        for _ in range(EPOCHS):
+            order_b = list(data["B_study"])
+            rng.shuffle(order_b)
+            for features, label in order_b:
+                continuum.train_step(features, label)
+        res = {
+            "A_studied_slow": _accuracy(continuum.predict, data["A_study"]),
+            "B_studied_slow": _accuracy(continuum.predict, data["B_study"]),
+            "A_heldout_slow": _accuracy(continuum.predict, data["A_heldout"]),
+            "B_heldout_slow": _accuracy(continuum.predict, data["B_heldout"]),
+            "A_studied_episodic_immediate": 0.0,
+            "A_heldout_episodic": 0.0,
+            "A_studied_combined_immediate": _accuracy(continuum.predict, data["A_study"]),
+            "A_studied_slow_before_B": before_b,
+            "A_forgetting": before_b - _accuracy(continuum.predict, data["A_study"]),
+            "A_studied_episodic_delayed": 0.0,
+            "A_studied_combined_delayed": _accuracy(continuum.predict, data["A_study"]),
+            "episodic_live_after_delay": float(continuum.snapshot().surprising_stored),
+        }
+        return res
+
     if condition == "joint":
         _train(system, data["A_study"] + data["B_study"], epochs=2 * EPOCHS,
                replay_per_epoch=0, rng=rng)
@@ -135,6 +167,7 @@ def _summarise(rows: Sequence[dict[str, float]]) -> dict[str, dict[str, float]]:
 def run_continual_benchmark(seeds: Sequence[int] = SEEDS) -> dict[str, Any]:
     conditions = {name: _summarise([run_condition(s, name) for s in seeds])
                   for name in ("no_replay", "replay", "joint")}
+    nested_continuum = _summarise([run_condition(s, "nested_continuum") for s in seeds])
     sweep = {
         str(budget): _summarise([run_condition(s, "replay", replay_per_epoch=budget)
                                  for s in seeds])["A_studied_slow"]
@@ -157,6 +190,7 @@ def run_continual_benchmark(seeds: Sequence[int] = SEEDS) -> dict[str, Any]:
             "replay_per_epoch_default": 40,
         },
         "conditions": conditions,
+        "nested_continuum": nested_continuum,
         "replay_budget_sweep_A_retention": sweep,
         "provenance_gate_A_retention_with_40_wrong_inferences": gate,
         "chance": round(1 / (2 * CLASSES_PER_TASK), 4),

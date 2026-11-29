@@ -125,6 +125,14 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 ## Next concrete tasks
 
 1. Confirm the Render deployed SHA (needs the Render workspace selection).
-2. M3 follow-up: stimulus-conditioned baseline (validation-only selection); bounded licence-verified ZAPBench subset.
-3. M5 follow-up: fit per-cell-type parameters on a training stimulus set and evaluate on held-out stimuli against the same controls.
+2. M3 follow-up (**implemented locally, synthetic sample**): `StimulusConditionedForecaster` with internal validation ridge selection + synthetic ZAPBench-style `build_zapbench_style_recording` and `H01_FRAGMENT_SUMMARY` in `connectomics/{forecasting,zapbench_sample}.py`. Bounded real ZAPBench extract download remains separate.
+3. M5 follow-up (**implemented locally, simulated task**): `fit_cell_type_parameters` fits `weight_per_contact` on a training stimulus set and evaluates on held-out stimuli against controls; `Graph.multi_contact_distribution` summarizes repeated contact counts.
 4. Choose and licence-review a small real extract (FlyWire/MaleCNS via neuPrint) for the first `observed`/`predicted` import.
+
+## Session 2026-11-29 (continued) — Research blogs & remaining gap closures
+
+- **Google Research (`Titans`, `MIRAS`, `Nested Learning`):** Added `NestedContinuumLearner` (surprise-gated fast weights, bounded surprising buffer, slow L2 consolidation anchor) in `learning/complementary.py` and evaluated it in `learning/continual_benchmark.py`.
+- **Google Research (`MoGen` morphology metrics & point cloud):** Added Sholl intersections, tortuosity, spatial extent, radius statistics, non-adjacent collision proxy, and deterministic `sample_surface_points()` in `neural/morphology.py` (labelled `synthetic_surface_point_cloud`, not MoGen).
+- **Google Research corpus & read-only live retrieval:** Expanded `knowledge/research/brain_research.json` (H01, ZAPBench, MaleCNS, Titans+MIRAS, Nested Learning, GRADMM, Research@ 2026) and connected read-only curated curriculum/research citations (`ArtificialOrganism.curated_knowledge_lookup`) into `BrainService.respond()`.
+- **Cortical Labs (`CL API`, `arXiv:2602.11632`):** Added `ClosedLoopContractEngine` in `neural/closed_loop_contract.py` for transactional batch admission and microsecond-aligned LIF latency readouts (simulated software contract only).
+- **Privacy-strict numeric perception API & owner-reviewed Learning PR pipeline:** Added `/perception/status`, `/perception/features` (rejects raw bytes/URIs with `extra="forbid"`, enforces `sensory_perception` consent), and `development/learning_pr.py` + `.github/workflows/self-learning-pr.yml` (`merged=False`, owner review required).
