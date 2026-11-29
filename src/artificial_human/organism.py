@@ -101,7 +101,7 @@ class ArtificialOrganism:
                 learning=self.learning,
             ),
             working_memory_sessions=self.cognitive_memory.working,
-            neural_runtime_summary=lambda: self.neural_simulation.snapshot().as_dict(),
+            neural_runtime_summary=self._live_lif_summary,
         )
         self.senses = ManualSensor()
         self.immune = ImmuneSystem()
@@ -168,6 +168,22 @@ class ArtificialOrganism:
                 else "no declared persistent volume contains the database; "
                 "the file may be lost on redeploy"
             ),
+        }
+
+    def _live_lif_summary(self) -> dict[str, Any]:
+        snap = self.neural_simulation.snapshot()
+        recently_active = [
+            n.identifier
+            for n in snap.neuron_states
+            if n.last_spike_time_ms is not None and (snap.time_ms - n.last_spike_time_ms) <= 180.0
+        ]
+        return {
+            "neuron_count": snap.neuron_count,
+            "synapse_count": snap.synapse_count,
+            "step_index": snap.step_index,
+            "time_ms": snap.time_ms,
+            "total_spikes": sum(n.spike_count for n in snap.neuron_states),
+            "recently_active_neurons": recently_active,
         }
 
     def reasoning_status(self) -> dict[str, object]:

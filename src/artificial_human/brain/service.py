@@ -301,35 +301,49 @@ class BrainService:
             if self.neural_runtime_summary is not None
             else None
         )
-        lif_block = (
-            "LIVE LIF NEURAL SUBSTRATE (read-only runtime summary):\n"
-            f"{json.dumps(lif_summary, ensure_ascii=False, separators=(',', ':'))}\n\n"
-            if lif_summary is not None
-            else ""
-        )
-        context = (
-            "CURRENT SENSORY INPUT:\n"
-            f"{cycle.percept.content}\n\n"
+        sections = [
+            f"CURRENT SENSORY INPUT:\n{cycle.percept.content}",
             "PERCEPTION AND ATTENTION TRACE:\n"
-            f"{json.dumps(cognitive_trace, ensure_ascii=False, separators=(',', ':'))}\n\n"
-            "BOUNDED WORKING-MEMORY CONTEXT:\n"
-            f"{json.dumps(cycle.working_memory_context, ensure_ascii=False, separators=(',', ':'))}\n\n"
-            "EXECUTIVE TASK PLAN (observable workflow, not hidden chain-of-thought):\n"
-            f"{json.dumps(plan_steps, ensure_ascii=False, separators=(',', ':'))}\n\n"
+            f"{json.dumps(cognitive_trace, ensure_ascii=False, separators=(',', ':'))}",
+        ]
+        if cycle.working_memory_context:
+            sections.append(
+                "BOUNDED WORKING-MEMORY CONTEXT:\n"
+                f"{json.dumps(cycle.working_memory_context, ensure_ascii=False, separators=(',', ':'))}"
+            )
+        else:
+            sections.append("BOUNDED WORKING-MEMORY CONTEXT:\n[]")
+        sections.append(
             "RECURRENT ABSTRACT POPULATION ACTIVITY (bounded in-process model):\n"
-            f"{json.dumps(dynamics_state, ensure_ascii=False, separators=(',', ':'))}\n\n"
-            f"{lif_block}"
-            "TRUSTED SOURCE-CODE FOUNDATIONAL KNOWLEDGE (version-controlled facts):\n"
-            f"{json.dumps(core_knowledge_payload, ensure_ascii=False)}\n\n"
-            "RETRIEVED MEMORY EVIDENCE (may be empty):\n"
-            f"{json.dumps(memory_payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
-            "OWNER-APPROVED STYLE / TASK EXAMPLES (may be empty):\n"
-            f"{json.dumps(example_payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
-            "Respond to the current input. Use the prediction novelty signal only as a "
-            "prompt to check assumptions; novelty does not mean that information is false. "
+            f"{json.dumps(dynamics_state, ensure_ascii=False, separators=(',', ':'))}"
+        )
+        if lif_summary is not None:
+            sections.append(
+                "LIVE LIF NEURAL SUBSTRATE (read-only runtime summary):\n"
+                f"{json.dumps(lif_summary, ensure_ascii=False, separators=(',', ':'))}"
+            )
+        if core_knowledge_payload:
+            sections.append(
+                "TRUSTED SOURCE-CODE FOUNDATIONAL KNOWLEDGE (version-controlled facts):\n"
+                f"{json.dumps(core_knowledge_payload, ensure_ascii=False)}"
+            )
+        if memory_payload:
+            sections.append(
+                "RETRIEVED MEMORY EVIDENCE:\n"
+                f"{json.dumps(memory_payload, ensure_ascii=False, separators=(',', ':'))}"
+            )
+        if example_payload:
+            sections.append(
+                "OWNER-APPROVED STYLE / TASK EXAMPLES:\n"
+                f"{json.dumps(example_payload, ensure_ascii=False, separators=(',', ':'))}"
+            )
+        sections.append(
+            "Respond concisely to the current input. Use the prediction novelty signal only "
+            "as a prompt to check assumptions; novelty does not mean that information is false. "
             "Do not assume an example describes the current situation. Do not expose "
             "unrelated memories or private working context."
         )
+        context = "\n\n".join(sections)
         system_prompt = self._system_prompt(profile, mode)
         base_prompt_tokens = estimate_tokens(system_prompt + context)
         available_history_tokens = max(
