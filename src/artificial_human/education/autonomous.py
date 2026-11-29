@@ -9,10 +9,8 @@ from __future__ import annotations
 
 from collections import Counter, deque
 from dataclasses import dataclass
-import math
 import re
 from threading import RLock
-from typing import Iterable
 
 
 def _terms(value: str) -> frozenset[str]:
