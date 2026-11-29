@@ -179,3 +179,47 @@ class ThalamocorticalCircuit:
             "biological_equivalence": False,
         }
 }
+
+
+def run_cortical_ablation_comparison(
+    *, cycles: int = 40, features: tuple[float, ...] = (0.8, 0.4, 0.2)
+) -> tuple[dict[str, Any], ...]:
+    """Compare recurrent, inhibition-off and disconnected matched-size controls."""
+    if isinstance(cycles, bool) or not isinstance(cycles, int) or not 1 <= cycles <= 2_000:
+        raise ValueError("cycles must be an integer in [1, 2000]")
+    conditions = (
+        ("full", True, True, True),
+        ("recurrent_disabled", False, True, True),
+        ("inhibition_disabled", True, False, True),
+        ("disconnected", False, False, False),
+    )
+    reports: list[dict[str, Any]] = []
+    for name, recurrent, inhibition, connected in conditions:
+        circuit = ThalamocorticalCircuit(
+            recurrent_enabled=recurrent,
+            inhibition_enabled=inhibition,
+            connected=connected,
+        )
+        cycles_out = [
+            circuit.process(features, gain=1.0).as_dict()
+            for _ in range(cycles)
+        ]
+        reports.append({
+            "condition": name,
+            "cycles": cycles,
+            "neuron_count": len(circuit.simulation.neurons),
+            "synapse_count": len(circuit.simulation.synapses),
+            "total_spikes": circuit.total_spikes,
+            "relay_spikes": sum(item["relay_spikes"] for item in cycles_out),
+            "cortical_spikes": sum(item["cortical_spikes"] for item in cycles_out),
+            "association_spikes": sum(item["association_spikes"] for item in cycles_out),
+            "executive_spikes": sum(item["executive_spikes"] for item in cycles_out),
+            "mean_attention_gain": round(
+                sum(item["attention_gain"] for item in cycles_out) / cycles, 6
+            ),
+            "mean_memory_gate": round(
+                sum(item["memory_gate"] for item in cycles_out) / cycles, 6
+            ),
+            "simulation_steps": circuit.simulation.step_index,
+        })
+    return tuple(reports)
