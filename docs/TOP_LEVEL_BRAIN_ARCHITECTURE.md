@@ -75,3 +75,20 @@ network reproduces biological thalamocortical or cortical physiology.
 See [Integrated Brain Research Phase](INTEGRATED_BRAIN_RESEARCH_PHASE.md) for
 the status of all five requested workstreams and the optional MaleCNS sample
 import procedure.
+
+
+## Seven distributed research systems (integrated follow-up)
+
+The next research milestone is implemented in
+[Distributed Brain Research Systems](DISTRIBUTED_BRAIN_SYSTEMS.md). A bounded
+`DistributedBrain` now advances from every `OrganismLoop.tick` and exposes
+its state in tick results and snapshots. It adds five coupled recurrent cortical
+fields, interacting LGN/MGN/VPL/VPM/pulvinar/mediodorsal/reticular relay models,
+sparse hippocampal separation and cue completion, direct/indirect basal-ganglia
+value loops, eligibility-trace cerebellar feedback learning, stage-gated sleep
+replay, and provenance-aware neural activity/connectome validation metrics.
+
+The validation code can ingest externally supplied, cited datasets and report
+species and provenance; no external dataset is bundled or claimed as already
+benchmarked. These models remain computational abstractions rather than
+biologically faithful simulations. Sleep replay requires explicit opt-in consent.

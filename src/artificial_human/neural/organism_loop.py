@@ -42,6 +42,7 @@ from artificial_human.neural.episodic import EpisodicNeuralCircuit
 from artificial_human.neural.integration import MultisensoryIntegrator, SensoryEstimate
 from artificial_human.neural.sensory import SensoryModality
 from artificial_human.neural.thalamocortical import ThalamocorticalCircuit
+from artificial_human.neural.distributed_brain import DistributedBrain, SleepStage
 from artificial_human.cognition.episodic_replay import EpisodicEvent, EpisodicReplayMemory
 
 
@@ -337,6 +338,7 @@ class OrganismLoop:
     support: BrainSupportController = field(default_factory=BrainSupportController)
     hippocampus: EpisodicNeuralCircuit = field(default_factory=lambda: EpisodicNeuralCircuit(capacity=512))
     thalamocortical: ThalamocorticalCircuit = field(default_factory=ThalamocorticalCircuit)
+    distributed_brain: DistributedBrain = field(default_factory=DistributedBrain)
     episodic_replay: EpisodicReplayMemory = field(default_factory=EpisodicReplayMemory)
     replay_history: deque[EpisodicEvent] = field(default_factory=lambda: deque(maxlen=12))
     replay_strengthenings: int = 0
@@ -391,6 +393,9 @@ class OrganismLoop:
             confidence=event.confidence,
             feature_count=len(event.values),
         ))
+        distributed_cycle = self.distributed_brain.process(
+            event.modality.value, event.values, salience=event.confidence
+        )
         code = self.encoder.encode(event)
         decoded = self.encoder.decode(code)
         # Recurrent relay/cortical activity conditions attention, memory and decisions.
@@ -622,6 +627,9 @@ class OrganismLoop:
             -1.0,
             min(1.0, (distance_before - distance_after) / 0.28),
         )
+        distributed_feedback = self.distributed_brain.learn_feedback(
+            event.values, reward_signal, action_index=0,
+        )
         next_state_id = self._state_id(
             transition.current.goal_position - transition.current.position,
             transition.current.velocity,
@@ -752,6 +760,17 @@ class OrganismLoop:
             "stage": stage.value,
             "neural": neural_outcome,
             "brain_networks": tuple(item.network_id for item in network_cycle.activations),
+            "distributed_brain": {
+                "sequence": distributed_cycle.sequence,
+                "cortical_mean_activity": {
+                    name: sum(values) / len(values)
+                    for name, values in distributed_cycle.cortical_activity.items()
+                },
+                "thalamic_gates": distributed_cycle.thalamic_gates,
+                "hippocampal": distributed_cycle.hippocampal,
+                "basal_ganglia": distributed_cycle.basal_ganglia,
+                "cerebellar": distributed_feedback,
+            },
             "brain_network_uncertainty": network_cycle.uncertainty,
             "brainstem": {"arousal": arousal_state.level, "sleep_pressure": arousal_state.sleep_pressure, "vigilance": arousal_state.vigilance, "recovery": arousal_state.recovery},
             "brain_support": {"energy": support_state.energy, "oxygen_supply": support_state.oxygen_supply, "perfusion_capacity": support_state.perfusion_capacity, "astrocyte_buffer": support_state.astrocyte_buffer, "metabolic_load": support_state.metabolic_load, "resource_limited": support_state.resource_limited},
@@ -792,6 +811,10 @@ class OrganismLoop:
     def resume(self) -> None:
         self.paused = False
 
+    def advance_sleep_stage(self, stage: SleepStage) -> dict[str, object]:
+        """Advance the explicit stage-dependent consolidation model."""
+        return self.distributed_brain.sleep_cycle(stage)
+
     def reset(self) -> None:
         self.memory.episodes.clear()
         self.world.weights[:] = [0.0] * len(self.world.weights)
@@ -804,6 +827,7 @@ class OrganismLoop:
         self.support.reset()
         self.hippocampus.reset()
         self.thalamocortical.reset()
+        self.distributed_brain.reset()
         self.episodic_replay.reset()
         self.replay_history.clear()
         self.replay_strengthenings = 0
@@ -842,6 +866,7 @@ class OrganismLoop:
             "brain_support": self.support.snapshot(),
             "hippocampal_memory": self.hippocampus.snapshot(),
             "thalamocortical_circuit": self.thalamocortical.snapshot(),
+            "distributed_brain": self.distributed_brain.snapshot(),
             "episodic_replay": self.episodic_replay.snapshot(),
             "replay_strengthenings": self.replay_strengthenings,
             "multisensory": {"retained_modalities": sorted(item.value for item in self.sensory_estimates), "capacity": 5},
