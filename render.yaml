@@ -25,6 +25,10 @@ services:
         sync: false
       - key: ARTIFICIAL_HUMAN_AUTH_SESSION_SECRET
         generateValue: true
+      - key: ARTIFICIAL_HUMAN_ACCOUNT_ENCRYPTION_KEY
+        generateValue: true
+      - key: ARTIFICIAL_HUMAN_ACCOUNT_DB_PATH
+        value: .artificial-human/accounts.sqlite3
       - key: ARTIFICIAL_HUMAN_AUTH_ORIGIN
         value: "https://artificial-human-control-room.vercel.app"
       - key: ARTIFICIAL_HUMAN_WEBAUTHN_RP_ID
