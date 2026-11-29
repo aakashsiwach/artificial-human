@@ -54,9 +54,7 @@ def assimilate_profile(
     # Validate consent before doing any work; repository writes enforce it again.
     if not organism.memory.has_active_consent(owner_id, "personal_memory"):
         raise ConsentRequiredError("Active personal_memory consent is required")
-    grant = organism.memory.get_consent(owner_id, consent_id)
-    if not grant.active or grant.purpose != "personal_memory":
-        raise ConsentRequiredError("The supplied consent_id is not an active personal_memory grant")
+    organism.memory._consent(owner_id, consent_id, "personal_memory")
 
     existing = organism.memory.iter_visible(owner_id)
     by_chunk = {
@@ -75,30 +73,35 @@ def assimilate_profile(
             memory_ids.append(previous.id)
             continue
 
-        record, outcome = organism.long_term_memory.add(
-            owner_id=owner_id,
-            kind=_kind_for(chunk),
-            content=chunk.content,
-            source=f"profile_assimilation:{chunk.source}",
-            consent_id=consent_id,
-            fact_key=f"profile.{chunk.category}.{chunk.chunk_id}",
-            epistemic_status="asserted",
-            metadata={
-                **chunk.metadata,
-                "profile_chunk_id": chunk.chunk_id,
-                "content_hash": chunk.content_hash,
-                "memory_role": "learned_owner_knowledge",
-                "retrieval_policy": "associative_contextual",
-            },
-        )
+        metadata = {
+            **chunk.metadata,
+            "profile_chunk_id": chunk.chunk_id,
+            "content_hash": chunk.content_hash,
+            "memory_role": "learned_owner_knowledge",
+            "retrieval_policy": "associative_contextual",
+        }
         if previous:
-            # Preserve history rather than silently overwriting the earlier belief.
-            organism.memory.repository.link(
+            record, _link, outcome = organism.long_term_memory.supersede(
                 owner_id=owner_id,
-                from_memory_id=record.id,
-                to_memory_id=previous.id,
-                relation="supersedes",
+                memory_id=previous.id,
+                kind=_kind_for(chunk),
+                content=chunk.content,
+                source=f"profile_assimilation:{chunk.source}",
+                consent_id=consent_id,
+                metadata=metadata,
+                epistemic_status="asserted",
                 note="Owner profile chunk updated; prior representation retained as history.",
+            )
+        else:
+            record, outcome = organism.long_term_memory.add(
+                owner_id=owner_id,
+                kind=_kind_for(chunk),
+                content=chunk.content,
+                source=f"profile_assimilation:{chunk.source}",
+                consent_id=consent_id,
+                fact_key=f"profile.{chunk.category}.{chunk.chunk_id}",
+                epistemic_status="asserted",
+                metadata=metadata,
             )
         assimilated += 1
         memory_ids.append(record.id)
