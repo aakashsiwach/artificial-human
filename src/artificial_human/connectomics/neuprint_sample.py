@@ -109,7 +109,7 @@ def build_malecns_sample_manifest(
         pre, post = str(int(row["bodyId_pre"])), str(int(row["bodyId_post"]))
         raw_position = (row.get("x_pre"), row.get("y_pre"), row.get("z_pre"))
         position: list[float] | None
-        if all(value is not None for value in raw_position):
+        if raw_position[0] is not None and raw_position[1] is not None and raw_position[2] is not None:
             position = [
                 float(raw_position[0]), float(raw_position[1]), float(raw_position[2])
             ]
