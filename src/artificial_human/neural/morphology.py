@@ -19,7 +19,7 @@ class Point3D:
     y: float
     z: float
 
-    def distance_to(self, other: "Point3D") -> float:
+    def distance_to(self, other: Point3D) -> float:
         return math.sqrt((self.x-other.x)**2 + (self.y-other.y)**2 + (self.z-other.z)**2)
 
 
