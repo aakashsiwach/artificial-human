@@ -89,6 +89,55 @@
   sidebarScrim?.addEventListener("click", () => setSidebar(false));
   window.addEventListener("organism:new-chat", () => selectView("chat"));
 
+  // --------------------------------------------- biological neuron catalogue
+  // This reference catalogue is separate from live LIF runtime telemetry.
+  const taxonomyGroups = [
+    {title: "By brain region", items: [
+      ["Cerebellum", "≈ 69 billion", "≈ 80% of reference total"],
+      ["Cerebral cortex", "≈ 16 billion", "≈ 19% of reference total"],
+      ["Rest of brain", "≈ 700 million", "Brainstem, thalamus, basal ganglia and others"]
+    ]},
+    {title: "By function", items: [
+      ["Interneurons", "Local processing", "Connect neurons within CNS circuits"],
+      ["Sensory afferents", "Receptor → CNS", "Carry touch, vision, hearing, taste, smell and pain signals"],
+      ["Motor efferents", "CNS → effectors", "Carry commands to muscles and glands"],
+      ["Projection neurons", "Long-range", "Connect distant brain and spinal-cord regions"],
+      ["Neuromodulatory", "Circuit regulation", "Adjust network state and responsiveness"]
+    ]},
+    {title: "By structure", items: [
+      ["Multipolar", "One axon · many dendrites", "Common in the mature human CNS"],
+      ["Bipolar", "One axon · one dendrite", "Specialized sensory pathways"],
+      ["Pseudounipolar", "One bifurcating process", "Many primary sensory neurons"],
+      ["Unipolar", "One process", "Uncommon in mature humans; developmental context"]
+    ]},
+    {title: "By neurotransmitter", items: [
+      ["Glutamatergic", "Glutamate", "Major excitatory class · ≈ 80% of cerebral cortex neurons"],
+      ["GABAergic", "GABA", "Major inhibitory class · ≈ 15–20% of cerebral cortex neurons"],
+      ["Dopaminergic", "Dopamine", "Midbrain estimate ≈ 400k–600k neurons"],
+      ["Serotonergic", "Serotonin", "Raphe nuclei in brainstem"],
+      ["Cholinergic", "Acetylcholine", "Muscle activation, attention and memory"],
+      ["Noradrenergic", "Norepinephrine", "Locus coeruleus; alertness and stress"],
+      ["Glycinergic", "Glycine", "Important inhibitory signaling, especially spinal cord and brainstem"]
+    ]}
+  ];
+  const taxonomyRoot = byId("neuron-taxonomy-grid");
+  if (taxonomyRoot) {
+    taxonomyRoot.replaceChildren(...taxonomyGroups.map((group) => {
+      const card = el("article", "taxonomy-card");
+      card.append(el("h3", "", group.title));
+      const list = el("ul", "taxonomy-items");
+      group.items.forEach(([name, value, detail]) => {
+        const item = el("li", "taxonomy-item");
+        const top = el("div", "taxonomy-item-top");
+        top.append(el("b", "", name), el("span", "", value));
+        item.append(top, el("p", "", detail));
+        list.append(item);
+      });
+      card.append(list);
+      return card;
+    }));
+  }
+
   // ------------------------------------------------------ live LIF network
   // Display positions only (fractions of the canvas, inputs left → output right);
   // neuron identifiers, synapses and values all come from the runtime snapshot.
@@ -492,17 +541,12 @@
     if (loginToggle) loginToggle.hidden = signedIn;
     openLogin(false);
     setSidebar(false);
-    if (signedIn) selectView(document.body.classList.contains("public-view") ? "brain" : "chat");
+    if (signedIn) selectView("chat");
     else syncRenderLoop();
   }
   if (dashboard) new MutationObserver(syncSurface).observe(dashboard, {attributes: true, attributeFilter: ["hidden"]});
   loginToggle?.addEventListener("click", () => openLogin(loginPanel.hidden));
   byId("public-sign-in")?.addEventListener("click", () => openLogin(true));
-  byId("public-neural-open")?.addEventListener("click", () => {
-    document.body.classList.add("public-view");
-    if (dashboard) dashboard.hidden = false;
-    selectView("brain");
-  });
   byId("login-close")?.addEventListener("click", () => openLogin(false));
   loginScrim?.addEventListener("click", () => openLogin(false));
   document.addEventListener("keydown", (event) => {

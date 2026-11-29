@@ -418,13 +418,21 @@ body.signed-in .view-tabs { display: flex; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
-.public-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:18px; }
-body.public-view .view-tabs { display:flex; }
-body.public-view .view-tab:not([data-view="brain"]) { display:none; }
-body.public-view .new-chat-button, body.public-view #logout-button { display:none !important; }
-body.public-view #chat-view { display:none !important; }
-.provider-settings { margin: 12px 0; padding: 10px 12px; border:1px solid var(--line); border-radius:10px; }
-.provider-settings summary { cursor:pointer; color:var(--text); font-size:12px; }
-.provider-settings-form { display:grid; gap:10px; padding-top:12px; }
-.provider-settings-form label { display:grid; gap:5px; color:var(--muted); font-size:12px; }
-.provider-settings-form input { width:100%; min-width:0; padding:10px; color:var(--text); background:#111419; border:1px solid var(--line); border-radius:7px; }
+/* ------------------------------------------------ neuron taxonomy catalogue */
+.taxonomy-panel { margin-top: 24px; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: #191d22; }
+.taxonomy-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 16px; }
+.taxonomy-heading h2 { margin: 0 0 4px; font-size: 21px; }
+.taxonomy-heading p:not(.eyebrow) { margin: 0; color: var(--muted); font-size: 13px; }
+.taxonomy-total { flex: 0 0 auto; padding: 7px 10px; border: 1px solid #315848; border-radius: 99px; color: var(--accent); font: 11px var(--mono); }
+.taxonomy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.taxonomy-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #1d2228; }
+.taxonomy-card h3 { margin: 0 0 10px; font-size: 14px; }
+.taxonomy-items { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.taxonomy-item { padding-top: 8px; border-top: 1px solid #2a3037; }
+.taxonomy-item:first-child { padding-top: 0; border-top: 0; }
+.taxonomy-item-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.taxonomy-item-top b { font-size: 12.5px; }
+.taxonomy-item-top span { color: var(--accent); font: 10.5px var(--mono); text-align: right; }
+.taxonomy-item p { margin: 3px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.taxonomy-caveat { margin: 14px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+@media (max-width: 720px) { .taxonomy-grid { grid-template-columns: 1fr; } .taxonomy-heading { flex-direction: column; } .taxonomy-total { white-space: normal; } }
