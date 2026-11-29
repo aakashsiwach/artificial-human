@@ -407,7 +407,7 @@
 
   let accountMode = "login";
   const accountModeToggle = byId("account-mode-toggle");
-  const accountSubmit = byId("account-submit");
+  const accountSubmit = byId("account-submit") || loginForm?.querySelector("button[type=\"submit\"]");
   accountModeToggle?.addEventListener("click", () => {
     accountMode = accountMode === "login" ? "register" : "login";
     accountSubmit.textContent = accountMode === "login" ? "Sign in securely" : "Create account";
