@@ -25,3 +25,13 @@ def test_brain_event_validates_metadata():
         pass
     else:
         raise AssertionError("negative timestamp must be rejected")
+
+def test_organism_tick_uses_brain_network_coordinator():
+    from artificial_human.neural.organism_loop import Modality, OrganismLoop, SensoryEvent
+
+    organism = OrganismLoop()
+    result = organism.tick(SensoryEvent(Modality.VISION, (0.1, 0.2), 0, 0.9))
+    assert "sensory_visual" in result["brain_networks"]
+    assert organism.snapshot()["brain_architecture"]["activity_retained"] == 1
+    organism.reset()
+    assert organism.snapshot()["brain_architecture"]["activity_retained"] == 0
