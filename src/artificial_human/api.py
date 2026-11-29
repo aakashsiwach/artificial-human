@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -675,7 +676,10 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "service": "artificial-human"}
+        # Render sets RENDER_GIT_COMMIT; the deploy pipeline compares it with the CI commit.
+        commit = os.getenv("RENDER_GIT_COMMIT", "").strip()
+        return {"status": "ok", "service": "artificial-human",
+                "commit": commit if re.fullmatch(r"[0-9a-f]{40}", commit) else "unknown"}
 
     @app.get("/status")
     def status() -> dict[str, Any]:

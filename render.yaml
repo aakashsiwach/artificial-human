@@ -8,7 +8,8 @@ services:
     buildCommand: pip install .
     startCommand: uvicorn artificial_human.api:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    autoDeployTrigger: checksPass
+    # Deploys are triggered by .github/workflows/deploy-render.yml after CI passes.
+    autoDeployTrigger: "off"
     envVars:
       - key: ARTIFICIAL_HUMAN_PUBLIC_DEPLOYMENT
         value: "true"

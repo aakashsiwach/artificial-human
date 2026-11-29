@@ -126,3 +126,14 @@ def test_owner_profile_can_be_assimilated_into_brain_memory(tmp_path) -> None:
     assert len(memories) == payload["assimilated"]
     assert all(item["metadata"]["memory_role"] == "learned_owner_knowledge"
                for item in memories)
+
+
+def test_health_reports_only_a_valid_deployed_commit(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from artificial_human.api import create_app
+
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "a" * 40)
+    assert TestClient(create_app()).get("/health").json()["commit"] == "a" * 40
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "not-a-sha; <script>")
+    assert TestClient(create_app()).get("/health").json()["commit"] == "unknown"

@@ -1,0 +1,85 @@
+name: Deploy Render API
+
+# Deploys the backend only after CI succeeds on main, then verifies that the
+# live service is serving exactly that commit. Render auto-deploy is off
+# (render.yaml), so this workflow is the single deploy path.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      SERVICE_URL: https://artificial-human-monitor-api.onrender.com
+      TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Refuse to deploy a commit that is no longer main
+        run: |
+          main_sha=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)
+          echo "CI commit: $TARGET_SHA  main: $main_sha"
+          if [ "$main_sha" != "$TARGET_SHA" ]; then
+            echo "::notice::main has moved on; the newer commit's CI run will deploy it."
+            echo "SKIP_DEPLOY=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Trigger Render deploy hook
+        if: env.SKIP_DEPLOY != '1'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Repository secret RENDER_DEPLOY_HOOK_URL is not set (Render > service > Settings > Deploy Hook)."
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 60 -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          echo "Deploy requested for $TARGET_SHA"
+
+      - name: Verify the live service serves the CI commit
+        if: env.SKIP_DEPLOY != '1'
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.error, urllib.request
+
+          url, target = os.environ["SERVICE_URL"], os.environ["TARGET_SHA"]
+          deadline = time.time() + 20 * 60
+          served = None
+          while time.time() < deadline:
+              try:
+                  with urllib.request.urlopen(url + "/health", timeout=90) as response:
+                      body = json.load(response)
+                  served = body.get("commit")
+                  print(f"health={body.get('status')} commit={served}", flush=True)
+                  if body.get("status") == "ok" and served == target:
+                      break
+              except Exception as error:  # cold start or deploy in progress
+                  print(f"waiting: {type(error).__name__}: {error}", flush=True)
+              time.sleep(30)
+          else:
+              sys.exit(f"::error::live service did not report commit {target} (last: {served})")
+
+          # Smoke test: the capability registry must exist and stay behind owner auth.
+          try:
+              urllib.request.urlopen(url + "/organism/capabilities", timeout=60)
+              sys.exit("::error::/organism/capabilities answered without authentication")
+          except urllib.error.HTTPError as error:
+              if error.code != 401:
+                  sys.exit(f"::error::/organism/capabilities returned {error.code}, expected 401")
+          print(f"Verified: {url} serves {target}; capability registry requires auth.")
+          PY

@@ -115,6 +115,13 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 - **Tests:** 5 new tests in `tests/test_phase9_11_integration.py`; full suite 719 passed, 1 Linux-only skip.
 - **M12 (release):** CI on GitHub and the deployed `/health` are checked after push; the Render deployed SHA still needs the owner to select the Render workspace for the connector.
 
+## Deployment pipeline (Render)
+
+- `.github/workflows/deploy-render.yml` runs after a successful CI push run on `main` (or manually). It skips if `main` has moved on, triggers the Render deploy hook (`RENDER_DEPLOY_HOOK_URL` repository secret), then polls `/health` until the live `commit` equals the CI commit and smoke-tests that `/organism/capabilities` returns 401 without auth. It fails if any check does not verify.
+- `/health` now reports `commit` from Render's `RENDER_GIT_COMMIT` (validated as a 40-hex SHA, else `unknown`).
+- `render.yaml` sets `autoDeployTrigger: "off"` so the workflow is the single deploy path; this takes effect when the Render Blueprint is synced (or set the service's Auto-Deploy to Off in the dashboard).
+- Observed before this change: Vercel served commit `b822dc3`'s panel while Render still returned 404 for the new endpoint, i.e. Render had not deployed the CI-passing commit.
+
 ## Next concrete tasks
 
 1. Confirm the Render deployed SHA (needs the Render workspace selection).
