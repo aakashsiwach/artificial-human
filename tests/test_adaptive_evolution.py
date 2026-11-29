@@ -43,7 +43,7 @@ def test_variant_requires_complete_improvement_and_explicit_approval_to_promote(
 
     good = FitnessResult(candidate.identifier, 0.8, 0.95, digest("bench2"), 10, 10)
     assert system.evaluate(good)
-    with pytest.raises(ValueError):
+    with pytest.raises(PermissionError):
         system.promote(candidate.identifier, approval=None)  # type: ignore[arg-type]
 
     approval = system.approve(candidate.identifier, approver="owner-reviewed")
