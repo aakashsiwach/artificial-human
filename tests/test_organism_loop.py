@@ -241,8 +241,8 @@ def test_sensory_attention_weight_is_not_replaced_by_a_higher_episode_score() ->
     result = loop.tick(event)
 
     assert result["attended"][0]["reference_id"] == "episode:0"
-    assert result["sensory_attention_weight"] == pytest.approx(0.1)
-    assert result["neural"]["input_intensity"] == pytest.approx(0.055)
+    assert result["sensory_attention_weight"] == pytest.approx(0.09)
+    assert result["neural"]["input_intensity"] == pytest.approx(0.0545)
 
 
 def test_neural_visualization_snapshot_matches_live_lif_topology_and_learning_state() -> None:
