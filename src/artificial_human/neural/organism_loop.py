@@ -882,6 +882,8 @@ def run_integration_ablation_comparison(
         trace = organism.run(ticks)
         snapshot = organism.snapshot()
         neural_spikes = 0
+        cortical_spikes = 0
+        replay_strengthenings = 0
         attended_items = 0
         attention_weight_total = 0.0
         reward_total = 0.0
@@ -898,6 +900,17 @@ def run_integration_ablation_comparison(
                 spikes = neural.get("spikes")
                 if isinstance(spikes, (tuple, list)):
                     neural_spikes += len(spikes)
+            cortical = step.get("cortical_circuit")
+            if isinstance(cortical, dict):
+                spikes = cortical.get("spikes")
+                if isinstance(spikes, (tuple, list)):
+                    cortical_spikes += len(spikes)
+            replay = step.get("neural_replay")
+            if isinstance(replay, dict):
+                replay_strengthenings = max(
+                    replay_strengthenings,
+                    int(replay.get("strengthenings", 0)),
+                )
             reward_value = step.get("reward")
             if isinstance(reward_value, (int, float)):
                 reward_total += float(reward_value)
@@ -920,6 +933,8 @@ def run_integration_ablation_comparison(
             "cumulative_reward": round(reward_total, 8),
             "mean_absolute_prediction_error": round(prediction_error_total / ticks, 8),
             "neural_spikes": neural_spikes,
+            "cortical_spikes": cortical_spikes,
+            "neural_replay_strengthenings": replay_strengthenings,
             "attended_items": attended_items,
             "mean_attention_weight": round(attention_weight_total / ticks, 8),
             "working_memory_items": working_memory_items,
