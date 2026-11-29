@@ -1,32 +1,36 @@
-# Internal education memory — first implementation
+# Experience-driven learning
 
-## Goal
+Artificial Human must not equate learning with importing a prewritten curriculum or receiving an LLM-generated answer. The organism learns from encounters: sensory observations, interactions, reading sessions, attempts, actions and their outcomes.
 
-Answer questions about already-learned educational material from local, version-controlled knowledge assets. The retrieval path must not call an LLM, embedding provider, search engine, network service, or third-party database.
+## Learning cycle
 
-## First vertical slice
+1. **Encounter:** receive an event from an authorized sensor, reader, conversation or task.
+2. **Encode:** retain a bounded episode with source, context, time and confidence.
+3. **Predict:** compare expected and observed outcomes when a prediction exists.
+4. **Measure surprise and novelty:** identify unexpected outcomes and unfamiliar features.
+5. **Associate:** update bounded relations between co-observed features. These are hypotheses, not ground truth.
+6. **Generate curiosity:** queue questions where novelty, prediction error or uncertainty is high.
+7. **Explore:** select a safe next observation, reading action or experiment that can reduce uncertainty.
+8. **Practise:** attempt tasks and use feedback to update procedural knowledge.
+9. **Consolidate:** replay experiences, strengthen useful associations, weaken unsupported ones and preserve provenance.
+10. **Recall and transfer:** use learned associations and procedures in later, different contexts; test transfer rather than memorization.
 
-- `src/artificial_human/education/internal_brain.py` loads a local JSON knowledge pack.
-- Deterministic lexical retrieval ranks relevant entries.
-- Answers include knowledge IDs and source provenance.
-- The engine abstains when it cannot find relevant material.
-- Tests cover BCA/MCA comparison, a BCA computing subject, deterministic retrieval and unknown-topic abstention.
+## Implementation in this change
 
-## Current coverage boundary
+`SelfDirectedLearner` is the first bounded, deterministic learning primitive. It receives experiences, computes lexical prediction error and novelty, updates co-observation associations with a confidence-weighted learning rule, and generates curiosity questions. It has no LLM, network, database, external vector store or curriculum seed dependency.
 
-The starter pack contains a small set of BCA/MCA computing foundations and degree-level explanations. It is **not** a complete BCA or MCA syllabus, is not an official curriculum transcription, and has not been validated against every university or academic year. The source labels intentionally distinguish curated starter explanations from official syllabus evidence.
+This is a foundation, not a claim of human-level comprehension. Co-occurrence is weak evidence; future mechanisms must add causal experiments, structured concept formation, language grounding, skill learning, replay and transfer evaluation. The learner must never promote an association to verified fact without independent evidence.
 
-## Runtime and persistence
+## Memory and continuity
 
-The pack is shipped as a version-controlled source asset and loaded locally. The current implementation is read-only at runtime; it does not silently rewrite source code or persist new user experiences. This gives repeatable knowledge across deployments. Future ingestion should produce reviewed, versioned knowledge-pack changes with provenance, licence checks, duplicate detection and assessment results.
+The learner's live state is bounded process RAM, consistent with the current organism runtime contract. It resets on restart today. Long-term learned state needs a reviewed, versioned consolidation/export mechanism; it must not silently rewrite executable source. Runtime learning and durable learning are separate concerns.
 
-## Next gates
+## Required evaluation
 
-1. Add current official syllabus packs for named universities and academic years, retaining source URLs, publication dates, licences and checksums.
-2. Add a curriculum ontology: programme → semester → course → module → concept → prerequisite.
-3. Add structured worked examples, exercises, answer keys and rubric-based assessments.
-4. Add knowledge mastery states with evidence (unseen, learned, practiced, assessed, mastered).
-5. Integrate this provider-free service into the authenticated chat request path as a first-class internal responder. The responder must run before optional LLM fallback and support a strict offline-only mode.
-6. Add a CI test that blocks all network/provider calls during internal education tests.
-
-No LLM-generated text should be silently promoted to verified knowledge. A provider may assist a human-reviewed ingestion workflow, but internal answering must remain independent.
+- Learn an association from repeated experience without preloaded answers.
+- Revise confidence after a surprising counterexample.
+- Generate curiosity questions from novelty and uncertainty.
+- Retain provenance and distinguish observed events from inferred relations.
+- Demonstrate recall after unrelated intervening experiences.
+- Demonstrate transfer to a novel task, not merely repeat the training example.
+- Run all tests with external providers disabled and network access blocked.
