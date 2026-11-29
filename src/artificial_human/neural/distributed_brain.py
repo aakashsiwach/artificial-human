@@ -470,6 +470,19 @@ class DistributedBrain:
         self.sequence += 1
         return BrainResearchCycle(self.sequence, cortical, gates, hippocampal, basal, cerebellar, sleep)
 
+    def learn_feedback(self, features: Sequence[float], reward: float, *, action_index: int = 0) -> dict[str, float]:
+        """Close the action/reward loop through striatal value and cerebellar error learning."""
+        if not math.isfinite(reward):
+            raise ValueError("reward must be finite")
+        prediction_error = self.basal_ganglia.learn(
+            self.basal_ganglia.actions[action_index], reward
+        ) if 0 <= action_index < len(self.basal_ganglia.actions) else None
+        if prediction_error is None:
+            raise ValueError("unknown action index")
+        cerebellar = self.cerebellum.observe(action_index, features, reward)
+        return {"basal_ganglia_prediction_error": prediction_error,
+                "cerebellar_prediction_error": cerebellar["error"]}
+
     def sleep_cycle(self, stage: SleepStage, *, hippocampal_strength: float = 0.5) -> dict[str, object]:
         return self.sleep.cycle(stage, hippocampal_strength=hippocampal_strength)
 
