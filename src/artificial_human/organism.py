@@ -22,6 +22,7 @@ from artificial_human.learning import LearningSystem
 from artificial_human.memory.embeddings import EmbeddingProvider, embedding_provider_from_env
 from artificial_human.memory.cognitive import InMemoryCognitiveMemory
 from artificial_human.memory.volatile_repository import InMemoryMemoryRepository
+from artificial_human.memory.contracts import MemoryStore
 from artificial_human.memory.repository import MemoryRepository
 from artificial_human.memory.search import SearchConfig
 from artificial_human.memory.system import LongTermMemory
