@@ -41,6 +41,7 @@ from artificial_human.cognition.schema_extraction import SchemaProposal
 from artificial_human.core.models import MemoryKind
 from artificial_human.identity.profile import IdentityProfile
 from artificial_human.knowledge.profile_ingestion import assimilate_profile
+from artificial_human.knowledge.research_ingestion import assimilate_research
 from artificial_human.memory.index import IndexOutcome
 from artificial_human.memory.repository import (
     ConsentRequiredError,
@@ -979,6 +980,38 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             organism_ref.sleep.clear_consent(organism_ref.owner_id, record.consent_id)
             organism_ref.schema_extraction.clear_consent(organism_ref.owner_id, record.consent_id)
         return {"revoked": True}
+
+    @app.post("/knowledge/research/assimilate")
+    def assimilate_brain_research(payload: ProfileAssimilationRequest) -> dict[str, Any]:
+        organism_ref = get_organism()
+        research_path = Path(__file__).resolve().parents[2] / "knowledge" / "research" / "brain_research.json"
+        if not research_path.is_file():
+            raise HTTPException(status_code=404, detail="Research learning source is unavailable.")
+        try:
+            report = assimilate_research(
+                organism_ref, research_path, consent_id=payload.consent_id
+            )
+            for memory_id in report.memory_ids:
+                try:
+                    organism_ref.cognitive_memory.ingest(
+                        organism_ref.memory.get(organism_ref.owner_id, memory_id)
+                    )
+                except (KeyError, ValueError):
+                    continue
+        except ConsentRequiredError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except (OSError, ValueError, KeyError) as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return {
+            "status": "assimilated",
+            "assimilated": report.assimilated,
+            "unchanged": report.unchanged,
+            "indexed": report.indexed,
+            "index_skipped_or_failed": report.index_skipped_or_failed,
+            "memory_ids": list(report.memory_ids),
+            "memory_is_volatile": organism_ref.volatile_runtime,
+            "note": "Research concepts are in this organism process's semantic memory; current runtime loses them on restart.",
+        }
 
     @app.post("/knowledge/profile/assimilate")
     def assimilate_owner_profile(payload: ProfileAssimilationRequest) -> dict[str, Any]:
