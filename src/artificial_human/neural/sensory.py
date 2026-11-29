@@ -27,6 +27,7 @@ class SensoryModality(StrEnum):
 class SensoryProvenance(StrEnum):
     SYNTHETIC = "synthetic"
     LOCAL_FIXTURE = "local_fixture"
+    LOCAL_CAPTURE = "local_capture"
 
 
 class RetentionPolicy(StrEnum):
