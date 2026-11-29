@@ -25,6 +25,9 @@
   const sendChat = byId("send-chat");
   const clearChat = byId("clear-chat");
   const chatError = byId("chat-error");
+  const micToggle = byId("mic-toggle");
+  const cameraToggle = byId("camera-toggle");
+  const cameraPanel = byId("camera-panel");
   const cameraStart = byId("camera-start");
   const cameraCaptureButton = byId("camera-capture-button");
   const cameraStop = byId("camera-stop");
@@ -46,6 +49,8 @@
   let activeSession = false;
   let cameraStream = null;
   let capturedImageUrl = null;
+  let speechRecognition = null;
+  let voiceMode = false;
   let passkeyIsRegistered = false;
   const SESSION_STORAGE_KEY = "ah-control-room-session-v1";
   const newSessionId = () => "control-room-" + (window.crypto?.randomUUID?.()
@@ -491,6 +496,7 @@
         throw new Error(payload.detail || "Conversation request failed (HTTP " + response.status + ").");
       }
       appendMessage("assistant", payload.answer || "The model returned an empty response.");
+      if (voiceMode && payload.answer && window.speechSynthesis) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(payload.answer)); }
       providerState.textContent = "CONNECTED · " + String(payload.model || "MODEL");
       announce({phase:"end", payload});
       thinkingAnnounced = true;
@@ -519,6 +525,20 @@
       setChatError(error instanceof Error ? error.message : "Unable to clear the session.");
     }
   });
+
+  if(cameraToggle&&cameraPanel){cameraToggle.addEventListener("click",()=>{cameraPanel.hidden=!cameraPanel.hidden;cameraToggle.setAttribute("aria-expanded",String(!cameraPanel.hidden));if(cameraPanel.hidden&&cameraStream)stopCamera();if(!cameraPanel.hidden)cameraStart.focus();});}
+  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(micToggle){
+    if(SpeechRecognition){
+      speechRecognition=new SpeechRecognition();speechRecognition.lang="en-US";speechRecognition.interimResults=true;speechRecognition.continuous=false;
+      speechRecognition.onstart=()=>{voiceMode=true;micToggle.classList.add("is-listening");micToggle.setAttribute("aria-pressed","true");micToggle.textContent="Listening…";};
+      speechRecognition.onresult=(event)=>{chatInput.value=Array.from(event.results).map((result)=>result[0]?.transcript||"").join(" ").trim();const last=event.results[event.results.length-1];if(last?.isFinal&&chatInput.value.trim())chatForm.requestSubmit();};
+      speechRecognition.onerror=()=>{voiceMode=false;};
+      speechRecognition.onend=()=>{micToggle.classList.remove("is-listening");micToggle.setAttribute("aria-pressed","false");micToggle.textContent="Mic";};
+      micToggle.addEventListener("click",()=>{if(!activeSession||!providerReady)return;if(micToggle.getAttribute("aria-pressed")==="true")speechRecognition.stop();else speechRecognition.start();});
+    }else{micToggle.disabled=true;micToggle.title="Voice input is not supported in this browser.";}
+  }
+  window.addEventListener("pagehide",()=>{if(speechRecognition)speechRecognition.abort();stopCamera();});
 
   let refreshInFlight = false;
   const refresh = async (includeProviderStatus = false) => {

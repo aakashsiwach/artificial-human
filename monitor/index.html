@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090d18">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="A brain-first view of Artificial Human, an experimental computational organism.">
-  <title>Artificial Human · Neural Core</title>
+  <title>Artificial Human · Chat</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
  <script src="./mind-ui.js" defer></script>
@@ -28,130 +28,7 @@
     </header>
 
     
-<main id="public-home" class="public-home">
- <section class="brain-home" aria-label="Artificial Human neural core">
-  <div class="brain-home-label">
-   <div><span class="eyebrow">ARTIFICIAL HUMAN · NEURAL CORE</span><h1>See the code <em>come alive.</em></h1><p>Artificial Human runs continuously: its neurons fire, its synapses learn and its source code keeps evolving. Every pulse on this page is a real signal — nothing moves without an event behind it.</p></div>
-   <span class="home-state"><i></i> LIVE SIGNALS</span>
-  </div>
-  <div id="public-brain-host" class="brain-visual-host"><div id="brain-visual" class="neural-workbench">
-  <div class="workbench-heading">
-   <div><p class="eyebrow">NEURAL SUBSTRATE · LIVE OBSERVABILITY</p><h2>Artificial Human <em>brain model</em></h2><p class="workbench-intro">Anatomy-inspired surface with the source-defined LIF network mapped onto it. Rotate, zoom, and select any implemented neuron.</p></div>
-   <span id="brain-live-badge" class="brain-live-badge preview">PREVIEW</span>
-  </div>
-  <section id="vitals" class="vitals" data-mode="connecting" aria-label="Vital signs">
-   <div class="vital-state" aria-live="polite">
-    <span class="vital-orb" aria-hidden="true"><i></i></span>
-    <div><small>BRAIN STATE</small><strong id="vital-mode">Connecting</strong><p id="vital-detail">Listening for a heartbeat…</p></div>
-   </div>
-   <div class="vital-trace">
-    <canvas id="vital-canvas" aria-hidden="true"></canvas>
-    <span id="vital-trace-label">HEARTBEAT · ONE BEAT PER VERIFIED /health REPLY</span>
-   </div>
-   <dl class="vital-stats">
-    <div><dt>Heartbeat</dt><dd id="vital-last">—</dd></div>
-    <div><dt>Latency</dt><dd id="vital-latency">—</dd></div>
-    <div><dt>Runtime tick</dt><dd id="vital-tick">owner only</dd></div>
-    <div><dt>Code changed</dt><dd id="vital-code">—</dd></div>
-   </dl>
-  </section>
-  <div class="workbench-toolbar" aria-label="Brain model controls">
-   <button id="brain-rotate" class="brain-control is-active" type="button" aria-pressed="true">AUTO ROTATE · ON</button>
-   <button id="brain-connections" class="brain-control is-active" type="button" aria-pressed="true">SYNAPSES</button>
-   <button id="brain-neurons" class="brain-control is-active" type="button" aria-pressed="true">NEURONS</button>
-   <button id="brain-reset" class="brain-control" type="button">RESET VIEW</button>
-   <button id="brain-view-lateral" class="brain-control" type="button">LATERAL</button>
-   <button id="brain-view-frontal" class="brain-control" type="button">FRONTAL</button>
-   <button id="brain-view-posterior" class="brain-control" type="button">POSTERIOR</button>
-   <button id="brain-view-superior" class="brain-control" type="button">SUPERIOR</button>
-   <label class="brain-zoom-control" for="brain-zoom">ZOOM <input id="brain-zoom" type="range" min="0.72" max="1.45" value="1" step="0.01"></label>
-   <span id="brain-simulation-time" class="brain-sim-time">SIGN IN TO LOAD LIVE NETWORK</span>
-  </div>
-  <div class="workbench-grid">
-   <div class="brain-stage-card">
-    <div class="brain-canvas-wrap">
-     <canvas id="brain-canvas" class="brain-canvas" tabindex="0" role="img" aria-label="Interactive rotatable 3D anatomy-inspired model with live computational neural units. Drag to rotate, use the mouse wheel to zoom, and select a neuron to inspect it. Keyboard: arrow keys rotate, plus and minus zoom, Home resets the view."></canvas>
-     <div class="brain-canvas-hint"><span>DRAG TO ROTATE</span><span>SCROLL TO ZOOM</span><span>SELECT A NODE</span></div>
-     <ol id="cycle-rail" class="cycle-rail" aria-label="Cognitive cycle"></ol>
-    </div>
-    <div class="brain-legend">
-     <span><i class="legend-dot neuron-dot"></i> Active / spiking neuron</span>
-     <span><i class="legend-line excitatory-line"></i> Excitatory synapse</span>
-     <span><i class="legend-line inhibitory-line"></i> Inhibitory synapse</span>
-     <span><i class="legend-dot learning-dot"></i> Changed synaptic weight</span>
-    </div>
-    <form id="mind-ask" class="mind-ask" autocomplete="off">
-     <label class="sr-only" for="mind-ask-input">Ask the brain</label>
-     <input id="mind-ask-input" type="text" maxlength="20000" placeholder="Ask it something and watch it think…" disabled>
-     <button id="mind-ask-send" class="primary-button" type="submit" disabled>Ask <span aria-hidden="true">→</span></button>
-     <button id="mind-ask-login" class="secondary-button mind-ask-login" type="button">Sign in to talk</button>
-     <p id="mind-ask-note" class="mind-ask-note">Owner sign-in required to talk to the brain.</p>
-    </form>
-   </div>
-   <aside class="mind-side" aria-label="Live signals">
-    <section class="side-card senses-card">
-     <p class="eyebrow">SENSES &amp; CHANNELS</p>
-     <ul class="senses">
-      <li><b>Heartbeat</b><span id="sense-heartbeat">checking</span></li>
-      <li><b>Neural feed</b><span id="sense-neural">owner only</span></li>
-      <li><b>Language</b><span id="sense-chat">owner only</span></li>
-      <li><b>Camera</b><span id="sense-camera">off</span></li>
-     </ul>
-    </section>
-    <section class="side-card stream-card">
-     <div class="side-heading"><div><p class="eyebrow">STREAM OF THOUGHT</p><h3>What it is doing now</h3></div><span class="live-dot" aria-hidden="true"></span></div>
-     <ol id="thought-feed" class="thought-feed" aria-live="polite"></ol>
-    </section>
-    <section class="side-card evolution-card">
-     <div class="side-heading"><div><p class="eyebrow">CODE EVOLUTION</p><h3>Its source keeps changing</h3></div><span id="evolution-count" class="inspector-readonly">—</span></div>
-     <ol id="evolution-list" class="evolution-list"><li class="evolution-empty">Reading the latest changes from GitHub…</li></ol>
-    </section>
-   </aside>
-  </div>
-  <details class="inspector-drawer" open>
-   <summary><span><b>Inspect the network</b><small>Neurons, synapses and learning counters from the live LIF runtime</small></span><i aria-hidden="true">⌄</i></summary>
-   <div class="brain-inspector">
-    <div class="inspector-title"><div><p class="eyebrow">OBSERVED MODEL STATE</p><h3>Neural activity</h3></div><span class="inspector-readonly">READ ONLY</span></div>
-    <div class="brain-metric-grid">
-     <article><span>NEURONS</span><strong id="brain-neuron-count">—</strong></article>
-     <article><span>TOTAL SYNAPSES</span><strong id="brain-synapse-count">—</strong></article>
-     <article><span>ACTIVE LINKS</span><strong id="brain-active-synapses">—</strong></article>
-     <article><span>TOTAL SPIKES</span><strong id="brain-spike-count">—</strong></article>
-     <article><span>EXPERIENCES</span><strong id="brain-experience-count">—</strong></article>
-     <article><span>EPISODIC MEMORIES</span><strong id="brain-episode-count">—</strong></article>
-     <article><span>WORKING MEMORY ITEMS</span><strong id="brain-working-count">—</strong></article>
-     <article><span>ACTION LEARNING UPDATES</span><strong id="brain-action-updates">—</strong></article>
-     <article><span>CHANGED WEIGHTS</span><strong id="brain-learning-count">—</strong></article>
-     <article><span>PLASTICITY GATE</span><strong id="brain-plasticity-gate">—</strong></article>
-     <article><span>DEVELOPMENT MATURITY</span><strong id="brain-maturity">—</strong></article>
-    </div>
-    <div class="learning-readout"><span>ABSOLUTE WEIGHT CHANGE</span><strong id="brain-weight-change">—</strong></div>
-    <p id="brain-activity-line" class="brain-activity-line">Sign in to load the live neural network. Public preview contains anatomy-inspired geometry only.</p>
-    <div class="selected-neuron-panel">
-     <p class="eyebrow">SELECTED NEURON</p>
-     <div id="selected-neuron" class="selected-neuron"><span>Waiting for runtime snapshot…</span></div>
-    </div>
-    <div class="neuron-index">
-     <div class="neuron-index-heading"><span class="eyebrow">SOURCE-DEFINED LIF UNITS</span><span class="inspector-readonly">12 MAX</span></div>
-     <div id="neuron-list" class="neuron-list"><span class="neuron-list-empty">Live unit list appears after sign-in.</span></div>
-    </div>
-    <div class="synapse-index">
-     <div class="neuron-index-heading"><span class="eyebrow">LIVE SYNAPTIC CONNECTIONS</span><span class="inspector-readonly">SOURCE WEIGHTS</span></div>
-     <div id="selected-synapse" class="selected-synapse"><span>Sign in to inspect connection weights.</span></div>
-     <div id="synapse-list" class="synapse-list"><span class="neuron-list-empty">Live synapse list appears after sign-in.</span></div>
-    </div>
-   </div>
-  </details>
-  <section class="region-board-section">
-   <div class="region-board-heading"><div><p class="eyebrow">ANATOMICAL ORIENTATION · IMPLEMENTATION STATUS</p><h3>What is mapped — and what is not</h3></div><p>Positions are visual guides, not anatomical localization claims.</p></div>
-   <div id="region-board" class="region-board"></div>
-  </section>
-  <p class="brain-science-note"><strong>Scientific boundary:</strong> cortical folds, cerebellum and brainstem are anatomy-inspired geometry. Live nodes and connections come from Artificial Human’s 12-neuron LIF network and its actual synapse weights. The cortical regions below are approximate display mappings; the software does not implement a complete cortex, cerebellum, hippocampus, hypothalamus or human brain.</p>
-  <div class="brain-research-links"><span>ANATOMY REFERENCES</span><a href="https://www.ncbi.nlm.nih.gov/books/NBK11138/" target="_blank" rel="noopener noreferrer">NCBI · External brain anatomy</a><a href="https://alleninstitute.github.io/CCF-MAP/descriptions/human_ccf.html" target="_blank" rel="noopener noreferrer">Allen Institute · 3D human reference atlas</a><a href="https://www.brainfacts.org/3d-brain" target="_blank" rel="noopener noreferrer">BrainFacts · Interactive 3D brain</a></div>
- </div></div>
-  <div class="brain-home-footer"><span>ANATOMY-INSPIRED FORM · NOT A BRAIN SCAN</span><span>12 MODEL NEURONS · LIVE DATA AFTER SIGN-IN</span></div>
- </section>
-</main>
+<main id="public-home" class="public-home"><section class="public-chat-prompt" aria-label="Artificial Human conversation"><p>Private conversation</p><h1>Sign in to talk with Artificial Human.</h1><span>Your conversation will appear here.</span></section></main>
 <div id="login-scrim" class="login-scrim" hidden></div>
 <section id="login-panel" class="connect-panel panel login-overlay" aria-labelledby="login-title" role="dialog" aria-modal="true" hidden>
         <div class="panel-heading">
@@ -178,10 +55,60 @@
       </section>
 <main id="dashboard" class="dashboard" hidden>
  <nav class="view-tabs" role="tablist" aria-label="Artificial Human workspace">
-  <button class="view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="brain-view" data-view="brain">BRAIN</button>
+  <button class="view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="chat-view" data-view="chat">CHAT</button>
+  <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="brain-view" data-view="brain">NEURAL NETWORK</button>
   <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="developing-view" data-view="developing">DEVELOPING</button>
   <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="other-view" data-view="other">OTHER</button>
  </nav>
+ <section id="chat-view" class="view-panel chat-view" role="tabpanel" aria-label="Conversation"><div class="chat-workspace">  <section class="panel chat-panel" aria-labelledby="chat-title">
+          <div class="panel-heading chat-heading">
+            <div><p class="eyebrow">INTERACTIVE COGNITIVE INTERFACE</p><h3 id="chat-title">Conversation</h3></div>
+            <span id="provider-state" class="subtle-tag">CHECKING MODEL</span>
+          </div>
+          
+          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Conversation">
+            <div class="chat-empty">Welcome back, Aakash. I’m here. What would you like to talk about?</div>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <label class="sr-only" for="chat-input">Your message</label>
+            <textarea id="chat-input" rows="1" maxlength="20000" placeholder="Message Artificial Human…" required disabled></textarea>
+            <div class="chat-actions">
+              <span class="chat-session-note">Private conversation · no automatic memory writes</span>
+              <div class="chat-action-buttons"><button id="camera-toggle" class="secondary-button" type="button" aria-expanded="false" aria-controls="camera-panel">Camera</button><button id="mic-toggle" class="secondary-button" type="button" aria-pressed="false" title="Speak to Artificial Human">Mic</button><button id="clear-chat" class="secondary-button" type="button" disabled>Clear session</button><button id="send-chat" class="primary-button" type="submit" disabled>Send <span>→</span></button></div>
+            </div>
+          </form>
+          <p id="chat-error" class="error-message" role="alert" hidden></p>
+        </section>  <section id="camera-panel" class="panel camera-panel" hidden aria-labelledby="camera-title">
+          <div class="panel-heading">
+            <div><p class="eyebrow">OPTIONAL LOCAL SENSOR</p><h3 id="camera-title">Camera access</h3></div>
+            <span id="camera-state" class="subtle-tag">CAMERA OFF</span>
+          </div>
+          <p class="camera-note">Camera stays off until you start it. Preview and snapshots remain in this browser tab; no frames are uploaded, stored, or sent to the organism. Stop the camera whenever you are finished.</p>
+          <div class="camera-stage">
+            <video id="camera-preview" autoplay muted playsinline aria-label="Local camera preview" hidden></video>
+            <img id="camera-capture" alt="Local camera snapshot preview" hidden>
+            <div id="camera-placeholder" class="camera-placeholder">Camera is off</div>
+          </div>
+          <div class="camera-actions">
+            <button id="camera-start" class="primary-button" type="button">Enable camera</button>
+            <button id="camera-capture-button" class="secondary-button" type="button" disabled>Capture local snapshot</button>
+            <button id="camera-stop" class="secondary-button" type="button" disabled>Stop camera</button>
+          </div>
+          <p id="camera-error" class="error-message" role="alert" hidden></p>
+          <details class="identity-enrollment"><summary>Owner identity settings</summary><div class="identity-enrollment-body" aria-labelledby="identity-enrollment-title">
+            <h4 id="identity-enrollment-title">Teach your identity (text only)</h4>
+            <p class="camera-note">After starting the camera and capturing a local snapshot, you can explicitly assert your own identity. Only the name and description you type are sent to the private API; the image is never sent or stored.</p>
+            <label for="identity-name">Your name</label>
+            <input id="identity-name" type="text" maxlength="120" autocomplete="name" placeholder="Name to remember">
+            <label for="identity-description">Optional description</label>
+            <textarea id="identity-description" rows="2" maxlength="2000" placeholder="A description you write yourself"></textarea>
+            <label class="consent-check"><input id="identity-assertion" type="checkbox"> This is me. I am the signed-in owner and I confirm this identity information.</label>
+            <label class="consent-check"><input id="identity-consent" type="checkbox"> I consent to storing only this text as volatile owner memory. Camera frames are not uploaded or retained.</label>
+            <button id="identity-enroll" class="secondary-button" type="button" disabled>Save my owner-asserted identity</button>
+            <p id="identity-enrollment-state" class="camera-note" role="status" aria-live="polite"></p>
+            <div id="identity-enrollment-list" class="identity-enrollment-list"></div>
+          </div></details>
+        </section></div></section>
  <section id="brain-view" class="view-panel brain-view" role="tabpanel" aria-label="Live computational brain">
   <div id="brain-view-host" class="brain-visual-host"></div>
   <div class="brain-view-footer"><span>LIVE COMPUTATIONAL NETWORK · NOT BIOLOGICAL ACTIVITY</span><span id="brain-runtime-state">WAITING FOR NEURAL SNAPSHOT</span><span id="brain-tick">TICK —</span></div>
@@ -272,56 +199,8 @@
    <div class="panel-heading"><div><p class="eyebrow">API SURFACE</p><h2>Runtime endpoints</h2></div><span class="subtle-tag">SERVER AUTHORIZATION APPLIES</span></div>
    <div class="endpoint-list"><div><code>GET /health</code><span>Public service health</span></div><div><code>GET /monitor/overview</code><span>Owner-authenticated dashboard snapshot</span></div><div><code>GET /monitor/neural</code><span>Compact owner-authenticated live LIF neurons and synapses</span></div><div><code>GET /runtime/status</code><span>Runtime state, counters and trace</span></div><div><code>POST /runtime/events</code><span>Submit explicit synthetic sensory events</span></div><div><code>POST /runtime/pause</code><span>Pause the continuous runtime</span></div><div><code>POST /runtime/resume</code><span>Resume the continuous runtime</span></div></div>
   </section>
-  <section class="panel chat-panel" aria-labelledby="chat-title">
-          <div class="panel-heading">
-            <div><p class="eyebrow">INTERACTIVE COGNITIVE INTERFACE</p><h3 id="chat-title">Start a conversation</h3></div>
-            <span id="provider-state" class="subtle-tag">CHECKING MODEL</span>
-          </div>
-          <p id="chat-provider-note" class="chat-note">The language interface will become available when a reasoning model is configured for this instance.</p>
-          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Conversation">
-            <div class="chat-empty">This session is private to this browser tab. Messages are not automatically saved to long-term memory.</div>
-          </div>
-          <form id="chat-form" class="chat-form">
-            <label class="sr-only" for="chat-input">Your message</label>
-            <textarea id="chat-input" rows="2" maxlength="20000" placeholder="Write a message to Artificial Human…" required disabled></textarea>
-            <div class="chat-actions">
-              <span>Volatile session · no automatic memory writes</span>
-              <div><button id="clear-chat" class="secondary-button" type="button" disabled>Clear session</button><button id="send-chat" class="primary-button" type="submit" disabled>Send <span>→</span></button></div>
-            </div>
-          </form>
-          <p id="chat-error" class="error-message" role="alert" hidden></p>
-        </section>
-  <section class="panel camera-panel" aria-labelledby="camera-title">
-          <div class="panel-heading">
-            <div><p class="eyebrow">OPTIONAL LOCAL SENSOR</p><h3 id="camera-title">Camera access</h3></div>
-            <span id="camera-state" class="subtle-tag">CAMERA OFF</span>
-          </div>
-          <p class="camera-note">Camera stays off until you start it. Preview and snapshots remain in this browser tab; no frames are uploaded, stored, or sent to the organism. Stop the camera whenever you are finished.</p>
-          <div class="camera-stage">
-            <video id="camera-preview" autoplay muted playsinline aria-label="Local camera preview" hidden></video>
-            <img id="camera-capture" alt="Local camera snapshot preview" hidden>
-            <div id="camera-placeholder" class="camera-placeholder">Camera is off</div>
-          </div>
-          <div class="camera-actions">
-            <button id="camera-start" class="primary-button" type="button">Enable camera</button>
-            <button id="camera-capture-button" class="secondary-button" type="button" disabled>Capture local snapshot</button>
-            <button id="camera-stop" class="secondary-button" type="button" disabled>Stop camera</button>
-          </div>
-          <p id="camera-error" class="error-message" role="alert" hidden></p>
-          <div class="identity-enrollment" aria-labelledby="identity-enrollment-title">
-            <h4 id="identity-enrollment-title">Teach your identity (text only)</h4>
-            <p class="camera-note">After starting the camera and capturing a local snapshot, you can explicitly assert your own identity. Only the name and description you type are sent to the private API; the image is never sent or stored.</p>
-            <label for="identity-name">Your name</label>
-            <input id="identity-name" type="text" maxlength="120" autocomplete="name" placeholder="Name to remember">
-            <label for="identity-description">Optional description</label>
-            <textarea id="identity-description" rows="2" maxlength="2000" placeholder="A description you write yourself"></textarea>
-            <label class="consent-check"><input id="identity-assertion" type="checkbox"> This is me. I am the signed-in owner and I confirm this identity information.</label>
-            <label class="consent-check"><input id="identity-consent" type="checkbox"> I consent to storing only this text as volatile owner memory. Camera frames are not uploaded or retained.</label>
-            <button id="identity-enroll" class="secondary-button" type="button" disabled>Save my owner-asserted identity</button>
-            <p id="identity-enrollment-state" class="camera-note" role="status" aria-live="polite"></p>
-            <div id="identity-enrollment-list" class="identity-enrollment-list"></div>
-          </div>
-        </section>
+
+
   <section class="panel passkey-panel" aria-labelledby="passkey-title">
           <div class="panel-heading">
             <div><p class="eyebrow">DEVICE SECURITY</p><h3 id="passkey-title">Passkey on this device</h3></div>
