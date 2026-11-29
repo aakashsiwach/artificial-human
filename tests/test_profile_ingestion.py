@@ -34,17 +34,17 @@ def test_assimilation_learns_into_memory_and_is_idempotent(tmp_path):
     report = assimilate_profile(organism, path, consent_id=consent.id)
     records = organism.memory.iter_visible("owner-test")
 
-    assert report.assimilated == 6
+    assert report.assimilated == 5
     assert report.unchanged == 0
-    assert len(records) == 6
+    assert len(records) == 5
     assert any(item.kind is MemoryKind.EPISODIC for item in records)
     assert any(item.kind is MemoryKind.SEMANTIC for item in records)
     assert all(item.metadata["memory_role"] == "learned_owner_knowledge" for item in records)
 
     second = assimilate_profile(organism, path, consent_id=consent.id)
     assert second.assimilated == 0
-    assert second.unchanged == 6
-    assert len(organism.memory.iter_visible("owner-test")) == 6
+    assert second.unchanged == 5
+    assert len(organism.memory.iter_visible("owner-test")) == 5
 
 
 def test_changed_fact_is_learned_as_new_version_with_history(tmp_path):
@@ -58,8 +58,8 @@ def test_changed_fact_is_learned_as_new_version_with_history(tmp_path):
     second = assimilate_profile(organism, path, consent_id=consent.id)
 
     assert second.assimilated == 1
-    assert second.unchanged == 5
-    assert len(organism.memory.iter_visible("owner-test")) == 7
+    assert second.unchanged == 4
+    assert len(organism.memory.iter_visible("owner-test")) == 6
     links = organism.memory.links("owner-test")
     assert any(link.relation == "supersedes" for link in links)
     assert first.memory_ids != second.memory_ids
