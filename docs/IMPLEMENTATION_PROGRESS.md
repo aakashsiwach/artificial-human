@@ -43,9 +43,19 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 - CI on GitHub: **passed** for `bf1392d` ([run 46243500829](https://github.com/aakashsiwach/artificial-human/actions/runs/46243500829)).
 - Deployment: Render auto-deploys on passing checks (`autoDeployTrigger: checksPass`). The deployed SHA has **not** been verified.
 
+## Session 2026-11-29 (continued) — M3 activity and structure/activity alignment
+
+**Status:** implemented and pushed to main. CI result is recorded below once verified.
+
+- **Files:** `src/artificial_human/connectomics/{activity,forecasting,alignment}.py`, `fixtures.py` (simulated recording + `SIMULATION_PROFILE`), `src/artificial_human/cli.py` (`activity-eval`), `.github/workflows/ci.yml` (new benchmark step), `tests/test_connectome_activity.py`, `docs/CONNECTOME_ACTIVITY.md`, `docs/benchmarks/connectome-activity-forecasting.{md,json}`.
+- **Details:** recordings cannot hold predicted evidence; forecasts are always `predicted`; contiguous splits with guard gaps ≥ context + horizon; mean/persistence/AR/VAR baselines fit on train only; same-specimen, one-to-one, confidence-bearing alignment that keeps unmatched cells and neurons.
+- **Tests:** 24 new tests (`tests/test_connectome_activity.py`), including a leakage test that corrupts all non-training frames and checks the fitted weights are unchanged.
+- **Benchmark (seeds 7/11/23):** all context models beat mean by about 3×; `linear_var` < `linear_ar` on every seed and has the best step-1 MAE; over the full horizon `linear_var` roughly ties persistence (it loses on seed 7). The exogenous stimulus is not given to any model.
+- **Limitations:** simulated data only; no ZAPBench/Fish Fire&Wire ingestion; no learned models; alignment matches come from fixture ground truth, not registration.
+
 ## Next concrete tasks
 
 1. Confirm the Render deployed SHA (needs the Render workspace selection).
-2. M3: activity time-series contract plus persistence/mean/linear-AR forecasting baselines with strict temporal splits, on a synthetic fixture first.
+2. M3 follow-up: stimulus-conditioned baseline (validation-only selection); bounded licence-verified ZAPBench subset.
 3. M4: versioned proofreading/annotation ledger (split, merge, partner correction, reversal) on top of `Provenance`.
 4. Choose and licence-review a small real extract (FlyWire/MaleCNS via neuPrint) for the first `observed`/`predicted` import.
