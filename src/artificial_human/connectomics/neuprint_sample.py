@@ -54,7 +54,7 @@ def build_malecns_sample_manifest(
         raise ValueError("max_synapses must be an integer in [1, 10000]")
     if fetch_neurons_fn is None or fetch_synapse_connections_fn is None:
         try:
-            from neuprint import NeuronCriteria, fetch_neurons, fetch_synapse_connections
+            from neuprint import NeuronCriteria  # type: ignore[import-not-found], fetch_neurons, fetch_synapse_connections  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError(
                 "install the optional neuprint-python package to import MaleCNS data"
@@ -107,9 +107,11 @@ def build_malecns_sample_manifest(
     contact_records = []
     for index, row in enumerate(synapses):
         pre, post = str(int(row["bodyId_pre"])), str(int(row["bodyId_post"]))
-        position = [row.get("x_pre"), row.get("y_pre"), row.get("z_pre")]
-        if any(value is None for value in position):
-            position = None
+        raw_position = (row.get("x_pre"), row.get("y_pre"), row.get("z_pre"))
+        position: list[float] | None = (
+            [float(value) for value in raw_position]
+            if all(value is not None for value in raw_position) else None
+        )
         confidence = min(
             float(row.get("confidence_pre", 1.0)),
             float(row.get("confidence_post", 1.0)),
