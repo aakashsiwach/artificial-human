@@ -104,3 +104,25 @@ def test_identity_enrollment_rejects_blank_owner_name_without_creating_memory(tm
     assert response.status_code == 422
     assert client.get("/identity/enrollment").json() == []
     assert client.get("/memories").json() == []
+
+
+def test_owner_profile_can_be_assimilated_into_brain_memory(tmp_path) -> None:
+    organism = ArtificialOrganism(owner_id="profile-api-owner")
+    client = TestClient(create_app(organism))
+
+    denied = client.post("/knowledge/profile/assimilate", json={"consent_id": "missing"})
+    assert denied.status_code == 403
+
+    grant = client.post("/consents", json={"purpose": "personal_memory"}).json()
+    learned = client.post(
+        "/knowledge/profile/assimilate", json={"consent_id": grant["id"]}
+    )
+    assert learned.status_code == 200
+    payload = learned.json()
+    assert payload["status"] == "assimilated"
+    assert payload["assimilated"] > 0
+    assert payload["memory_is_volatile"] is True
+    memories = client.get("/memories").json()
+    assert len(memories) == payload["assimilated"]
+    assert all(item["metadata"]["memory_role"] == "learned_owner_knowledge"
+               for item in memories)
