@@ -132,6 +132,22 @@ jobs:
               )
           print("Control Room UI structure is valid.")
           PY
+      - name: Install browser test runner
+        run: npm install --no-save playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start static Control Room
+        run: |
+          python -m http.server 4173 --directory monitor > /tmp/control-room-http.log 2>&1 &
+          echo $! > /tmp/control-room-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/control-room-http.log
+          exit 1
+      - name: Verify local camera and text-only enrollment network boundary
+        run: node tests/browser/camera-network-boundary.spec.js
 
   sandbox-integration:
     name: Linux isolated self-development sandbox
