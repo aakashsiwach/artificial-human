@@ -671,7 +671,7 @@ class OrganismLoop:
             # Replay uses opaque IDs for engrams encoded under synthetic simulation consent.
             replay_event = EpisodicEvent(
                 memory_id=source_id,
-                occurred_at=datetime.fromtimestamp(max(0, event.timestamp), UTC).isoformat(),
+                occurred_at=datetime.fromtimestamp(self.tick_index, UTC).isoformat(),
             )
             self.replay_history.append(replay_event)
             replayed_ids: tuple[str, ...] = ()
