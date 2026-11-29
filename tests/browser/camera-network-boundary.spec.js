@@ -48,7 +48,11 @@ await page.route("**/api/**", async (route) => {
     return route.fulfill({ json: { configured: true, model: "browser-test-model" } });
   }
   if (path === "/brain/respond") {
-    return route.fulfill({ json: { answer: "Hello from the browser test.", model: "browser-test-model" } });
+    const parsed = JSON.parse(body || "{}");
+    const answer = parsed.message === "format-check"
+      ? "**Bold heading**\n\n| Axis | State |\n| --- | --- |\n| Neural | `active`<br>12 units |\n\n---\n\n* Item one"
+      : "Hello from the browser test.";
+    return route.fulfill({ json: { answer, model: "browser-test-model" } });
   }
   if (path.startsWith("/monitor/overview")) {
     return route.fulfill({ status: 503, json: { detail: "Browser test does not require backend telemetry." } });
@@ -110,6 +114,14 @@ try {
   await page.getByText("Hello from the browser test.").waitFor();
   const chatRequest = apiRequests.find((item) => item.method === "POST" && item.path === "/brain/respond");
   assert.deepEqual(Object.keys(JSON.parse(chatRequest.body)).sort(), ["message", "mode", "session_id"]);
+
+  // Markdown formatting renders tables, bold text, horizontal rules, and lists safely.
+  await page.locator("#chat-input").fill("format-check");
+  await page.locator("#chat-input").press("Enter");
+  await page.locator(".chat-table td", { hasText: "12 units" }).waitFor();
+  assert.equal(await page.locator(".chat-markdown strong", { hasText: "Bold heading" }).count(), 1);
+  assert.equal(await page.locator(".chat-markdown hr.chat-rule").count(), 1);
+  assert.equal(await page.locator(".chat-markdown ul.chat-list li").count(), 1);
 
   // One click on the composer's camera button opens the corner window and starts the camera.
   await page.locator("#camera-toggle").click();

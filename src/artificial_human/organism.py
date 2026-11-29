@@ -101,6 +101,7 @@ class ArtificialOrganism:
                 learning=self.learning,
             ),
             working_memory_sessions=self.cognitive_memory.working,
+            neural_runtime_summary=lambda: self.neural_simulation.snapshot().as_dict(),
         )
         self.senses = ManualSensor()
         self.immune = ImmuneSystem()

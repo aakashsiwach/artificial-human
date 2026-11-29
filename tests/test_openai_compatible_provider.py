@@ -102,3 +102,48 @@ def test_public_provider_settings_rejects_local_and_private_ssrf_targets(monkeyp
             provider.generate([ChatMessage(role="user", content="hello")])
     finally:
         provider.close()
+
+
+def test_provider_retries_once_on_429_and_raises_rate_limit_error(monkeypatch) -> None:
+    import pytest
+    from artificial_human.brain.providers.base import ProviderRateLimitError
+
+    sleep_calls: list[float] = []
+    monkeypatch.setattr("artificial_human.brain.providers.openai_compatible.time.sleep", sleep_calls.append)
+
+    attempts = {"count": 0}
+
+    def retry_then_succeed(request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            return httpx.Response(429, headers={"Retry-After": "1"})
+        return httpx.Response(
+            200,
+            json={"model": "m", "choices": [{"message": {"role": "assistant", "content": "Recovered"}}]},
+        )
+
+    provider = OpenAICompatibleProvider(
+        ProviderSettings(base_url="https://api.example.com/v1", model="m", api_key="k"),
+        transport=httpx.MockTransport(retry_then_succeed),
+    )
+    try:
+        result = provider.generate([ChatMessage(role="user", content="hi")])
+    finally:
+        provider.close()
+    assert result.content == "Recovered"
+    assert attempts["count"] == 2
+    assert sleep_calls == [1.0]
+
+    def always_limited(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"Retry-After": "4"})
+
+    limited_provider = OpenAICompatibleProvider(
+        ProviderSettings(base_url="https://api.example.com/v1", model="m", api_key="k"),
+        transport=httpx.MockTransport(always_limited),
+    )
+    try:
+        with pytest.raises(ProviderRateLimitError, match="429") as exc_info:
+            limited_provider.generate([ChatMessage(role="user", content="hi")])
+        assert exc_info.value.retry_after_seconds == 4.0
+    finally:
+        limited_provider.close()

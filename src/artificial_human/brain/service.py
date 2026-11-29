@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from hashlib import sha256
 from uuid import uuid4
 from dataclasses import dataclass
@@ -54,6 +54,7 @@ class BrainService:
         dynamics: RecurrentDynamicsEngine | None = None,
         knowledge_network: AssociativeKnowledgeNetwork | None = None,
         conversation_contexts: ConversationContextSessions | None = None,
+        neural_runtime_summary: Callable[[], dict[str, Any]] | None = None,
         context_window_tokens: int = 16_000,
         reserved_output_tokens: int = 1_200,
     ) -> None:
@@ -70,6 +71,7 @@ class BrainService:
         if context_window_tokens < 2_000 or reserved_output_tokens < 1:
             raise ValueError("Context window and output reserve must be positive and usable")
         self.conversation_contexts = conversation_contexts or ConversationContextSessions()
+        self.neural_runtime_summary = neural_runtime_summary
         self.context_window_tokens = context_window_tokens
         self.reserved_output_tokens = reserved_output_tokens
 
@@ -123,6 +125,14 @@ class BrainService:
             "or to be biologically equivalent to a human brain. "
             "Distinguish confirmed information from inference. Never invent personal "
             "experiences, decisions, or memories. If evidence is insufficient, say so. "
+            "Do not repeat your full introductory greeting or biography on follow-up turns "
+            "in an ongoing conversation. Answer direct questions concisely and do not recite "
+            "the internal executive task plan steps unless the user asks for a multi-step plan "
+            "or a consequential action requiring approval. "
+            "Local camera previews and captured snapshots remain strictly inside the user's "
+            "browser tab and are never uploaded or visible to you; never ask the user to upload "
+            "an image, and explain that only owner-authored text descriptions or assertions "
+            "saved via Owner identity settings can be stored. "
             "Use the owner's principles and boundaries as preferences, but never override "
             "safety requirements or the user's current instructions. "
             f"{mode_instruction}\n\n"
@@ -286,23 +296,35 @@ class BrainService:
         cognitive_trace["associative_memory_context"] = (
             "session" if session_id is not None else "request"
         )
+        lif_summary = (
+            self.neural_runtime_summary()
+            if self.neural_runtime_summary is not None
+            else None
+        )
+        lif_block = (
+            "LIVE LIF NEURAL SUBSTRATE (read-only runtime summary):\n"
+            f"{json.dumps(lif_summary, ensure_ascii=False, separators=(',', ':'))}\n\n"
+            if lif_summary is not None
+            else ""
+        )
         context = (
             "CURRENT SENSORY INPUT:\n"
             f"{cycle.percept.content}\n\n"
             "PERCEPTION AND ATTENTION TRACE:\n"
-            f"{json.dumps(cognitive_trace, ensure_ascii=False)}\n\n"
+            f"{json.dumps(cognitive_trace, ensure_ascii=False, separators=(',', ':'))}\n\n"
             "BOUNDED WORKING-MEMORY CONTEXT:\n"
-            f"{json.dumps(cycle.working_memory_context, ensure_ascii=False)}\n\n"
+            f"{json.dumps(cycle.working_memory_context, ensure_ascii=False, separators=(',', ':'))}\n\n"
             "EXECUTIVE TASK PLAN (observable workflow, not hidden chain-of-thought):\n"
-            f"{json.dumps(plan_steps, ensure_ascii=False)}\n\n"
+            f"{json.dumps(plan_steps, ensure_ascii=False, separators=(',', ':'))}\n\n"
             "RECURRENT ABSTRACT POPULATION ACTIVITY (bounded in-process model):\n"
-            f"{json.dumps(dynamics_state, ensure_ascii=False)}\n\n"
+            f"{json.dumps(dynamics_state, ensure_ascii=False, separators=(',', ':'))}\n\n"
+            f"{lif_block}"
             "TRUSTED SOURCE-CODE FOUNDATIONAL KNOWLEDGE (version-controlled facts):\n"
             f"{json.dumps(core_knowledge_payload, ensure_ascii=False)}\n\n"
             "RETRIEVED MEMORY EVIDENCE (may be empty):\n"
-            f"{json.dumps(memory_payload, ensure_ascii=False)}\n\n"
+            f"{json.dumps(memory_payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
             "OWNER-APPROVED STYLE / TASK EXAMPLES (may be empty):\n"
-            f"{json.dumps(example_payload, ensure_ascii=False)}\n\n"
+            f"{json.dumps(example_payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
             "Respond to the current input. Use the prediction novelty signal only as a "
             "prompt to check assumptions; novelty does not mean that information is false. "
             "Do not assume an example describes the current situation. Do not expose "
@@ -314,7 +336,7 @@ class BrainService:
             0, self.context_window_tokens - self.reserved_output_tokens - base_prompt_tokens
         )
         conversation_context, context_metrics = self.conversation_contexts.prompt_context(
-            owner_id, session_id, max_tokens=min(available_history_tokens, 4_000)
+            owner_id, session_id, max_tokens=min(available_history_tokens, 2_400)
         )
         if conversation_context:
             context += (

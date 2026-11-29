@@ -213,13 +213,196 @@
     chatInput.style.height = Math.min(chatInput.scrollHeight, 220) + "px";
   };
   const resetChatLog = (text = WELCOME) => chatLog.replaceChildren(safeNode("div", "chat-empty", text));
+  const appendInlineMarkdown = (parent, text) => {
+    const normalized = String(text ?? "").replace(/<br\s*\/?>/gi, "\n");
+    const tokenPattern = /(`[^`\n]+`|\*\*[^*\n]+?\*\*|__[^_\n]+?__|(?<![\w])\*[^*\n]+?\*(?![\w])|(?<![\w])_[^_\n]+?_(?![\w])|\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\)|\n)/g;
+    let cursor = 0;
+    for (const match of normalized.matchAll(tokenPattern)) {
+      const index = match.index ?? 0;
+      if (index > cursor) parent.append(document.createTextNode(normalized.slice(cursor, index)));
+      const token = match[0];
+      if (token === "\n") {
+        parent.append(document.createElement("br"));
+      } else if (token.startsWith("`")) {
+        parent.append(safeNode("code", "", token.slice(1, -1)));
+      } else if (token.startsWith("**") || token.startsWith("__")) {
+        const strong = document.createElement("strong");
+        appendInlineMarkdown(strong, token.slice(2, -2));
+        parent.append(strong);
+      } else if (token.startsWith("*") || token.startsWith("_")) {
+        const em = document.createElement("em");
+        appendInlineMarkdown(em, token.slice(1, -1));
+        parent.append(em);
+      } else if (token.startsWith("[")) {
+        const splitAt = token.lastIndexOf("](");
+        const label = token.slice(1, splitAt);
+        const href = match[2];
+        const link = safeNode("a", "", label);
+        link.href = href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        parent.append(link);
+      }
+      cursor = index + token.length;
+    }
+    if (cursor < normalized.length) parent.append(document.createTextNode(normalized.slice(cursor)));
+  };
+  const splitTableRow = (line) => {
+    let trimmed = line.trim();
+    if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+    if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+    const cells = [];
+    let current = "";
+    for (let i = 0; i < trimmed.length; i += 1) {
+      if (trimmed[i] === "\\" && trimmed[i + 1] === "|") {
+        current += "|";
+        i += 1;
+      } else if (trimmed[i] === "|") {
+        cells.push(current.trim());
+        current = "";
+      } else {
+        current += trimmed[i];
+      }
+    }
+    cells.push(current.trim());
+    return cells;
+  };
+  const parseTableAlignments = (line) => {
+    const raw = splitTableRow(line);
+    if (!raw.length || !raw.every((cell) => /^:?-{3,}:?$/.test(cell))) return null;
+    return raw.map((cell) => (cell.startsWith(":") && cell.endsWith(":")
+      ? "center"
+      : cell.endsWith(":") ? "right" : cell.startsWith(":") ? "left" : ""));
+  };
+  const renderMarkdownBlock = (message) => {
+    const container = safeNode("div", "chat-content chat-markdown");
+    const lines = String(message ?? "").replace(/\r\n?/g, "\n").split("\n");
+    let i = 0;
+    const isBlockStart = (idx) => {
+      const line = lines[idx] ?? "";
+      const trimmed = line.trim();
+      if (!trimmed) return true;
+      if (/^```/.test(trimmed)) return true;
+      if (/^(#{1,6})\s+/.test(trimmed)) return true;
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed.replace(/\s+/g, ""))) return true;
+      if (/^>\s?/.test(trimmed)) return true;
+      if (/^([-*•])\s+/.test(trimmed) || /^\d+[.)]\s+/.test(trimmed)) return true;
+      if (trimmed.includes("|") && idx + 1 < lines.length && parseTableAlignments(lines[idx + 1])) return true;
+      return false;
+    };
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed) { i += 1; continue; }
+      if (/^```/.test(trimmed)) {
+        const codeLines = [];
+        i += 1;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) {
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) i += 1;
+        const pre = safeNode("pre", "chat-code-block");
+        pre.append(safeNode("code", "", codeLines.join("\n")));
+        container.append(pre);
+        continue;
+      }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed.replace(/\s+/g, ""))) {
+        container.append(safeNode("hr", "chat-rule"));
+        i += 1;
+        continue;
+      }
+      const heading = trimmed.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        const tag = "h" + Math.min(6, heading[1].length);
+        const node = safeNode(tag, "chat-heading");
+        appendInlineMarkdown(node, heading[2]);
+        container.append(node);
+        i += 1;
+        continue;
+      }
+      if (trimmed.includes("|") && i + 1 < lines.length) {
+        const alignments = parseTableAlignments(lines[i + 1]);
+        if (alignments) {
+          const headers = splitTableRow(line);
+          const wrap = safeNode("div", "chat-table-wrap");
+          const table = safeNode("table", "chat-table");
+          const thead = document.createElement("thead");
+          const headRow = document.createElement("tr");
+          alignments.forEach((align, col) => {
+            const th = document.createElement("th");
+            if (align) th.style.textAlign = align;
+            appendInlineMarkdown(th, headers[col] ?? "");
+            headRow.append(th);
+          });
+          thead.append(headRow);
+          table.append(thead);
+          const tbody = document.createElement("tbody");
+          i += 2;
+          while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+            const cells = splitTableRow(lines[i]);
+            const tr = document.createElement("tr");
+            alignments.forEach((align, col) => {
+              const td = document.createElement("td");
+              if (align) td.style.textAlign = align;
+              appendInlineMarkdown(td, cells[col] ?? "");
+              tr.append(td);
+            });
+            tbody.append(tr);
+            i += 1;
+          }
+          table.append(tbody);
+          wrap.append(table);
+          container.append(wrap);
+          continue;
+        }
+      }
+      if (/^>\s?/.test(trimmed)) {
+        const quoteLines = [];
+        while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+          quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
+          i += 1;
+        }
+        const quote = safeNode("blockquote", "chat-quote");
+        appendInlineMarkdown(quote, quoteLines.join("\n"));
+        container.append(quote);
+        continue;
+      }
+      if (/^([-*•])\s+/.test(trimmed) || /^\d+[.)]\s+/.test(trimmed)) {
+        const ordered = /^\d+[.)]\s+/.test(trimmed);
+        const list = safeNode(ordered ? "ol" : "ul", "chat-list");
+        const itemPattern = ordered ? /^\d+[.)]\s+(.*)$/ : /^[-*•]\s+(.*)$/;
+        while (i < lines.length) {
+          const match = lines[i].trim().match(itemPattern);
+          if (!match) break;
+          const li = document.createElement("li");
+          appendInlineMarkdown(li, match[1]);
+          list.append(li);
+          i += 1;
+        }
+        container.append(list);
+        continue;
+      }
+      const paraLines = [line];
+      i += 1;
+      while (i < lines.length && !isBlockStart(i)) {
+        paraLines.push(lines[i]);
+        i += 1;
+      }
+      const p = document.createElement("p");
+      appendInlineMarkdown(p, paraLines.join("\n"));
+      container.append(p);
+    }
+    return container;
+  };
   const appendMessage = (role, message) => {
     chatLog.querySelector(".chat-empty")?.remove();
     const bubble = safeNode("article", "chat-message " + role);
     const label = role === "user" ? "You" : role === "context" ? "Restored context" : "Artificial Human";
     if (role !== "user") bubble.append(safeNode("span", "chat-avatar", role === "context" ? "↺" : "AH"));
     const body = safeNode("div", "chat-body");
-    body.append(safeNode("span", "chat-role", label), safeNode("p", "chat-content", message));
+    const contentNode = role === "user" ? safeNode("p", "chat-content", message) : renderMarkdownBlock(message);
+    body.append(safeNode("span", "chat-role", label), contentNode);
     bubble.append(body);
     chatLog.append(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;

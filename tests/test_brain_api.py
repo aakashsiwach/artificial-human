@@ -9,14 +9,39 @@ from artificial_human.organism import ArtificialOrganism
 
 
 class StubProvider:
+    def __init__(self) -> None:
+        self.last_messages: list[ChatMessage] = []
+
     def generate(
         self, messages: list[ChatMessage], *, temperature: float = 0.2,
         max_tokens: int = 1200,
     ) -> Generation:
+        self.last_messages = messages
         return Generation(
             content="I can support that with the available evidence.",
             model="stub-model",
         )
+
+
+def test_brain_endpoint_propagates_429_rate_limit_with_retry_after(tmp_path) -> None:
+    from artificial_human.brain.providers.base import ProviderRateLimitError
+
+    class RateLimitedProvider:
+        def generate(self, messages: list[ChatMessage], *, temperature: float = 0.2, max_tokens: int = 1200) -> Generation:
+            raise ProviderRateLimitError("Rate limit reached.", retry_after_seconds=3.0)
+
+    organism = ArtificialOrganism(owner_id="rate-limit-owner", brain_provider=RateLimitedProvider())
+    response = TestClient(create_app(organism)).post("/brain/respond", json={"message": "Hello"})
+    assert response.status_code == 429
+    assert response.headers.get("retry-after") == "3"
+
+
+def test_brain_endpoint_includes_live_lif_summary_in_context(tmp_path) -> None:
+    provider = StubProvider()
+    organism = ArtificialOrganism(owner_id="lif-summary-owner", brain_provider=provider)
+    response = TestClient(create_app(organism)).post("/brain/respond", json={"message": "How many neurons?"})
+    assert response.status_code == 200
+    assert "LIVE LIF NEURAL SUBSTRATE" in provider.last_messages[1].content
 
 
 def test_brain_status_reports_missing_model_without_exposing_secrets(tmp_path) -> None:

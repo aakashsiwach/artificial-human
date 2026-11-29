@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import ipaddress
+import math
 import os
 import socket
+import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -12,6 +14,7 @@ from artificial_human.brain.providers.base import (
     ChatMessage,
     Generation,
     ProviderNotConfiguredError,
+    ProviderRateLimitError,
     ProviderRequestError,
 )
 
@@ -184,16 +187,29 @@ class OpenAICompatibleProvider:
             payload["include_reasoning"] = False
         else:
             payload["max_tokens"] = output_limit
-        try:
-            response = self._client.post(
-                f"{self.settings.base_url}/chat/completions",
-                headers=headers,
-                json=payload,
-            )
-        except httpx.TimeoutException as error:
-            raise ProviderRequestError("The reasoning provider timed out.") from error
-        except httpx.RequestError as error:
-            raise ProviderRequestError("Could not reach the configured reasoning provider.") from error
+        def send_once() -> httpx.Response:
+            try:
+                return self._client.post(
+                    f"{self.settings.base_url}/chat/completions",
+                    headers=headers,
+                    json=payload,
+                )
+            except httpx.TimeoutException as error:
+                raise ProviderRequestError("The reasoning provider timed out.") from error
+            except httpx.RequestError as error:
+                raise ProviderRequestError("Could not reach the configured reasoning provider.") from error
+
+        response = send_once()
+        if response.status_code == 429:
+            retry_after = self._parse_retry_after(response.headers.get("Retry-After"))
+            time.sleep(min(max(retry_after or 0.75, 0.05), 2.5))
+            response = send_once()
+            if response.status_code == 429:
+                retry_after = self._parse_retry_after(response.headers.get("Retry-After"))
+                raise ProviderRateLimitError(
+                    "The reasoning provider rate limit was reached (HTTP 429). Wait a few seconds and try again.",
+                    retry_after_seconds=retry_after,
+                )
 
         if response.is_error:
             raise ProviderRequestError(
@@ -221,6 +237,16 @@ class OpenAICompatibleProvider:
                 completion_tokens if isinstance(completion_tokens, int) else None
             ),
         )
+
+    @staticmethod
+    def _parse_retry_after(raw: str | None) -> float | None:
+        if not raw:
+            return None
+        try:
+            value = float(raw.strip())
+        except ValueError:
+            return None
+        return value if math.isfinite(value) and value >= 0 else None
 
     def close(self) -> None:
         self._client.close()

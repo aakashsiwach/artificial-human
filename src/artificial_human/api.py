@@ -38,6 +38,7 @@ from artificial_human.brain.evaluation import evaluate_text_similarity
 from artificial_human.brain.providers.openai_compatible import OpenAICompatibleProvider, ProviderSettings
 from artificial_human.brain.providers.base import (
     ProviderNotConfiguredError,
+    ProviderRateLimitError,
     ProviderRequestError,
 )
 from artificial_human.brain.service import BrainMode
@@ -936,6 +937,13 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             )
         except ProviderNotConfiguredError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
+        except ProviderRateLimitError as error:
+            headers = (
+                {"Retry-After": str(max(1, int(round(error.retry_after_seconds))))}
+                if error.retry_after_seconds is not None
+                else None
+            )
+            raise HTTPException(status_code=429, detail=str(error), headers=headers) from error
         except ProviderRequestError as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
         except ValueError as error:
@@ -1048,6 +1056,13 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             )
         except ProviderNotConfiguredError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
+        except ProviderRateLimitError as error:
+            headers = (
+                {"Retry-After": str(max(1, int(round(error.retry_after_seconds))))}
+                if error.retry_after_seconds is not None
+                else None
+            )
+            raise HTTPException(status_code=429, detail=str(error), headers=headers) from error
         except ProviderRequestError as error:
             raise HTTPException(status_code=502, detail=str(error)) from error
         except ValueError as error:
