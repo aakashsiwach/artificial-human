@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 import subprocess
 import sys
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +20,7 @@ def test_active_organism_never_connects_to_sqlite_in_clean_process(tmp_path) -> 
     code = """
 import sqlite3
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 def forbidden_connect(*args, **kwargs):
@@ -148,3 +150,15 @@ def test_memory_reset_clears_all_runtime_state_and_reopens_repository() -> None:
     repository.reset()
     assert repository.list("owner") == []
     assert repository.has_active_consent("owner", "personal_memory") is False
+
+
+def test_memory_listing_is_deterministic_when_timestamps_collide() -> None:
+    repository = InMemoryMemoryRepository(clock=lambda: datetime(2026, 1, 1, tzinfo=UTC))
+    consent = repository.grant_consent("owner")
+    for content in ("first", "second", "third", "fourth"):
+        repository.add(
+            owner_id="owner", kind=MemoryKind.EPISODIC, content=content,
+            source="test", consent_id=consent.id,
+        )
+    assert [item.content for item in repository.list("owner")] == ["fourth", "third", "second", "first"]
+    assert [item.content for item in repository.iter_visible("owner")] == ["first", "second", "third", "fourth"]

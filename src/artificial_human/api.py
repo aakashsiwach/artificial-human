@@ -309,7 +309,9 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
             or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
             or (
-                request.method == "DELETE"
+                # GET restores the owner's volatile working-memory session after a
+                # page reload; DELETE clears it. Both remain behind authentication.
+                request.method in {"GET", "DELETE"}
                 and request.url.path.startswith("/brain/sessions/")
             )
         )

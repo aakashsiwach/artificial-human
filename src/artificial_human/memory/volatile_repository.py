@@ -324,7 +324,8 @@ class InMemoryMemoryRepository(MemoryStore):
     def list(self, owner_id: str, *, limit: int = 100) -> builtins.list[MemoryRecord]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
-        return sorted(self.iter_visible(owner_id), key=lambda item: (item.created_at, item.id), reverse=True)[:limit]
+        # Newest first; records created in the same clock tick keep reverse insertion order.
+        return builtins.list(reversed(self.iter_visible(owner_id)))[:limit]
 
     def iter_visible(
         self, owner_id: str, *, kinds: Sequence[MemoryKind] | None = None,
@@ -340,7 +341,9 @@ class InMemoryMemoryRepository(MemoryStore):
         if kinds:
             selected = set(kinds)
             items = [item for item in items if item.kind in selected]
-        return sorted(items, key=lambda item: (item.created_at, item.id))
+        # Stable sort: equal timestamps (same clock tick) stay in insertion order
+        # instead of being shuffled by their random identifiers.
+        return sorted(items, key=lambda item: item.created_at)
 
     def get(self, owner_id: str, memory_id: str) -> MemoryRecord:
         self._ensure_open()

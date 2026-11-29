@@ -554,6 +554,9 @@ class BubblewrapSandboxExecutor:
 
     @staticmethod
     def _kill_process_group(process: subprocess.Popen[bytes]) -> None:
+        if sys.platform == "win32":  # pragma: no cover - bubblewrap is Linux-only
+            process.kill()
+            return
         try:
             os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:

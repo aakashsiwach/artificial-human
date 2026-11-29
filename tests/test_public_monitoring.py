@@ -128,6 +128,10 @@ def test_interactive_monitor_mode_exposes_only_chat_and_monitor_routes(
     )
     assert unavailable.status_code == 503
     assert "ARTIFICIAL_HUMAN_LLM_MODEL" in unavailable.json()["detail"]
+    restored = client.get("/brain/sessions/interactive-session", headers=headers)
+    assert restored.status_code == 200
+    assert restored.json()["session_found"] is False
+    assert client.get("/brain/sessions/interactive-session").status_code == 401
     assert client.delete(
         "/brain/sessions/interactive-session", headers=headers
     ).status_code == 200
