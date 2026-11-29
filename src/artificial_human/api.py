@@ -683,6 +683,12 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         payload.pop("owner_id", None)
         return payload
 
+    @app.get("/organism/capabilities")
+    def organism_capabilities() -> dict[str, Any]:
+        from artificial_human.capabilities import capability_report
+
+        return capability_report(get_organism().persistence_status())
+
     @app.get("/runtime/status")
     def runtime_status() -> dict[str, object]:
         return runtime_organism.runtime.snapshot().as_dict()

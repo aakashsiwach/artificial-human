@@ -177,3 +177,7 @@ The browser boundary test needs Playwright and a static server:
 ## Scientific interpretation
 
 A bright node means the runtime snapshot reports a recent spike for that computational unit; it is not a biological neuron readout. The runtime trace is a read-only projection of measured software counters. Active/dormant labels describe source-code implementation state. None of these views demonstrates a complete human mind, human-level intelligence, biological equivalence, sentience, or subjective experience.
+
+## Capability registry endpoint (M10)
+
+`GET /organism/capabilities` returns every subsystem with its status (`active`, `partial`, `experimental`, `dormant`), evidence category (`simulated`, `predicted`, `synthetic`, `user_provided`, `instructed`, `observed`, `mixed`), persistence (`volatile`, `configurable`, `persistent`), whether it runs in the live runtime, its reproduction command, documentation and main limitation, plus the live `persistence_status()` and explicit `false` claims for consciousness, sentience, biological equivalence and human-level intelligence. The registry (`src/artificial_human/capabilities.py`) embeds no metric values; figures come only from benchmark reports. A Control Room panel rendering this endpoint is not yet built.
