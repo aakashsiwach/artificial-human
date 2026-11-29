@@ -19,6 +19,8 @@ from artificial_human.neural.action_selection import (
     SafeActionSpace,
 )
 from artificial_human.neural.body_environment import SimulatedBodyEnvironment
+from artificial_human.neural.adaptive_control import AdaptiveForwardController
+from artificial_human.neural.world_model import WorldState
 from artificial_human.cognition.attention import (
     AttentionCandidate,
     AttentionSystem,
@@ -320,6 +322,7 @@ class OrganismLoop:
         default_factory=lambda: SimulatedBodyEnvironment(max_steps=100)
     )
     controller: ForwardController = field(default_factory=ForwardController)
+    cerebellar_controller: AdaptiveForwardController = field(default_factory=AdaptiveForwardController)
     homeostat: Homeostat = field(default_factory=Homeostat)
     neural_development: LIFDevelopmentalProgram = field(default_factory=_default_neural_development)
     attention: AttentionSystem = field(default_factory=AttentionSystem)
@@ -581,7 +584,17 @@ class OrganismLoop:
             choice = None
             action = 1 if distance > 0.05 else -1 if distance < -0.05 else 0
 
+        motor_state = WorldState((body_state.velocity,), self.tick_index)
+        motor_prediction = self.cerebellar_controller.model.predict(
+            motor_state, (float(action),)
+        )
         transition = self.environment.step(float(action))
+        motor_prediction_error = self.cerebellar_controller.observe(
+            body_state.velocity,
+            float(action),
+            transition.current.velocity,
+            tick=self.tick_index,
+        )
         delta = transition.current.position - transition.previous.position
         distance_before = abs(
             transition.previous.goal_position - transition.previous.position
@@ -665,6 +678,17 @@ class OrganismLoop:
             "sensory_attention_weight": attended_weight,
             "prediction": predicted,
             "prediction_error": error,
+            "motor_prediction": {
+                "predicted_next_velocity": motor_prediction.state.values[0],
+                "observed_next_velocity": transition.current.velocity,
+                "prediction_error": (
+                    motor_prediction_error.residual[0]
+                    if motor_prediction_error is not None else
+                    transition.current.velocity - motor_prediction.state.values[0]
+                ),
+                "model_updated": motor_prediction_error.updated
+                if motor_prediction_error is not None else False,
+            },
             "action": action,
             "action_selection": (
                 {
@@ -741,6 +765,7 @@ class OrganismLoop:
         self.hippocampus.reset()
         self.sensory_estimates.clear()
         self.controller.gain = 0.1
+        self.cerebellar_controller.reset()
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
         self.last_activity = {}
@@ -761,6 +786,7 @@ class OrganismLoop:
                 default=0.0,
             ),
             "action_selection": self.action_selection.snapshot(),
+            "cerebellar_forward_model": self.cerebellar_controller.snapshot(),
             "stage": development.stage.value,
             "developmental_time": {
                 "prenatal_days": development.prenatal_days,
