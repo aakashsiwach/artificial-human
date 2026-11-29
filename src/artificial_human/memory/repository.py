@@ -435,6 +435,10 @@ class MemoryRepository(MemoryStore):
                            )""",
                         (owner_id, consent_id, owner_id),
                     )
+                connection.execute(
+                    "DELETE FROM memory_associations WHERE owner_id = ? AND consent_id = ?",
+                    (owner_id, consent_id),
+                )
         return cursor.rowcount == 1
 
     def has_active_consent(self, owner_id: str, purpose: str) -> bool:
