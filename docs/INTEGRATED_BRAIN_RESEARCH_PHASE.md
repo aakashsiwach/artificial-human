@@ -26,9 +26,10 @@ Existing implementations retained and integrated:
 - Speech: pluggable `SpeechRecognizer`; the default honestly reports `unavailable` rather than fabricating a transcript.
 - Video: bounded frame sampling, motion energy, scene-cut detection, anonymous object tracking and event extraction.
 - Perception service: consent-gated media intake, per-modality prediction error, bounded derived observations, cross-modal temporal binding, optional consent-scoped episodic writes and runtime event submission.
-- The `VisionEncoder` and `SpeechRecognizer` protocols remain extension points for learned model providers.
+- A validated `SemanticVisionEncoder` now attaches provider-supplied object categories to bounded scene detections; it also feeds the existing video analyser through the same encoder protocol.
+- A `CallableSpeechRecognizer` adapts an explicitly configured speech model and validates transcript bounds. The default remains unavailable.
 
-Scientific limitation: the default vision encoder is a transparent heuristic, not semantic category recognition. Actual speech recognition and learned object recognition require an explicitly configured model provider. No pretrained model weights are silently bundled or claimed.
+Scientific limitation: the default vision encoder is a transparent heuristic, not semantic category recognition. Semantic categories and speech transcripts are only available when an actual learned model provider is configured. No pretrained model weights are silently bundled or claimed.
 
 ### Priority 3 — connectomics research platform
 
