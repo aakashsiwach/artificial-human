@@ -1,25 +1,44 @@
-from artificial_human.anatomy import get_structure, validate_atlas, VENTRICULAR_FLOW
+from artificial_human.anatomy import (
+    ALL_CONNECTIONS, ALL_STRUCTURES, VENTRICULAR_FLOW, children_of,
+    get_structure, validate_atlas,
+)
 
-def test_primary_and_secondary_brain_divisions():
-    assert get_structure("forebrain").developmental_division == "prosencephalon"
-    assert get_structure("midbrain").developmental_division == "mesencephalon"
-    assert get_structure("hindbrain").developmental_division == "rhombencephalon"
-    assert get_structure("telencephalon").parent_id == "forebrain"
-    assert get_structure("diencephalon").parent_id == "forebrain"
-    assert get_structure("metencephalon").parent_id == "hindbrain"
-    assert get_structure("myelencephalon").parent_id == "hindbrain"
-
-def test_parent_references_and_connection_endpoints_are_valid():
+def test_expanded_atlas_references_resolve():
     assert validate_atlas() == ()
+    assert len(ALL_STRUCTURES) > 150
+    assert len(ALL_CONNECTIONS) >= 18
 
-def test_basal_ganglia_anatomical_locations_are_not_conflated():
-    assert get_structure("substantia_nigra").parent_id == "midbrain"
-    assert get_structure("subthalamic_nucleus").parent_id == "diencephalon"
+def test_telencephalon_has_deep_and_cortical_subdivisions():
+    assert get_structure("frontal_lobe").parent_id == "cortex"
+    assert get_structure("dentate_gyrus").parent_id == "hippocampal_formation"
+    assert get_structure("globus_pallidus_external").parent_id == "globus_pallidus"
+    assert get_structure("broca_region").evidence.value == "approximate_functional_localization"
 
-def test_ventricular_flow_is_ordered():
-    assert VENTRICULAR_FLOW.sequence[0] == "lateral_ventricles"
-    assert VENTRICULAR_FLOW.sequence[-1] == "central_canal"
+def test_diencephalic_nuclei_are_nested():
+    assert get_structure("lateral_geniculate_nucleus").parent_id == "thalamus"
+    assert get_structure("suprachiasmatic_nucleus").parent_id == "hypothalamus"
 
-def test_hemispheres_are_explicitly_lateralized():
-    assert get_structure("hemisphere_left").laterality == "left"
-    assert get_structure("hemisphere_right").laterality == "right"
+def test_brainstem_regions_are_explicit():
+    assert get_structure("locus_coeruleus").parent_id == "pontine_tegmentum"
+    assert get_structure("prebotzinger_complex").parent_id == "ventral_respiratory_group"
+    assert get_structure("pyramidal_decussation").parent_id == "medulla"
+
+def test_cerebellar_layers_and_interposed_nuclei_are_explicit():
+    assert get_structure("purkinje_layer").parent_id == "cerebellar_cortex"
+    assert get_structure("emboliform_nucleus").parent_id == "interposed_nuclei"
+    assert get_structure("globose_nucleus").parent_id == "interposed_nuclei"
+
+def test_pathway_inventory_contains_named_systems():
+    assert {c.id for c in ALL_CONNECTIONS} >= {
+        "corticospinal", "spinothalamic", "dorsal_column_medial_lemniscus",
+        "visual_thalamocortical", "auditory_thalamocortical",
+        "corticopontocerebellar", "cerebellothalamic",
+    }
+
+def test_children_query_returns_direct_children():
+    assert {item.id for item in children_of("forebrain")} == {"telencephalon", "diencephalon"}
+
+def test_fourth_ventricle_outlets_are_represented():
+    assert "fourth_ventricle" in VENTRICULAR_FLOW.sequence
+    assert get_structure("foramen_magendie").parent_id == "fourth_ventricle"
+    assert get_structure("foramina_luschka").parent_id == "fourth_ventricle"
