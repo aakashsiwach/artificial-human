@@ -32,6 +32,7 @@ from artificial_human.development.program import (
     DevelopmentalProgram as LIFDevelopmentalProgram,
 )
 from artificial_human.development.self_development import SafeSelfDevelopment  # noqa: F401
+from artificial_human.neural.brain_architecture import BrainArchitecture, BrainEvent
 
 
 def _default_neural_development() -> LIFDevelopmentalProgram:
@@ -319,6 +320,7 @@ class OrganismLoop:
     attention: AttentionSystem = field(default_factory=AttentionSystem)
     working_memory: WorkingMemory = field(default_factory=lambda: WorkingMemory(capacity=7))
     action_selection: ActionSelectionCircuit = field(default_factory=_default_action_selection)
+    brain_architecture: BrainArchitecture = field(default_factory=BrainArchitecture)
     config: OrganismIntegrationConfig = field(default_factory=OrganismIntegrationConfig)
     tick_index: int = 0
     episode_count: int = 0
@@ -362,6 +364,12 @@ class OrganismLoop:
             (body_state.position, body_state.velocity, body_state.goal_position),
             self.tick_index,
         )
+        network_cycle = self.brain_architecture.process(BrainEvent(
+            modality=event.modality.value,
+            timestamp=event.timestamp,
+            confidence=event.confidence,
+            feature_count=len(event.values),
+        ))
         code = self.encoder.encode(event)
         decoded = self.encoder.decode(code)
         cue = tuple(value for value in decoded if value is not None)
@@ -592,6 +600,8 @@ class OrganismLoop:
             "threshold": threshold,
             "stage": stage.value,
             "neural": neural_outcome,
+            "brain_networks": tuple(item.network_id for item in network_cycle.activations),
+            "brain_network_uncertainty": network_cycle.uncertainty,
         }
         observed_spikes = neural_outcome.get("spikes", ())
         spike_ids = (
@@ -655,6 +665,7 @@ class OrganismLoop:
                 "prenatal_days": development.prenatal_days,
                 "postnatal_units": development.postnatal_units,
             },
+            "brain_architecture": self.brain_architecture.snapshot(),
             "neural": {
                 "simulation_step": development.simulation_step,
                 "neuron_count": development.neuron_count,
