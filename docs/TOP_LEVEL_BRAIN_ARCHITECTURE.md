@@ -6,7 +6,7 @@
 ## What this change implements
 
 - A bounded `BrainArchitecture` coordinator connected to every `OrganismLoop.tick`.
-- Explicit network correspondence records for visual and auditory processing, thalamocortical routing, attention, executive/working memory, hippocampal memory, basal-ganglia action selection, cerebellar prediction, brainstem/homeostatic regulation, affective valuation, language/social cognition, autonomic/interoceptive processing, and sleep/consolidation.
+- Explicit network correspondence records mapped to named visual/auditory relay and cortical areas, prefrontal and parietal subdivisions, hippocampal fields, basal-ganglia nuclei, cerebellar nuclei, brainstem nuclei, and language-related cortical regions, including visual and auditory processing, thalamocortical routing, attention, executive/working memory, hippocampal memory, basal-ganglia action selection, cerebellar prediction, brainstem/homeostatic regulation, affective valuation, language/social cognition, autonomic/interoceptive processing, and sleep/consolidation.
 - Atlas identifier validation at construction. Networks with missing anatomy identifiers are excluded and reported rather than silently linked to invented structures.
 - Modality-to-network routing for vision, audition, touch, proprioception, interoception, memory, sleep and language.
 - Bounded activity history, event counters, uncertainty metadata, and a reset operation.
