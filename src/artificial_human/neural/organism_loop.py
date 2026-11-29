@@ -451,7 +451,8 @@ class OrganismLoop:
                 reference_id=f"sensory:{self.tick_index}",
                 kind="sensory",
                 relevance=event.confidence,
-                salience=min(1.0, max(0.0, (1.0 - code.uncertainty) * self.modulation.snapshot()["attention_gain"] * cortical_attention_gain)),
+                # Keep base sensory competition stable; the cortical gate is applied downstream.
+                salience=min(1.0, max(0.0, (1.0 - code.uncertainty) * self.modulation.snapshot()["attention_gain"])),
                 channels=(event.modality.value,),
             )
         ]
