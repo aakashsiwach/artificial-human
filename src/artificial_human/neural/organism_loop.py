@@ -36,6 +36,8 @@ from artificial_human.neural.brain_architecture import BrainArchitecture, BrainE
 from artificial_human.neural.neuromodulation import ModulatoryController
 from artificial_human.neural.brain_support import BrainSupportController, BrainstemStateController
 from artificial_human.neural.episodic import EpisodicNeuralCircuit
+from artificial_human.neural.integration import MultisensoryIntegrator, SensoryEstimate
+from artificial_human.neural.sensory import SensoryModality
 
 
 def _default_neural_development() -> LIFDevelopmentalProgram:
@@ -328,6 +330,8 @@ class OrganismLoop:
     brainstem: BrainstemStateController = field(default_factory=BrainstemStateController)
     support: BrainSupportController = field(default_factory=BrainSupportController)
     hippocampus: EpisodicNeuralCircuit = field(default_factory=lambda: EpisodicNeuralCircuit(capacity=512))
+    multisensory: MultisensoryIntegrator = field(default_factory=MultisensoryIntegrator)
+    sensory_estimates: dict[SensoryModality, SensoryEstimate] = field(default_factory=dict)
     config: OrganismIntegrationConfig = field(default_factory=OrganismIntegrationConfig)
     tick_index: int = 0
     episode_count: int = 0
@@ -379,6 +383,37 @@ class OrganismLoop:
         ))
         code = self.encoder.encode(event)
         decoded = self.encoder.decode(code)
+        modality_map = {
+            Modality.VISION: SensoryModality.VISION,
+            Modality.AUDITION: SensoryModality.AUDITION,
+            Modality.TOUCH: SensoryModality.TOUCH,
+            Modality.PROPRIOCEPTION: SensoryModality.PROPRIOCEPTION,
+            Modality.INTEROCEPTION: SensoryModality.INTEROCEPTION,
+        }
+        target_modality = modality_map[event.modality]
+        normalized_value = math.tanh(float(event.values[0]))
+        self.sensory_estimates[target_modality] = SensoryEstimate(
+            modality=target_modality,
+            value=normalized_value,
+            variance=max(0.01, 0.01 + (1.0 - event.confidence) * 0.5),
+            timestamp=event.timestamp,
+            source_id="organism-session",
+        )
+        self.sensory_estimates = {
+            modality: estimate for modality, estimate in self.sensory_estimates.items()
+            if event.timestamp - estimate.timestamp <= 2
+        }
+        ordered_estimates = tuple(sorted(
+            self.sensory_estimates.values(), key=lambda item: item.modality.value
+        ))
+        multisensory_estimate = self.multisensory.integrate(
+            ordered_estimates,
+            timestamp=event.timestamp,
+            target_modality=target_modality,
+            expected_modalities=(SensoryModality.VISION, SensoryModality.AUDITION,
+                SensoryModality.TOUCH, SensoryModality.PROPRIOCEPTION,
+                SensoryModality.INTEROCEPTION),
+        )
         cue = tuple(value for value in decoded if value is not None)
         recalled = (
             self.memory.recall(cue)
@@ -475,6 +510,7 @@ class OrganismLoop:
                 modality_map[event.modality],
                 intensity=neural_intensity,
                 duration_steps=1,
+                plasticity_gate=min(1.0, max(0.0, self.modulation.snapshot()["learning_gate"] * event.confidence)),
             )
             # Advance the shared recurrent substrate beyond the sensory input
             # step so delayed synaptic events can reach downstream populations.
@@ -605,6 +641,7 @@ class OrganismLoop:
             "modality": event.modality.value,
             "code": code.values,
             "uncertainty": code.uncertainty,
+            "multisensory": {"value": multisensory_estimate.value, "variance": multisensory_estimate.variance, "common_cause_probability": multisensory_estimate.common_cause_probability, "modalities": tuple(item.modality.value for item in ordered_estimates), "missing_modalities": tuple(item.value for item in multisensory_estimate.missing_modalities)},
             "attended": tuple(
                 {
                     "reference_id": item.reference_id,
@@ -695,6 +732,7 @@ class OrganismLoop:
         self.brainstem.reset()
         self.support.reset()
         self.hippocampus.reset()
+        self.sensory_estimates.clear()
         self.controller.gain = 0.1
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
@@ -726,6 +764,7 @@ class OrganismLoop:
             "brainstem": self.brainstem.snapshot(),
             "brain_support": self.support.snapshot(),
             "hippocampal_memory": self.hippocampus.snapshot(),
+            "multisensory": {"retained_modalities": sorted(item.value for item in self.sensory_estimates), "capacity": 5},
             "neural": {
                 "simulation_step": development.simulation_step,
                 "neuron_count": development.neuron_count,
