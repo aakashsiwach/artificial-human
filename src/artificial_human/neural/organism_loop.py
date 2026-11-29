@@ -623,13 +623,12 @@ class OrganismLoop:
             transition.current.goal_position - transition.current.position
         )
         reward = -distance_after
-        distributed_feedback = self.distributed_brain.learn_feedback(
-            event.values, reward_signal if "reward_signal" in locals() else reward,
-            action_index=0,
-        )
         reward_signal = max(
             -1.0,
             min(1.0, (distance_before - distance_after) / 0.28),
+        )
+        distributed_feedback = self.distributed_brain.learn_feedback(
+            event.values, reward_signal, action_index=0,
         )
         next_state_id = self._state_id(
             transition.current.goal_position - transition.current.position,
