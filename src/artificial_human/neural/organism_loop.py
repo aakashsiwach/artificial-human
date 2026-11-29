@@ -386,7 +386,7 @@ class OrganismLoop:
                 reference_id=f"sensory:{self.tick_index}",
                 kind="sensory",
                 relevance=event.confidence,
-                salience=min(1.0, max(0.0, (1.0 - code.uncertainty) * self.modulation.snapshot()[\"attention_gain\"])),
+                salience=min(1.0, max(0.0, (1.0 - code.uncertainty) * self.modulation.snapshot()["attention_gain"])),
                 channels=(event.modality.value,),
             )
         ]
@@ -550,7 +550,7 @@ class OrganismLoop:
             update = self.action_selection.observe(
                 state_id,
                 choice.action_id,
-                reward_signal * self.modulation.snapshot()[\"learning_gate\"],
+                reward_signal * self.modulation.snapshot()["learning_gate"],
                 next_state_id=None if terminal else next_state_id,
                 terminal=terminal,
             )
