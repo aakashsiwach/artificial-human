@@ -22,6 +22,7 @@ from artificial_human.learning import LearningSystem
 from artificial_human.memory.embeddings import EmbeddingProvider, embedding_provider_from_env
 from artificial_human.memory.cognitive import InMemoryCognitiveMemory
 from artificial_human.memory.volatile_repository import InMemoryMemoryRepository
+from artificial_human.memory.repository import MemoryRepository
 from artificial_human.memory.search import SearchConfig
 from artificial_human.memory.system import LongTermMemory
 from artificial_human.metabolism.governor import ResourceGovernor
@@ -48,12 +49,23 @@ class ArtificialOrganism:
         self.owner_id: str = (
             owner_id or os.getenv("ARTIFICIAL_HUMAN_OWNER_ID") or "local-owner"
         )
-        # The active organism is always RAM-only. Legacy path arguments remain
-        # accepted for compatibility but are intentionally ignored.
-        self.volatile_runtime = True
+        # SQLite is opt-in for backwards compatibility and local development.
+        # Deployments must mount a durable private volume and set DB_PATH.
+        backend = os.getenv("ARTIFICIAL_HUMAN_MEMORY_BACKEND", "memory").strip().lower()
+        if database_path is not None:
+            backend = "sqlite"
+        if backend not in {"memory", "sqlite"}:
+            raise ValueError("ARTIFICIAL_HUMAN_MEMORY_BACKEND must be 'memory' or 'sqlite'")
+        self.volatile_runtime = backend != "sqlite"
         self.identity_repository: IdentityRepository | None = None
         self.identity = core_identity_profile(self.owner_id)
-        self.memory = InMemoryMemoryRepository()
+        if backend == "sqlite":
+            configured_path = database_path or os.getenv(
+                "ARTIFICIAL_HUMAN_DB_PATH", ".artificial-human/organism.sqlite3"
+            )
+            self.memory = MemoryRepository(configured_path)
+        else:
+            self.memory = InMemoryMemoryRepository()
         self.cognitive_memory = InMemoryCognitiveMemory()
         if embedding_provider == "env":
             self.embedding_provider = embedding_provider_from_env()
@@ -125,8 +137,8 @@ class ArtificialOrganism:
             "systems": {
                 "brain": "cognitive_cycle_ready" if reasoning["configured"] else "cognitive_cycle_ready_provider_not_configured",
                 "identity": "ready",
-                "memory": "bounded_in_memory_consent_scoped",
-                "storage": "bounded_process_memory_restart_resets_state",
+                "memory": "durable_sqlite_consent_scoped" if not self.volatile_runtime else "bounded_in_memory_consent_scoped",
+                "storage": "sqlite_restart_persistent" if not self.volatile_runtime else "bounded_process_memory_restart_resets_state",
                 "memory_retrieval": (
                     "hybrid_lexical_semantic_temporal"
                     if self.embedding_provider is not None
@@ -144,9 +156,10 @@ class ArtificialOrganism:
             "reasoning_provider": reasoning,
             "continuous_runtime": self.runtime.snapshot().as_dict(include_trace=False),
             "runtime": {
-                "storage_mode": "in_memory_no_database",
+                "storage_mode": "sqlite" if not self.volatile_runtime else "in_memory_no_database",
+                "database_path": str(self.memory.path) if not self.volatile_runtime else None,
                 "external_database_connected": False,
-                "personal_experience_persists_restart": False,
+                "personal_experience_persists_restart": not self.volatile_runtime,
                 "identity_source": "version_controlled_source_code",
             },
             "cognitive_systems": self.cognitive_brain.architecture.status(),
