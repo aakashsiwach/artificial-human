@@ -49,17 +49,35 @@ class CorticalCycle:
 class ThalamocorticalCircuit:
     """Stateful, deterministic, bounded recurrent LIF network."""
 
-    def __init__(self, *, propagation_steps: int = 8) -> None:
+    def __init__(
+        self,
+        *,
+        propagation_steps: int = 8,
+        recurrent_enabled: bool = True,
+        inhibition_enabled: bool = True,
+        connected: bool = True,
+    ) -> None:
         if isinstance(propagation_steps, bool) or not isinstance(propagation_steps, int) or not 2 <= propagation_steps <= 32:
             raise ValueError("propagation_steps must be an integer in [2, 32]")
+        if any(not isinstance(value, bool) for value in (recurrent_enabled, inhibition_enabled, connected)):
+            raise ValueError("circuit ablation switches must be booleans")
         self.propagation_steps = propagation_steps
-        self.simulation = self._build()
+        self.recurrent_enabled = recurrent_enabled
+        self.inhibition_enabled = inhibition_enabled
+        self.connected = connected
+        self.simulation = self._build(
+            recurrent_enabled=recurrent_enabled,
+            inhibition_enabled=inhibition_enabled,
+            connected=connected,
+        )
         self.cycles = 0
         self.total_spikes = 0
         self.last_cycle: CorticalCycle | None = None
 
     @staticmethod
-    def _build() -> NeuralSimulation:
+    def _build(
+        *, recurrent_enabled: bool, inhibition_enabled: bool, connected: bool
+    ) -> NeuralSimulation:
         p = LIFParameters(
             resting_potential_mV=-65.0,
             reset_potential_mV=-65.0,
@@ -74,21 +92,28 @@ class ThalamocorticalCircuit:
             "cortical_inhibitory", "association", "executive",
         ):
             sim.add_neuron(LIFNeuron(name, p))
-        edges = (
+        edges = [
             ("relay_to_cortex", "thalamic_relay", "cortical_excitatory_a", 170.0, Polarity.EXCITATORY, 1, 4.0),
             ("cortex_a_to_b", "cortical_excitatory_a", "cortical_excitatory_b", 160.0, Polarity.EXCITATORY, 1, 4.0),
-            ("cortex_a_to_inhibitory", "cortical_excitatory_a", "cortical_inhibitory", 160.0, Polarity.EXCITATORY, 1, 4.0),
-            ("inhibitory_to_b", "cortical_inhibitory", "cortical_excitatory_b", 220.0, Polarity.INHIBITORY, 1, 4.0),
             ("cortex_b_to_association", "cortical_excitatory_b", "association", 155.0, Polarity.EXCITATORY, 1, 5.0),
             ("association_to_executive", "association", "executive", 150.0, Polarity.EXCITATORY, 1, 5.0),
-            ("association_recurrence", "association", "cortical_excitatory_a", 65.0, Polarity.EXCITATORY, 2, 8.0),
-            ("executive_feedback", "executive", "cortical_excitatory_b", 45.0, Polarity.EXCITATORY, 2, 8.0),
-        )
-        for identifier, source, target, weight, polarity, delay, tau in edges:
-            sim.add_synapse(Synapse(
-                identifier, source, target, weight, polarity,
-                delay_steps=delay, time_constant_ms=tau,
+        ]
+        if inhibition_enabled:
+            edges.extend((
+                ("cortex_a_to_inhibitory", "cortical_excitatory_a", "cortical_inhibitory", 160.0, Polarity.EXCITATORY, 1, 4.0),
+                ("inhibitory_to_b", "cortical_inhibitory", "cortical_excitatory_b", 220.0, Polarity.INHIBITORY, 1, 4.0),
             ))
+        if recurrent_enabled:
+            edges.extend((
+                ("association_recurrence", "association", "cortical_excitatory_a", 65.0, Polarity.EXCITATORY, 2, 8.0),
+                ("executive_feedback", "executive", "cortical_excitatory_b", 45.0, Polarity.EXCITATORY, 2, 8.0),
+            ))
+        if connected:
+            for identifier, source, target, weight, polarity, delay, tau in edges:
+                sim.add_synapse(Synapse(
+                    identifier, source, target, weight, polarity,
+                    delay_steps=delay, time_constant_ms=tau,
+                ))
         return sim
 
     def process(self, features: tuple[float, ...], *, gain: float = 1.0) -> CorticalCycle:
@@ -131,7 +156,11 @@ class ThalamocorticalCircuit:
         return result
 
     def reset(self) -> None:
-        self.simulation = self._build()
+        self.simulation = self._build(
+            recurrent_enabled=self.recurrent_enabled,
+            inhibition_enabled=self.inhibition_enabled,
+            connected=self.connected,
+        )
         self.cycles = 0
         self.total_spikes = 0
         self.last_cycle = None
@@ -140,6 +169,9 @@ class ThalamocorticalCircuit:
         return {
             "kind": "bounded_recurrent_thalamocortical_cortical_lif",
             "propagation_steps": self.propagation_steps,
+            "recurrent_enabled": self.recurrent_enabled,
+            "inhibition_enabled": self.inhibition_enabled,
+            "connected": self.connected,
             "cycles": self.cycles,
             "total_spikes": self.total_spikes,
             "last_cycle": self.last_cycle.as_dict() if self.last_cycle else None,
