@@ -521,7 +521,7 @@ class OrganismLoop:
             }
             neural_intensity = min(
                 1.0,
-                max(0.0, event.confidence * (0.5 + 0.5 * attended_weight) * cortical_attention_gain),
+                max(0.0, event.confidence * (0.5 + 0.5 * attended_weight)),
             )
             outcome = self.neural_development.experience(
                 developmental_modality_map[event.modality],
