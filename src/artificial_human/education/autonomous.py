@@ -143,7 +143,7 @@ class SelfDirectedLearner:
                         left, "co_observed_with", right, strength, count, mean_error
                     )
                     updated += 1
-            if len(self._associations) > self.max_associations:
+            while len(self._associations) > self.max_associations:
                 weakest = min(
                     self._associations,
                     key=lambda item: (
