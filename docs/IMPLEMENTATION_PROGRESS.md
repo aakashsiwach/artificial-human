@@ -83,6 +83,16 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 - **Benchmark (eval seeds 1000–1059, run once after freezing):** clean procedural tasks 1.00 across vision/audio/video/binding; pixel-shuffle ablation detection 0.00; majority-count baseline 0.15. Failure modes: vision count 0.13 at pixel noise SD 40; audio frame labels 0.70 and onset F1 0.56 with background noise ≥ 0.02 (fixed silence threshold).
 - **Limitations:** procedural stimuli only; no learned recogniser, ASR model or natural media; not exposed via the HTTP API; no live camera/microphone capture into this service.
 
+## Session 2026-11-29 (continued) — M7 learning, replay and consolidation
+
+**Status:** implemented and pushed to main. CI result is recorded below once verified.
+
+- **Files:** `src/artificial_human/learning/{complementary,continual_benchmark}.py`, `src/artificial_human/memory/cognitive.py` (semantic evidence/review/trusted retrieval), `src/artificial_human/cli.py` (`learning-eval`), `.github/workflows/ci.yml`, `tests/test_complementary_learning.py`, `docs/COMPLEMENTARY_LEARNING.md`, `docs/MEMORY.md`, `docs/benchmarks/complementary-learning.{md,json}`.
+- **Details:** fast one-shot decaying episodic store with near-exact recall, slow linear softmax learner, strength-weighted sleep replay, combined recall policy, provenance gate for unreviewed inferences; semantic facts typed by evidence with reviewer ≠ source.
+- **Tests:** 18 new tests; existing cognitive-memory tests unchanged and passing.
+- **Benchmark (seeds 0–9):** A retention after B 0.53 without replay vs 0.94 with replay (joint 0.995); dose-response 0.53→0.97 over replay budget 0→80; episodic-only held-out 0.00 and delayed 0.00; delayed combined recall 0.94 (replay) vs 0.53; provenance gate 0.94 vs 0.36; replay costs B held-out 0.94→0.90.
+- **Limitations:** synthetic tasks; linear learner; random (not sequence or prioritised) replay; RAM-only.
+
 ## Next concrete tasks
 
 1. Confirm the Render deployed SHA (needs the Render workspace selection).
