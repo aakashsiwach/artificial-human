@@ -299,7 +299,7 @@
     return projectRotated(rotatePoint(point));
   }
 
-    function networkData() {
+  function networkData() {
     return currentPayload?.organism?.continuous_runtime?.organism?.neural?.network || null;
   }
 
@@ -361,7 +361,7 @@
     if(!neurons.length){ctx.fillStyle="#8497a8";ctx.font="13px ui-monospace, monospace";ctx.textAlign="center";ctx.fillText("Sign in to load the live neural network",width/2,height/2);}
   }
 
-    function addPulse(detail) {
+  function addPulse(detail) {
     const now = performance.now();
     if (pulses.length > 24) pulses.shift();
     const kind = detail?.kind;
@@ -381,7 +381,7 @@
   }
 
 
-        function updateNetworkSummary() {
+  function updateNetworkSummary() {
     const neurons=neuronData(),edges=synapseData().filter((edge)=>edge.active!==false),ids=new Set();
     edges.forEach((edge)=>{ids.add(edge.source);ids.add(edge.target);});
     const connected=neurons.filter((neuron)=>ids.has(neuron.id)).length,summary=byId("network-summary");
