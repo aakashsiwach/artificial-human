@@ -10,7 +10,7 @@ from collections import deque
 from dataclasses import dataclass
 from enum import StrEnum
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 
 def _unit(value: float, name: str) -> float:
@@ -37,10 +37,10 @@ class BrainResearchCycle:
     sequence: int
     cortical_activity: dict[str, tuple[float, ...]]
     thalamic_gates: dict[str, float]
-    hippocampal: dict[str, object]
-    basal_ganglia: dict[str, object]
-    cerebellar: dict[str, object]
-    sleep: dict[str, object]
+    hippocampal: Mapping[str, object]
+    basal_ganglia: Mapping[str, object]
+    cerebellar: Mapping[str, object]
+    sleep: Mapping[str, object]
 
 
 class RecurrentCortex:
