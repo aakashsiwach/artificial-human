@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
+from artificial_human.accounts import AccountError, AccountStore
 from artificial_human.auth import (
     CHALLENGE_COOKIE,
     PASSKEY_COOKIE,
@@ -33,6 +34,7 @@ from artificial_human.auth import (
     verify_password,
 )
 from artificial_human.brain.evaluation import evaluate_text_similarity
+from artificial_human.brain.providers.openai_compatible import OpenAICompatibleProvider, ProviderSettings
 from artificial_human.brain.providers.base import (
     ProviderNotConfiguredError,
     ProviderRequestError,
@@ -249,6 +251,13 @@ class AuthenticationRequest(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+class ProviderSettingsRequest(BaseModel):
+    base_url: str = Field(min_length=8, max_length=500)
+    model: str = Field(min_length=1, max_length=200)
+    api_key: str = Field(min_length=1, max_length=4096)
+    model_config = {"extra": "forbid"}
+
+
 class PasskeyCredentialRequest(BaseModel):
     credential: dict[str, Any]
 
@@ -277,6 +286,11 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     }
     docs_enabled = not public_deployment
     login_limiter = LoginRateLimiter(limit=5, window_seconds=900)
+    account_store: AccountStore | None = None
+    if public_deployment:
+        account_secret = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_ENCRYPTION_KEY", "") or os.getenv("ARTIFICIAL_HUMAN_AUTH_SESSION_SECRET", "")
+        account_path = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_DB_PATH", "/var/data/artificial-human-accounts.sqlite3")
+        account_store = AccountStore(account_path, account_secret)
     app = FastAPI(
         title="Artificial Human",
         version="0.1.0",
@@ -306,6 +320,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         if request.url.path == "/health":
             return await call_next(request)
         auth_public_routes = {
+            ("POST", "/accounts/register"),
+            ("POST", "/accounts/login"),
             ("GET", "/auth/session"),
             ("POST", "/auth/password"),
             ("POST", "/auth/logout"),
@@ -316,6 +332,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         monitor_route = request.method == "GET" and request.url.path in {
             "/monitor/overview", "/monitor/neural", "/organism/capabilities",
         }
+        if monitor_route:
+            return await call_next(request)
         interactive_enabled = os.getenv("ARTIFICIAL_HUMAN_INTERACTIVE_MODE", "").lower() in {
             "1", "true", "yes",
         }
@@ -380,8 +398,25 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 content={"detail": "Sign in to the Artificial Human Control Room."},
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        authenticated_username = None
+        if authenticated:
+            try:
+                authenticated_username = read_session_token(
+                    request.cookies.get(SESSION_COOKIE), get_signing_secret()
+                )
+            except AuthenticationConfigurationError:
+                authenticated_username = None
         if passkey_enrolment_route and not authenticated:
             return JSONResponse(status_code=401, content={"detail": "Sign in before adding a passkey."})
+        owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "aakash").strip().casefold()
+        if authenticated_username and authenticated_username.casefold() != owner_name:
+            user_routes = (
+                request.url.path in {"/brain/respond", "/brain/status", "/settings/provider"}
+                or request.url.path.startswith("/brain/sessions/")
+            )
+            if not user_routes:
+                return JSONResponse(status_code=403, content={"detail": "This resource is private to the project owner."})
+        request.state.account_username = authenticated_username
         protected_response = await call_next(request)
         if request.url.path.startswith("/auth/"):
             protected_response.headers["Cache-Control"] = "no-store"
@@ -391,6 +426,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     app.state.public_deployment = public_deployment
     app.state.monitor_only = monitor_only
     app.state.organism = runtime_organism
+    app.state.account_store = account_store
+    app.state.user_workspaces = {}
 
     def get_organism() -> ArtificialOrganism:
         return app.state.organism
