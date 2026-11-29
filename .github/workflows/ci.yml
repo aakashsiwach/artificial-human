@@ -15,17 +15,12 @@ permissions:
 
 jobs:
   quality:
-    if: github.event_name != 'pull_request' || matrix.python-version == '3.12'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12"
           cache: pip
       - name: Install
         run: python -m pip install -e ".[dev]"
@@ -37,7 +32,7 @@ jobs:
       # The complete suite and coverage run on main pushes.
       - name: Fast PR tests
         if: github.event_name == 'pull_request'
-        run: pytest -q tests/test_organism_loop.py tests/test_semantic_perception.py
+        run: pytest -q tests/test_organism_loop.py tests/test_semantic_perception.py tests/test_distributed_brain.py tests/test_distributed_brain_integration.py
       - name: Full tests with coverage
         if: github.event_name != 'pull_request'
         run: pytest --cov=artificial_human --cov-report=term-missing
@@ -51,7 +46,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: artificial-human cognition-eval --suite all --output-dir benchmark-output
       - name: Neural simulation performance and memory baseline
-        if: github.event_name != 'pull_request' && matrix.python-version == '3.13'
+        if: github.event_name != 'pull_request'
         run: python scripts/benchmark_neural_simulation.py --steps 20000 --output benchmark-output/neural-simulation-baseline.json
       - name: Organism evaluation (offline, fixed-seed baselines and ablations)
         if: github.event_name != 'pull_request' && matrix.python-version == '3.13'
@@ -80,8 +75,27 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: offline-benchmarks-py${{ matrix.python-version }}
+          name: offline-benchmarks-py312
           path: benchmark-output/
+
+  quality-python313:
+    name: Python 3.13 compatibility (main only)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Type check
+        run: mypy src
+      - name: Full tests
+        run: pytest -q
 
   # Real semantic retrieval benchmark. It downloads the open embedding model
   # weights once (cached) and is separate from the network-free test suite.
