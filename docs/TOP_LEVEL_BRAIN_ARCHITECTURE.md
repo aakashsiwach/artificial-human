@@ -1,0 +1,36 @@
+# Top-level brain architecture integration
+
+**Status:** Implemented first integrated coordination slice; research prototype, not a biological brain simulation.  
+**Reference:** `docs/BRAIN_RESEARCH_IMPLEMENTATION_MATRIX.md`, `docs/GOOGLE_RESEARCH_NEURAL_MAPPING_CONNECTOMICS_DOSSIER.md`, and the evidence/analogy rules in the research matrix.
+
+## What this change implements
+
+- A bounded `BrainArchitecture` coordinator connected to every `OrganismLoop.tick`.
+- Explicit network correspondence records for visual and auditory processing, thalamocortical routing, attention, executive/working memory, hippocampal memory, basal-ganglia action selection, cerebellar prediction, brainstem/homeostatic regulation, affective valuation, language/social cognition, autonomic/interoceptive processing, and sleep/consolidation.
+- Atlas identifier validation at construction. Networks with missing anatomy identifiers are excluded and reported rather than silently linked to invented structures.
+- Modality-to-network routing for vision, audition, touch, proprioception, interoception, memory, sleep and language.
+- Bounded activity history, event counters, uncertainty metadata, and a reset operation.
+- Per-cycle network routing is returned in the organism tick result and included in its snapshot.
+
+## Important interpretation
+
+The coordinator emits routing metadata and confidence-weighted candidate activations. It does **not** emit biological neural firing, implement a thalamocortical circuit, or prove that a named brain region's function has been reproduced. Existing computational systems (LIF substrate, population encoder, attention, working memory, action selection, prediction, episodic memory and sleep proposals) remain distinct modules with their own validation.
+
+Anatomical structures are taken from the versioned local atlas. The atlas is structural metadata; its existence is not evidence that the associated circuit is simulated. The whole human connectome is not present. Fly/zebrafish connectomics datasets and synthetic connectomes must not be represented as a human connectome.
+
+## Next implementation work within this architecture
+
+1. Replace metadata-only routing with explicit, typed inter-network message contracts and bounded queues.
+2. Connect modality-specific sensory encoders to their corresponding pathways while preserving permission, provenance, uncertainty and raw-media privacy boundaries.
+3. Add recurrent thalamocortical and cortico-cortical subnetworks with measurable delay, excitation/inhibition, ablation and stability tests.
+4. Add evidence-graded neuromodulatory state variables and connect them to plasticity, attention, action valuation and sleep scheduling; do not label these as dopamine/serotonin biology without validated mechanisms.
+5. Connect hippocampal pattern separation/completion, replay and cortical semantic consolidation with interference and delayed-recall evaluations.
+6. Expand motor, cerebellar and basal-ganglia pathways using closed-loop simulated tasks and held-out dynamics.
+7. Add brainstem/autonomic and interoceptive computational models; no physical actuation or medical inference.
+8. Add explicit glial, vascular and metabolic support abstractions with resource constraints and measurable coupling.
+9. Validate against connectomics/activity datasets only where licenses, data provenance, species, scale and task definitions support the comparison.
+10. Keep every claim tied to a baseline, ablation, confidence interval where applicable, and documented failure mode.
+
+## Non-goals and safety
+
+This prototype does not claim consciousness, sentience, human-level cognition, medical capability, or biological equivalence. No autonomous code mutation, unreviewed self-modification, biometric identity inference, or physical actuation is introduced.
