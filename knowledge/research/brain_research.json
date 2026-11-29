@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0.0",
+  "collection_id": "artificial-brain-research-seed",
+  "description": "Owner-selected research sources for learning about biological brains, connectomics, neural interfaces and computational brain models.",
+  "sources": [
+    {
+      "id": "google-mogen-connectomics-2026",
+      "title": "AI-generated synthetic neurons speed up brain mapping",
+      "url": "https://research.google/blog/ai-generated-synthetic-neurons-speed-up-brain-mapping/",
+      "publisher": "Google Research",
+      "published": "2026-04-16",
+      "topics": ["connectomics", "neuron_morphology", "synthetic_data", "brain_mapping"],
+      "claims": [
+        "Connectomics reconstructs neurons from microscopy images to build wiring maps.",
+        "MoGen generates realistic neuronal geometries using a point-cloud flow-matching approach.",
+        "MoGen was trained using 1,795 human-verified mouse axons.",
+        "Adding 10% simulated data to PATHFINDER training reduced reconstruction errors by 4.4% on reserved mouse axons.",
+        "The reported result improves brain-map reconstruction; it does not demonstrate a simulated human brain."
+      ],
+      "evidence_status": "publisher_article",
+      "limitations": ["The described training data and evaluation concern mouse axons.", "Human expert proofreading remains important."]
+    },
+    {
+      "id": "cortical-labs-research",
+      "title": "Cortical Labs Research",
+      "url": "https://corticallabs.com/research",
+      "publisher": "Cortical Labs",
+      "topics": ["biological_computing", "neural_cultures", "closed_loop_interaction", "organoid_intelligence"],
+      "claims": [
+        "The research page lists CL API work on real-time closed-loop interactions with biological neural networks.",
+        "The research page lists work on hippocampal neuronal sub-populations derived from human pluripotent stem cells.",
+        "The research page lists studies of information-processing hierarchies, neural culture plasticity, organoid intelligence, and learning and memory in neural organoid systems."
+      ],
+      "evidence_status": "publisher_research_index",
+      "limitations": ["A research listing is not a substitute for reading and evaluating each linked paper.", "Biological neural cultures are not equivalent to software-only artificial neural networks."]
+    },
+    {
+      "id": "neuralink-official",
+      "title": "Neuralink",
+      "url": "https://neuralink.com/",
+      "publisher": "Neuralink",
+      "topics": ["brain_computer_interface", "neurotechnology", "neural_recording", "neural_stimulation"],
+      "claims": [],
+      "evidence_status": "source_pending_full_extraction",
+      "limitations": ["The homepage did not expose readable page text in this research pass; no product or clinical claims are inferred."]
+    },
+    {
+      "id": "artificial-brain-overview",
+      "title": "Artificial brain",
+      "url": "https://en.wikipedia.org/wiki/Artificial_brain",
+      "publisher": "Wikipedia",
+      "topics": ["artificial_brain", "brain_simulation", "whole_brain_emulation", "cognitive_architecture", "neuromorphic_computing"],
+      "claims": [
+        "The overview distinguishes cognitive neuroscience, artificial-brain thought experiments, and long-term attempts to create human- or animal-comparable behavior.",
+        "It describes adaptive systems and feedback mechanisms, including W. Ross Ashby's homeostat.",
+        "It discusses brain simulation approaches and notes substantial scientific, computational and energy limitations."
+      ],
+      "evidence_status": "tertiary_overview",
+      "limitations": ["Use the cited primary research for technical decisions; this page is an orientation source, not a primary scientific source."]
+    }
+  ],
+  "learning_policy": {
+    "store_as": "semantic_research_memories",
+    "preserve_source_and_evidence_status": true,
+    "distinguish_biological_and_software_systems": true,
+    "never_infer_consciousness_or_sentience": true,
+    "verify_primary_papers_before_implementation": true
+  }
+}
