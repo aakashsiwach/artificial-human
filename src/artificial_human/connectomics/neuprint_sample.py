@@ -54,7 +54,7 @@ def build_malecns_sample_manifest(
         raise ValueError("max_synapses must be an integer in [1, 10000]")
     if fetch_neurons_fn is None or fetch_synapse_connections_fn is None:
         try:
-            from neuprint import NeuronCriteria  # type: ignore[import-not-found], fetch_neurons, fetch_synapse_connections  # type: ignore[import-not-found]
+            from neuprint import NeuronCriteria, fetch_neurons, fetch_synapse_connections  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError(
                 "install the optional neuprint-python package to import MaleCNS data"
@@ -154,7 +154,7 @@ def build_malecns_sample_manifest(
 
 def _neuron_criteria(body_ids: set[int]) -> Any:
     try:
-        from neuprint import NeuronCriteria
+        from neuprint import NeuronCriteria  # type: ignore[import-not-found]
     except ImportError:
         return {"bodyId": sorted(body_ids)}
     return NeuronCriteria(bodyId=sorted(body_ids))
