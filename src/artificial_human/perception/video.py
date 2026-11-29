@@ -47,6 +47,7 @@ class Track:
     first_timestamp: int
     last_timestamp: int
     path: tuple[tuple[float, float], ...]
+    category: str | None = None
 
     @property
     def displacement(self) -> tuple[float, float]:
@@ -71,7 +72,7 @@ class VideoAnalysis:
             if math.hypot(dx, dy) >= 0.1:
                 direction = ("right" if dx > 0 else "left") if abs(dx) >= abs(dy) else \
                     ("down" if dy > 0 else "up")
-                moves.append(f"{track.colour} object moves {direction}")
+                moves.append(f"{track.category or track.colour} moves {direction}")
         cuts = f"{len(self.scene_cuts)} scene cut(s)"
         return "video: " + "; ".join([*moves, cuts])
 
@@ -83,7 +84,8 @@ class VideoAnalysis:
             "scene_cuts": list(self.scene_cuts),
             "tracks": [{"track_id": t.track_id, "colour": t.colour,
                         "first": t.first_timestamp, "last": t.last_timestamp,
-                        "displacement": [round(v, 4) for v in t.displacement]}
+                        "displacement": [round(v, 4) for v in t.displacement],
+                        "category": t.category}
                        for t in self.tracks],
             "events": [{"timestamp": e.timestamp, "kind": e.kind, "track_id": e.track_id,
                         "detail": e.detail} for e in self.events],
@@ -153,8 +155,10 @@ class VideoAnalyser:
 
         def close(track_id: int) -> None:
             data = open_tracks.pop(track_id)
-            closed.append(Track(track_id, data["colour"], data["first"], data["last"],
-                                tuple(data["path"])))
+            closed.append(Track(
+                track_id, data["colour"], data["first"], data["last"],
+                tuple(data["path"]), data.get("category"),
+            ))
 
         for frame, scene in zip(sampled, scenes, strict=True):
             t = frame.timestamp
@@ -167,6 +171,7 @@ class VideoAnalyser:
                 candidates = [
                     (math.dist(open_tracks[k]["path"][-1], obj.centroid), k) for k in unmatched
                     if open_tracks[k]["colour"] == obj.colour
+                    and open_tracks[k].get("category") == obj.category
                 ]
                 candidates = [c for c in candidates if c[0] <= self.match_distance]
                 if candidates:
@@ -178,9 +183,11 @@ class VideoAnalyser:
                     if distance >= self.move_threshold:
                         events.append(VideoEvent(t, "move", track_id, f"{distance:.3f}"))
                 else:
-                    open_tracks[next_id] = {"colour": obj.colour, "first": t, "last": t,
-                                            "path": [obj.centroid]}
-                    events.append(VideoEvent(t, "appear", next_id, obj.colour))
+                    open_tracks[next_id] = {
+                        "colour": obj.colour, "category": obj.category,
+                        "first": t, "last": t, "path": [obj.centroid],
+                    }
+                    events.append(VideoEvent(t, "appear", next_id, obj.category or obj.colour))
                     next_id += 1
             for track_id in sorted(unmatched):
                 events.append(VideoEvent(t, "disappear", track_id))

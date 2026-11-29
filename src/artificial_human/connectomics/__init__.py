@@ -22,6 +22,9 @@ from artificial_human.connectomics.models import (
     SpecimenKey,
     SynapseRecord,
 )
+from artificial_human.connectomics.neuprint_sample import (
+    build_malecns_sample_manifest,
+)
 from artificial_human.connectomics.provenance import (
     EvidenceCategory,
     Provenance,
@@ -56,6 +59,7 @@ __all__ = [
     "StoreLimits",
     "SynapseRecord",
     "Transformation",
+    "build_malecns_sample_manifest",
     "canonical_checksum",
     "payload_checksum",
     "validate_manifest",

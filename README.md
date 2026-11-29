@@ -357,3 +357,10 @@ GitHub Actions is the CI gate. Render and Vercel perform their respective deploy
 ### Brain research traceability
 
 See the [Brain Research Implementation Matrix](docs/BRAIN_RESEARCH_IMPLEMENTATION_MATRIX.md) for the research-to-code map, evidence standards, current subsystem gaps, and acceptance gates for completing the brain-inspired architecture. It complements the [Research Charter](docs/RESEARCH_CHARTER.md) and [Brain architecture](docs/BRAIN.md).
+
+
+## Integrated brain research phase
+
+The current five-workstream implementation status, recurrent cortical integration,
+neural replay, bounded MaleCNS sample importer, and reproducible benchmark commands
+are documented in [Integrated Brain Research Phase](docs/INTEGRATED_BRAIN_RESEARCH_PHASE.md).

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter, deque
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -78,15 +79,19 @@ class VisualObject:
     shape: str  # rectangular | rounded | irregular
     saliency: float
     confidence: float
+    category: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "object_id": self.object_id, "bbox": [round(v, 4) for v in self.bbox],
             "centroid": [round(v, 4) for v in self.centroid],
             "area_fraction": round(self.area_fraction, 5), "colour": self.colour,
             "shape": self.shape, "saliency": round(self.saliency, 5),
             "confidence": round(self.confidence, 4),
         }
+        if self.category is not None:
+            result["category"] = self.category
+        return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,7 +124,7 @@ class VisualScene:
     def describe(self) -> str:
         if not self.objects:
             return f"{'dark' if self.brightness < 0.35 else 'bright'} empty {self.background_colour} scene"
-        parts = [f"{o.colour} {o.shape} object" for o in self.objects]
+        parts = [f"{o.category} ({o.colour} {o.shape})" if o.category else f"{o.colour} {o.shape} object" for o in self.objects]
         relations = [
             f"{self.objects[r.subject].colour} {r.relation.replace('_', ' ')} "
             f"{self.objects[r.obj].colour}"
@@ -244,4 +249,109 @@ class HeuristicVisionEncoder:
             edge_density=edges / pairs,
             dominant_colours=tuple(name for name, _ in colours.most_common(3)),
             attention_focus=focus,
+        )
+
+class SemanticVisionProvider(Protocol):
+    """Injected learned model; the repository does not bundle model weights."""
+
+    name: str
+    version: str
+
+    def predict(
+        self, rgb24: bytes, width: int, height: int
+    ) -> Sequence[Mapping[str, Any]]: ...
+
+
+class SemanticVisionEncoder:
+    """Attach provider-supplied object categories to bounded scene detections.
+
+    The provider returns dictionaries with label, normalized bbox and
+    confidence. Geometry and scene-level measurements come from the
+    transparent baseline encoder. Every category remains predicted evidence.
+    """
+
+    def __init__(
+        self,
+        provider: SemanticVisionProvider,
+        *,
+        geometry: VisionEncoder | None = None,
+        max_detections: int = 32,
+    ) -> None:
+        if not 1 <= max_detections <= 32:
+            raise ValueError("max_detections must be in [1, 32]")
+        self.provider = provider
+        self.geometry = geometry or HeuristicVisionEncoder()
+        self.max_detections = max_detections
+        self.name = f"semantic:{provider.name}"
+        self.version = str(provider.version)
+
+    @staticmethod
+    def _overlap(left: tuple[float, float, float, float],
+                 right: tuple[float, float, float, float]) -> float:
+        x0, y0 = max(left[0], right[0]), max(left[1], right[1])
+        x1, y1 = min(left[2], right[2]), min(left[3], right[3])
+        intersection = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+        area_left = (left[2] - left[0]) * (left[3] - left[1])
+        area_right = (right[2] - right[0]) * (right[3] - right[1])
+        union = area_left + area_right - intersection
+        return intersection / union if union else 0.0
+
+    def analyse(self, rgb24: bytes, width: int, height: int) -> VisualScene:
+        base = self.geometry.analyse(rgb24, width, height)
+        predictions = self.provider.predict(rgb24, width, height)
+        if len(predictions) > self.max_detections:
+            raise ValueError("semantic provider exceeded the detection limit")
+        objects: list[VisualObject] = []
+        for index, prediction in enumerate(predictions):
+            label = prediction.get("label")
+            raw_box = prediction.get("bbox")
+            confidence = prediction.get("confidence")
+            if not isinstance(label, str) or not label.strip() or len(label) > 80:
+                raise ValueError("semantic detection label must contain 1..80 characters")
+            if not isinstance(raw_box, list | tuple) or len(raw_box) != 4:
+                raise ValueError("semantic detection bbox must contain four normalized values")
+            if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in raw_box):
+                raise ValueError("semantic detection bbox values must be finite numbers")
+            x0, y0, x1, y1 = (float(v) for v in raw_box)
+            if not (0.0 <= x0 < x1 <= 1.0 and 0.0 <= y0 < y1 <= 1.0):
+                raise ValueError("semantic detection bbox must be ordered within [0, 1]")
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0:
+                raise ValueError("semantic detection confidence must be finite and in [0, 1]")
+            bbox = (x0, y0, x1, y1)
+            match = max(base.objects, key=lambda item: self._overlap(bbox, item.bbox), default=None)
+            area = (x1 - x0) * (y1 - y0)
+            objects.append(VisualObject(
+                object_id=index,
+                bbox=bbox,
+                centroid=((x0 + x1) / 2, (y0 + y1) / 2),
+                area_fraction=area,
+                colour=match.colour if match else "unknown",
+                shape=match.shape if match else "irregular",
+                saliency=match.saliency if match else float(confidence) * math.sqrt(area),
+                confidence=float(confidence),
+                category=label.strip(),
+            ))
+        relations: list[SpatialRelation] = []
+        for first in objects:
+            for second in objects:
+                if first.object_id == second.object_id:
+                    continue
+                if first.centroid[0] < second.centroid[0]:
+                    relations.append(SpatialRelation(first.object_id, "left_of", second.object_id))
+                if first.centroid[1] < second.centroid[1]:
+                    relations.append(SpatialRelation(first.object_id, "above", second.object_id))
+        focus = max(objects, key=lambda item: (item.saliency, -item.object_id)).object_id if objects else None
+        return VisualScene(
+            encoder=self.name,
+            encoder_version=self.version,
+            width=base.width,
+            height=base.height,
+            objects=tuple(objects),
+            relations=tuple(relations),
+            background_colour=base.background_colour,
+            brightness=base.brightness,
+            edge_density=base.edge_density,
+            dominant_colours=base.dominant_colours,
+            attention_focus=focus,
+            evidence="predicted",
         )
