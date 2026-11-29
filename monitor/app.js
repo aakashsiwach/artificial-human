@@ -14,6 +14,39 @@
   const notice = byId("app-notice");
   const dashboard = byId("dashboard");
   const statePill = byId("connection-state");
+  const loadProviderSettings = async () => {
+    if (!activeSession || !providerSettingsForm) return;
+    const response = await apiFetch("/settings/provider");
+    const payload = await responsePayload(response);
+    if (!response.ok) return;
+    if (payload.configured) {
+      byId("provider-base-url").value = payload.base_url || "";
+      byId("provider-model").value = payload.model || "";
+      byId("provider-settings-state").textContent = "Provider configured. API key is stored encrypted and never displayed again.";
+    }
+  };
+  providerSettingsForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    providerSettingsState.textContent = "Saving…";
+    const payload = {
+      base_url: byId("provider-base-url").value.trim(),
+      model: byId("provider-model").value.trim(),
+      api_key: byId("provider-api-key").value
+    };
+    try {
+      const response = await apiFetch("/settings/provider", {
+        method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      });
+      const result = await responsePayload(response);
+      if (!response.ok) throw new Error(result.detail || "Unable to save provider settings.");
+      byId("provider-api-key").value = "";
+      providerSettingsState.textContent = "Saved. Your API key is encrypted at rest and hidden from the browser after saving.";
+      await refresh(true);
+    } catch (error) {
+      providerSettingsState.textContent = error instanceof Error ? error.message : "Unable to save provider settings.";
+    }
+  });
+
   const refreshButton = byId("refresh-button");
   const logoutButton = byId("logout-button");
   const providerState = byId("provider-state");
@@ -44,6 +77,8 @@
   const identityEnroll = byId("identity-enroll");
   const identityEnrollmentState = byId("identity-enrollment-state");
   const identityEnrollmentList = byId("identity-enrollment-list");
+  const providerSettingsForm = byId("provider-settings-form");
+  const providerSettingsState = byId("provider-settings-state");
 
   const apiBase = "/api";
   const WELCOME = "Welcome back, Aakash. I’m here. What would you like to talk about?";
@@ -170,7 +205,7 @@
       : missingRemoteKey ? "PROVIDER KEY REQUIRED" : "MODEL NOT CONFIGURED";
     showMessage(providerNote, providerReady ? "" : missingRemoteKey
       ? "The model endpoint is selected, but its private API key is missing. Add ARTIFICIAL_HUMAN_LLM_API_KEY in Render's Environment settings. Never enter provider keys here."
-      : "The API is connected, but no reasoning model is configured yet. Add an OpenAI-compatible provider on the private Render service to enable conversation.");
+      : "Connect your own OpenAI-compatible provider below. Your API key is encrypted on the server and is never shown again.");
     syncComposer();
   };
   const resizeComposer = () => {
@@ -322,6 +357,7 @@
     activeSession = true;
     loginPanel.hidden = true;
     dashboard.hidden = false;
+    document.body.classList.remove("public-view");
     logoutButton.hidden = false;
     setError("");
     setNotice("");
@@ -329,12 +365,14 @@
     syncComposer();
     await restoreConversation();
     await refresh(true);
+    loadProviderSettings().catch(() => {});
   };
   const showSignedOut = (message = "") => {
     activeSession = false;
     providerReady = false;
     window.dispatchEvent(new CustomEvent("organism:signed-out"));
     dashboard.hidden = true;
+    document.body.classList.remove("public-view");
     loginPanel.hidden = true;
     logoutButton.hidden = true;
     syncComposer();
@@ -367,29 +405,49 @@
     }
   };
 
+  let accountMode = "login";
+  const accountModeToggle = byId("account-mode-toggle");
+  const accountSubmit = byId("account-submit");
+  accountModeToggle?.addEventListener("click", () => {
+    accountMode = accountMode === "login" ? "register" : "login";
+    accountSubmit.textContent = accountMode === "login" ? "Sign in securely" : "Create account";
+    accountModeToggle.textContent = accountMode === "login" ? "Create an account" : "I already have an account";
+    byId("login-title").textContent = accountMode === "login" ? "Welcome back" : "Create your workspace";
+    passwordInput.autocomplete = accountMode === "login" ? "current-password" : "new-password";
+    passkeyLogin.hidden = accountMode !== "login" || passkeyState.textContent !== "PASSKEY READY";
+    setError("");
+  });
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const username = usernameInput.value.trim();
     const password = passwordInput.value;
     if (!username || !password) return;
     setError("");
-    const submit = loginForm.querySelector("button[type=submit]");
-    submit.disabled = true;
+    accountSubmit.disabled = true;
     try {
-      const response = await apiFetch("/auth/password", {
+      const endpoint = accountMode === "register" ? "/accounts/register" : "/accounts/login";
+      let response = await apiFetch(endpoint, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({username, password})
       });
-      const payload = await responsePayload(response);
-      if (!response.ok) throw new Error(payload.detail || "Sign-in failed (HTTP " + response.status + ").");
+      let payload = await responsePayload(response);
+      // Preserve the creator's existing environment-backed owner login.
+      if (accountMode === "login" && response.status === 401) {
+        response = await apiFetch("/auth/password", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({username, password})
+        });
+        payload = await responsePayload(response);
+      }
+      if (!response.ok) throw new Error(payload.detail || "Account request failed (HTTP " + response.status + ").");
       passwordInput.value = "";
-      setPasskeyRegistered(Boolean(payload.passkey_registered));
       await startAuthenticatedSession();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to sign in.");
+      setError(error instanceof Error ? error.message : "Unable to authenticate.");
     } finally {
-      submit.disabled = false;
+      accountSubmit.disabled = false;
     }
   });
 
@@ -767,7 +825,7 @@
       const response = await apiFetch("/monitor/overview");
       const payload = await responsePayload(response);
       if (!response.ok) {
-        if (response.status === 401) {
+        if (response.status === 401 && activeSession) {
           showSignedOut("Your session expired. Sign in again.");
           return;
         }
@@ -806,7 +864,8 @@
   let neuralRetryDelay = 2000;
   let neuralRetryTimer = 0;
   const refreshNeural = async () => {
-    if (!activeSession || neuralRefreshInFlight || document.hidden || !neuralViewOpen()) return;
+    const publicViewer = document.body.classList.contains("public-view");
+    if ((!activeSession && !publicViewer) || neuralRefreshInFlight || document.hidden || !neuralViewOpen()) return;
     neuralRefreshInFlight = true;
     try {
       const response = await apiFetch("/monitor/neural");
