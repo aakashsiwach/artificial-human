@@ -89,3 +89,24 @@ def test_modulatory_exploration_drive_controls_bounded_policy_exploration():
         pass
     else:
         raise AssertionError("exploration drive above one must be rejected")
+
+
+
+def test_organism_closes_adaptive_motor_prediction_feedback_loop():
+    from artificial_human.neural.organism_loop import OrganismLoop
+
+    organism = OrganismLoop()
+    first = organism.tick()
+    prediction = first["motor_prediction"]
+    assert prediction["predicted_next_velocity"] != prediction["observed_next_velocity"]
+    assert prediction["model_updated"] is True
+    snapshot = organism.snapshot()["cerebellar_forward_model"]
+    assert snapshot["observations"] == 1
+    assert snapshot["pending_feedback"] == 0
+
+    organism.tick()
+    assert organism.snapshot()["cerebellar_forward_model"]["observations"] == 2
+    organism.reset()
+    reset_state = organism.snapshot()["cerebellar_forward_model"]
+    assert reset_state["observations"] == 0
+    assert reset_state["pending_feedback"] == 0
