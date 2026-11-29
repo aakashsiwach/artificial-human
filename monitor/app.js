@@ -1277,6 +1277,138 @@
     renderCapabilities(payload);
   };
 
+  // ----------------------------------------- self-learning & GitHub PR flow
+  const learningPanelStatus = byId("learning-pr-panel-status");
+  const generateLearningProposalButton = byId("generate-learning-proposal-btn");
+  const refreshLearningProposalsButton = byId("refresh-learning-proposals-btn");
+  const learningPrFeedback = byId("learning-pr-feedback");
+  const learningProposalsList = byId("learning-proposals-list");
+  let learningPrConfigured = false;
+
+  const renderLearningStatus = (payload) => {
+    if (!payload || typeof payload !== "object" || !payload.pr_publisher) return;
+    const gh = payload.pr_publisher;
+    learningPrConfigured = Boolean(gh.configured);
+    if (learningPanelStatus) {
+      learningPanelStatus.textContent = learningPrConfigured
+        ? "PR AUTOMATION · " + (gh.repository || "GITHUB")
+        : "PROPOSAL ONLY · SET GITHUB TOKEN";
+    }
+    const items = Array.isArray(payload.proposals) ? payload.proposals : [];
+    const ae = payload.adaptive_evolution || {};
+    const distillable = Array.isArray(payload.distillable_patterns) ? payload.distillable_patterns.length : 0;
+    if (learningPrFeedback && !learningPrFeedback.textContent) {
+      const updates = Number(ae.update_count ?? ae.updates ?? 0);
+      learningPrFeedback.textContent = "Live adaptive updates: " + updates + " · Distillable patterns: " + distillable + (learningPrConfigured ? " · Ready to open PR for owner review." : " · Set ARTIFICIAL_HUMAN_PR_AUTOMATION_ENABLED=true, ARTIFICIAL_HUMAN_GITHUB_TOKEN, and ARTIFICIAL_HUMAN_GITHUB_REPO to open PRs directly.");
+    }
+    if (!learningProposalsList) return;
+    if (!items.length) {
+      learningProposalsList.replaceChildren(safeNode("p", "empty-state", "No candidate learning proposals prepared in this runtime session yet."));
+      return;
+    }
+    learningProposalsList.replaceChildren(...items.map((proposal) => {
+      const pr = proposal.pull_request || null;
+      const card = safeNode("article", "learning-proposal-card");
+      const top = safeNode("div", "learning-proposal-top");
+      top.append(
+        safeNode("b", "", proposal.hypothesis || "Learning proposal"),
+        safeNode("span", "subtle-tag", pretty(proposal.status || "proposed").toUpperCase()),
+      );
+      const rollbackText = Array.isArray(proposal.rollback) && proposal.rollback.length
+        ? proposal.rollback[0]
+        : "Revert commit";
+      const meta = safeNode("div", "learning-proposal-meta");
+      meta.append(
+        safeNode("span", "", "id: " + (proposal.identifier || "unknown")),
+        safeNode("span", "", "source: " + (proposal.trigger_benchmark_id || "runtime")),
+        safeNode("span", "", "rollback: " + rollbackText),
+      );
+      card.append(top, meta);
+      if (proposal.diff) {
+        card.append(safeNode("pre", "learning-proposal-diff", proposal.diff));
+      }
+      const actions = safeNode("div", "admin-action-row");
+      if (pr && pr.url && /^https:\/\//i.test(pr.url)) {
+        const link = document.createElement("a");
+        link.className = "learning-pr-link";
+        link.href = pr.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "PR #" + pr.number + " opened (" + pr.branch + ") · Awaiting owner merge";
+        actions.append(link);
+      } else {
+        const prButton = safeNode("button", "secondary-button", learningPrConfigured ? "Create PR for owner review" : "Create PR (needs GitHub config)");
+        prButton.type = "button";
+        prButton.addEventListener("click", async () => {
+          prButton.disabled = true;
+          if (learningPrFeedback) learningPrFeedback.textContent = "Opening GitHub Pull Request for owner review…";
+          try {
+            const res = await apiFetch("/development/proposals/" + encodeURIComponent(proposal.identifier) + "/create-pr", {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+            });
+            const data = await responsePayload(res);
+            if (!res.ok) throw new Error(data.detail || "Unable to open Pull Request.");
+            const opened = data.pull_request || {};
+            if (learningPrFeedback) {
+              learningPrFeedback.textContent = "Opened PR #" + (opened.number || "?") + " on branch " + (opened.branch || "") + ". GitHub will email the repository owner for review.";
+            }
+            await loadLearningProposals();
+          } catch (error) {
+            if (learningPrFeedback) learningPrFeedback.textContent = error instanceof Error ? error.message : "Unable to open Pull Request.";
+            prButton.disabled = false;
+          }
+        });
+        actions.append(prButton);
+      }
+      card.append(actions);
+      return card;
+    }));
+  };
+
+  const loadLearningProposals = async () => {
+    if (!activeSession) return;
+    const response = await apiFetch("/development/learning");
+    if (response.status === 403 || response.status === 404) return;
+    const payload = await responsePayload(response);
+    if (!response.ok) throw new Error(payload.detail || "Learning status returned HTTP " + response.status + ".");
+    renderLearningStatus(payload);
+  };
+
+  generateLearningProposalButton?.addEventListener("click", async () => {
+    if (!activeSession) return;
+    generateLearningProposalButton.disabled = true;
+    if (learningPrFeedback) learningPrFeedback.textContent = "Evaluating measured held-out improvement gap and building validated patch…";
+    try {
+      const response = await apiFetch("/development/proposals/from-learning", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({mode: "measured_gap"}),
+      });
+      const payload = await responsePayload(response);
+      if (!response.ok) throw new Error(payload.detail || "Proposal generation returned HTTP " + response.status + ".");
+      if (payload.created && payload.proposal) {
+        if (learningPrFeedback) {
+          learningPrFeedback.textContent = "Generated validated patch (" + payload.proposal.identifier + "). Review the diff below and click Create PR for owner review.";
+        }
+      } else if (learningPrFeedback) {
+        learningPrFeedback.textContent = (payload.decision && payload.decision.reason) || "No held-out improvement exceeded the noise-floor threshold yet.";
+      }
+      await loadLearningProposals();
+    } catch (error) {
+      if (learningPrFeedback) learningPrFeedback.textContent = error instanceof Error ? error.message : "Unable to generate learning proposal.";
+    } finally {
+      generateLearningProposalButton.disabled = false;
+    }
+  });
+
+  refreshLearningProposalsButton?.addEventListener("click", () => {
+    if (learningPrFeedback) learningPrFeedback.textContent = "";
+    loadLearningProposals().catch((error) => {
+      if (learningPrFeedback) learningPrFeedback.textContent = error instanceof Error ? error.message : "Unable to refresh learning proposals.";
+    });
+  });
+
   const refresh = async (includeProviderStatus = false) => {
     if (!activeSession || refreshInFlight) return;
     window.clearTimeout(retryTimer);
@@ -1298,6 +1430,7 @@
       loadCapabilities().catch((error) => {
         capabilityState.textContent = error instanceof Error ? error.message : "Unable to load the capability registry.";
       });
+      loadLearningProposals().catch(() => {});
     } catch (error) {
       // The free backend sleeps when idle and needs about a minute to wake up.
       // Retry with backoff instead of leaving the dashboard empty.

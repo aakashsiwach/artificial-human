@@ -73,12 +73,15 @@ jobs:
           else:
               sys.exit(f"::error::live service did not report commit {target} (last: {served})")
 
-          # Smoke test: the capability registry must exist and stay behind owner auth.
+          # Smoke test: public capability registry stays reachable while private endpoints require auth.
+          with urllib.request.urlopen(url + "/organism/capabilities", timeout=60) as cap_resp:
+              if cap_resp.status != 200:
+                  sys.exit(f"::error::/organism/capabilities returned {cap_resp.status}, expected 200")
           try:
-              urllib.request.urlopen(url + "/organism/capabilities", timeout=60)
-              sys.exit("::error::/organism/capabilities answered without authentication")
+              urllib.request.urlopen(url + "/brain/status", timeout=60)
+              sys.exit("::error::/brain/status answered without authentication")
           except urllib.error.HTTPError as error:
               if error.code != 401:
-                  sys.exit(f"::error::/organism/capabilities returned {error.code}, expected 401")
-          print(f"Verified: {url} serves {target}; capability registry requires auth.")
+                  sys.exit(f"::error::/brain/status returned {error.code}, expected 401")
+          print(f"Verified: {url} serves {target}; capability registry answers 200 and private routes require auth.")
           PY

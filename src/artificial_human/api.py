@@ -44,6 +44,13 @@ from artificial_human.brain.providers.base import (
 from artificial_human.brain.service import BrainMode
 from artificial_human.cognition.schema_extraction import SchemaProposal
 from artificial_human.core.models import MemoryKind
+from artificial_human.development.learning_pr import GitHubPullRequestPublisher
+from artificial_human.development.measured_improvement import build_noise_floor_proposal
+from artificial_human.development.self_development import (
+    EvaluationGap,
+    ProposalSourceSnippet,
+    SafeSelfDevelopment,
+)
 from artificial_human.identity.profile import IdentityProfile
 from artificial_human.knowledge.profile_ingestion import assimilate_profile
 from artificial_human.knowledge.research_ingestion import assimilate_research
@@ -282,6 +289,20 @@ class BrainEvaluationRequest(BaseModel):
     reference_response: str = Field(min_length=1, max_length=20_000)
 
 
+class LearningProposalRequest(BaseModel):
+    mode: Literal["measured_gap", "provider_gap"] = "measured_gap"
+    base_revision: str | None = Field(default=None, min_length=40, max_length=40)
+    benchmark_id: str | None = Field(default=None, min_length=1, max_length=128)
+    metric: str | None = Field(default=None, min_length=1, max_length=128)
+    observed: float | None = None
+    target: float | None = None
+    higher_is_better: bool = True
+    evidence_digest: str | None = Field(default=None, min_length=64, max_length=64)
+    failing_case_ids: list[str] = Field(default_factory=list, max_length=20)
+    source_paths: list[str] = Field(default_factory=list, max_length=8)
+    model_config = {"extra": "forbid"}
+
+
 MAX_USER_WORKSPACES = 64
 MAX_PROVIDER_CLIENTS = 128
 
@@ -445,6 +466,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method in {"PUT", "DELETE"} and request.url.path.startswith("/settings/providers/"))
             or (request.method == "GET" and request.url.path == "/brain/status")
             or (request.method == "POST" and request.url.path == "/brain/respond")
+            or (request.method == "GET" and request.url.path == "/development/learning")
+            or (request.method == "POST" and request.url.path.startswith("/development/proposals/"))
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
             or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
             or (
@@ -2185,6 +2208,173 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 "consolidated_memory_id": reviewed.consolidated_memory_id,
             },
             "memory": consolidated_payload,
+        }
+
+    def _resolve_repo_head(repo_root: Path, supplied: str | None = None) -> str:
+        if supplied and re.fullmatch(r"[0-9a-f]{40}", supplied):
+            return supplied
+        env_sha = os.getenv("RENDER_GIT_COMMIT", "").strip()
+        if re.fullmatch(r"[0-9a-f]{40}", env_sha):
+            return env_sha
+        head_file = repo_root / ".git" / "HEAD"
+        if head_file.is_file():
+            head = head_file.read_text(encoding="utf-8").strip()
+            if re.fullmatch(r"[0-9a-f]{40}", head):
+                return head
+            if head.startswith("ref: "):
+                ref_path = repo_root / ".git" / head[5:]
+                if ref_path.is_file():
+                    sha = ref_path.read_text(encoding="utf-8").strip()
+                    if re.fullmatch(r"[0-9a-f]{40}", sha):
+                        return sha
+        return "0" * 40
+
+    @app.get("/development/learning")
+    def get_learning_development_state() -> dict[str, Any]:
+        organism_ref = get_organism()
+        return {
+            "adaptive_evolution": organism_ref.adaptive_evolution.snapshot(),
+            "distillable_patterns": [
+                {"task": task, "skill_id": skill_id}
+                for task, skill_id in organism_ref.adaptive_evolution.distillable_patterns()
+            ],
+            "proposals": organism_ref.learning_proposals.list_entries(),
+            "pr_publisher": GitHubPullRequestPublisher.status_from_env(),
+        }
+
+    @app.post("/development/proposals/from-learning", status_code=201)
+    def generate_learning_proposal(
+        payload: LearningProposalRequest, request: Request
+    ) -> dict[str, Any]:
+        organism_ref = get_organism()
+        repo_root = Path(__file__).resolve().parents[2]
+        base_revision = _resolve_repo_head(repo_root, payload.base_revision)
+        safe_dev = SafeSelfDevelopment()
+
+        if payload.mode == "measured_gap":
+            report = build_noise_floor_proposal(repo_root, base_revision)
+            proposal_meta = report.get("proposal")
+            if not isinstance(proposal_meta, dict):
+                return {
+                    "created": False,
+                    "decision": report.get("decision"),
+                    "proposals": organism_ref.learning_proposals.list_entries(),
+                }
+            proposal = safe_dev.propose_from_gap(
+                EvaluationGap(
+                    benchmark_id="procedural-perception/audio-noise-0.02",
+                    metric="frame_label_accuracy",
+                    observed=float(report["gap"]["observed"]),
+                    target=float(report["gap"]["target"]),
+                    higher_is_better=True,
+                    evidence_digest=str(report["evidence_digest"]),
+                    failing_case_ids=("audio-seed-0", "audio-seed-1", "audio-seed-2"),
+                ),
+                f"Enable the adaptive audio noise floor by default (factor {report['evidence']['chosen']}).",
+                str(proposal_meta["diff"]),
+                tuple(proposal_meta["checks"]),
+                base_revision=base_revision,
+            )
+            organism_ref.learning_proposals.record(proposal)
+            return {
+                "created": True,
+                "proposal": organism_ref.learning_proposals.list_entries()[0],
+                "proposals": organism_ref.learning_proposals.list_entries(),
+            }
+
+        # provider_gap mode: owner-supplied measured EvaluationGap + allowlisted source snippets
+        if (
+            not payload.benchmark_id
+            or not payload.metric
+            or payload.observed is None
+            or payload.target is None
+            or not payload.evidence_digest
+            or not payload.failing_case_ids
+            or not payload.source_paths
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="provider_gap mode requires benchmark_id, metric, observed, target, evidence_digest, failing_case_ids, and source_paths.",
+            )
+        snippets: list[ProposalSourceSnippet] = []
+        for rel_path in payload.source_paths:
+            if not safe_dev._safe_path(rel_path) or not rel_path.startswith(("src/", "tests/")):
+                raise HTTPException(status_code=400, detail=f"Disallowed source path: {rel_path}")
+            target_file = (repo_root / rel_path).resolve()
+            if not target_file.is_relative_to(repo_root.resolve()) or not target_file.is_file():
+                raise HTTPException(status_code=404, detail=f"Source file not found: {rel_path}")
+            snippets.append(
+                ProposalSourceSnippet(
+                    path=rel_path,
+                    content=target_file.read_text(encoding="utf-8")[:18_000],
+                )
+            )
+        provider_override = _resolve_provider_override(request, None)
+        active_provider = provider_override or organism_ref.chat_provider
+        try:
+            gap = EvaluationGap(
+                benchmark_id=payload.benchmark_id,
+                metric=payload.metric,
+                observed=payload.observed,
+                target=payload.target,
+                higher_is_better=payload.higher_is_better,
+                evidence_digest=payload.evidence_digest,
+                failing_case_ids=tuple(payload.failing_case_ids),
+            )
+            proposal = safe_dev.propose_from_gap_with_provider(
+                gap,
+                active_provider,
+                tuple(snippets),
+                ("ruff check .", "mypy src", "pytest -q"),
+                base_revision=base_revision,
+            )
+        except ProviderNotConfiguredError as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        except ProviderRateLimitError as error:
+            raise HTTPException(status_code=429, detail=str(error)) from error
+        except ProviderRequestError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        organism_ref.learning_proposals.record(proposal)
+        return {
+            "created": True,
+            "proposal": organism_ref.learning_proposals.list_entries()[0],
+            "proposals": organism_ref.learning_proposals.list_entries(),
+        }
+
+    @app.post("/development/proposals/{proposal_id}/create-pr", status_code=201)
+    def create_learning_pull_request(proposal_id: str) -> dict[str, Any]:
+        organism_ref = get_organism()
+        proposal = organism_ref.learning_proposals.get(proposal_id)
+        if proposal is None:
+            raise HTTPException(status_code=404, detail="Learning proposal not found.")
+        publisher = GitHubPullRequestPublisher.from_env()
+        if publisher is None:
+            raise HTTPException(
+                status_code=503,
+                detail="GitHub PR automation is not configured. Set ARTIFICIAL_HUMAN_PR_AUTOMATION_ENABLED=true, ARTIFICIAL_HUMAN_GITHUB_TOKEN, and ARTIFICIAL_HUMAN_GITHUB_REPO.",
+            )
+        try:
+            evidence = organism_ref.learning_proposals.evidence_for(proposal_id)
+            pr_result = publisher.create_pull_request(proposal, evidence=evidence)
+        except (RuntimeError, ValueError) as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        finally:
+            publisher.close()
+        organism_ref.learning_proposals.record_pr(pr_result)
+        return {
+            "proposal_id": proposal_id,
+            "merged": False,
+            "pull_request": {
+                "number": pr_result.pr_number,
+                "url": pr_result.pr_url,
+                "branch": pr_result.branch,
+                "base_branch": pr_result.base_branch,
+                "commit_sha": pr_result.commit_sha,
+                "reviewers_requested": list(pr_result.reviewers_requested),
+            },
+            "note": "Pull Request created for owner review. GitHub notifies requested reviewers by email; merge manually after CI passes.",
         }
 
     return app

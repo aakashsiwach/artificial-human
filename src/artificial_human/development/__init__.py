@@ -1,5 +1,11 @@
 """Experimental developmental substrate for the Artificial Human."""
 
+from artificial_human.development.learning_pr import (
+    GitHubPullRequestPublisher,
+    LearningProposalRegistry,
+    PullRequestResult,
+    apply_unified_diff_to_files,
+)
 from artificial_human.development.prenatal import (
     PrenatalBrain,
     PrenatalModality,
@@ -46,4 +52,8 @@ __all__ = [
     "SandboxCheckResult",
     "SandboxEvidence",
     "SandboxLimits",
+    "GitHubPullRequestPublisher",
+    "LearningProposalRegistry",
+    "PullRequestResult",
+    "apply_unified_diff_to_files",
 ]

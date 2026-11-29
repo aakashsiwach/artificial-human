@@ -15,6 +15,7 @@ from artificial_human.cognition.architecture import CognitiveArchitecture
 from artificial_human.cognition.dynamics import RecurrentDynamicsEngine
 from artificial_human.cognition.schema_extraction import SchemaExtractionSystem
 from artificial_human.core.events import EventBus
+from artificial_human.development.learning_pr import LearningProposalRegistry
 from artificial_human.identity.constitution import core_identity_profile
 from artificial_human.identity.repository import IdentityRepository
 from artificial_human.immune.engine import ImmuneSystem
@@ -77,6 +78,8 @@ class ArtificialOrganism:
         self.learning = LearningSystem(self.memory)
         # Bounded adaptive skill feedback; candidate code is never executed here.
         self.adaptive_evolution = AdaptiveEvolution()
+        # Bounded registry for measured learning -> code PR proposals (never auto-applied).
+        self.learning_proposals = LearningProposalRegistry()
         self.long_term_memory = LongTermMemory(
             self.memory, self.embedding_provider, search_config or SearchConfig.from_env()
         )

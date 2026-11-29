@@ -351,6 +351,25 @@
           <p id="runtime-admin-state" class="panel-footnote" role="status" aria-live="polite"></p>
         </section>
 
+        <section class="panel" aria-labelledby="learning-pr-panel-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">SELF-LEARNING CODE EVOLUTION</p>
+              <h2 id="learning-pr-panel-title">Verified learning &amp; GitHub Pull Requests</h2>
+            </div>
+            <span id="learning-pr-panel-status" class="subtle-tag">PR REVIEW REQUIRED</span>
+          </div>
+          <p class="panel-footnote">Turns verified in-memory learning signals and held-out benchmark gaps into isolated candidate patches and opens a GitHub Pull Request for owner review. GitHub sends PR creation emails automatically when opened; auto-merge and silent source writes remain permanently disabled.</p>
+          <div class="admin-action-row">
+            <button id="generate-learning-proposal-btn" class="primary-button" type="button">Generate patch from live learning</button>
+            <button id="refresh-learning-proposals-btn" class="secondary-button" type="button">Refresh proposals</button>
+          </div>
+          <p id="learning-pr-feedback" class="panel-footnote" role="status" aria-live="polite"></p>
+          <div id="learning-proposals-list" class="learning-proposals-list">
+            <p class="empty-state">No candidate learning proposals prepared in this runtime session yet.</p>
+          </div>
+        </section>
+
         <section class="panel">
           <div class="panel-heading"><div><p class="eyebrow">SOURCE AND OPERATIONS</p><h2>Project links</h2></div><span class="subtle-tag">EXTERNAL TO THE ORGANISM</span></div>
           <div class="developer-link-grid">
