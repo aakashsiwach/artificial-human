@@ -1,6 +1,6 @@
 """Deterministic, in-memory neural simulation primitives."""
 
-from artificial_human.neural.adaptive_control import (
+from artificial_human.neural.neuron_taxonomy import (\n    BrainRegion, FunctionalType, StructuralType, Neurotransmitter,\n    PopulationEstimate, NeuronProfile, NeuronTaxonomy,\n    REFERENCE_TOTAL_NEURONS, REGIONAL_POPULATIONS,\n    cortical_chemical_reference, validate_profiles,\n)\n\nfrom artificial_human.neural.adaptive_control import (
     AdaptiveControlComparison,
     AdaptiveForwardController,
     ForwardMotorCommand,
@@ -95,7 +95,7 @@ from artificial_human.neural.homeostasis import (
 )
 
 __all__ = [
-    "ActionSpec", "SafeActionSpace", "ActionChoice", "ActionLearningUpdate",
+    "BrainRegion", "FunctionalType", "StructuralType", "Neurotransmitter",\n    "PopulationEstimate", "NeuronProfile", "NeuronTaxonomy",\n    "REFERENCE_TOTAL_NEURONS", "REGIONAL_POPULATIONS",\n    "cortical_chemical_reference", "validate_profiles",\n    "ActionSpec", "SafeActionSpace", "ActionChoice", "ActionLearningUpdate",
     "ActionSelectionCircuit", "ActionSelectionEvaluation",
     "run_action_selection_comparison",
     "AdaptiveForwardController", "ForwardMotorCommand",
