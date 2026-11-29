@@ -1,15 +1,17 @@
-"""Offline, source-attributed education knowledge for the organism."""
+"""Experience-driven learning primitives for the Artificial Human organism."""
 
-from artificial_human.education.internal_brain import (
-    EducationAnswer,
-    EducationKnowledgeBase,
-    KnowledgeEntry,
-    load_default_knowledge_base,
+from artificial_human.education.autonomous import (
+    CuriosityQuestion,
+    Experience,
+    LearnedAssociation,
+    LearningResult,
+    SelfDirectedLearner,
 )
 
 __all__ = [
-    "EducationAnswer",
-    "EducationKnowledgeBase",
-    "KnowledgeEntry",
-    "load_default_knowledge_base",
+    "CuriosityQuestion",
+    "Experience",
+    "LearnedAssociation",
+    "LearningResult",
+    "SelfDirectedLearner",
 ]
