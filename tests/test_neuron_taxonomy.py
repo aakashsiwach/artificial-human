@@ -65,3 +65,24 @@ def test_estimate_validation_and_cortical_scope_note() -> None:
     reference = cortical_chemical_reference()
     assert reference["glutamatergic_share"] == 0.80
     assert "entire brain" in str(reference["warning"])
+
+
+def test_classification_descriptions_cover_all_four_systems() -> None:
+    from artificial_human.neural.neuron_taxonomy import (
+        CHEMICAL_POPULATION_ESTIMATES,
+        FUNCTIONAL_GROUP_DESCRIPTIONS,
+        NEUROTRANSMITTER_DESCRIPTIONS,
+        STRUCTURAL_TYPE_DESCRIPTIONS,
+    )
+    assert set(FUNCTIONAL_GROUP_DESCRIPTIONS) == set(FunctionalType)
+    assert set(STRUCTURAL_TYPE_DESCRIPTIONS) == set(StructuralType)
+    assert set(NEUROTRANSMITTER_DESCRIPTIONS) == set(Neurotransmitter)
+    dopamine = CHEMICAL_POPULATION_ESTIMATES[0]
+    assert dopamine.scope == "human midbrain"
+    assert (dopamine.lower_bound, dopamine.upper_bound) == (400_000, 600_000)
+
+
+def test_reference_counts_include_scoped_chemical_estimate() -> None:
+    counts = NeuronTaxonomy.reference_counts_by_axis()
+    assert counts["chemical_population_estimates"] == CHEMICAL_POPULATION_ESTIMATES
+    assert counts["functional"][FunctionalType.INTERNEURON.value] is None
