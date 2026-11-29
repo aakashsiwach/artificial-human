@@ -56,7 +56,9 @@ def test_each_modality_has_deterministic_independent_encoder(
     first = encoder.encode(event, PopulationEncoder(units_per_feature=5))
     second = encoder.encode(event, PopulationEncoder(units_per_feature=5))
     assert first == second
-    assert len(first.code.activations) == 20
+    expected_features = 3 if modality is SensoryModality.VISION else 4
+    assert first.code.feature_count == expected_features
+    assert len(first.code.activations) == expected_features * 5
     assert first.timestamp == 7
     assert first.missing_samples == 1
     assert first.provenance is SensoryProvenance.SYNTHETIC

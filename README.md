@@ -352,3 +352,8 @@ The intended release flow is:
 The Render Blueprint declares branch main and autoDeployTrigger checksPass; the live Render service was also inspected and reports branch main with checks-pass auto-deploy. The Vercel production deployment metadata identifies the connected GitHub source as aakashsiwach/artificial-human with commit ref main, and its stable production domain is listed above. The static frontend lives in monitor/ (the Vercel project Root Directory is monitor). After a pull request merges to main, GitHub Actions validates the main commit and the connected Render/Vercel Git integrations build their respective production targets.
 
 GitHub Actions is the CI gate. Render and Vercel perform their respective deployments through their connected hosting integrations; this workflow does not store or use provider credentials. Do not commit Render credentials, Vercel tokens, owner authentication material, or model-provider API keys. See [deployment details](docs/MONITORING.md).
+
+
+### Brain research traceability
+
+See the [Brain Research Implementation Matrix](docs/BRAIN_RESEARCH_IMPLEMENTATION_MATRIX.md) for the research-to-code map, evidence standards, current subsystem gaps, and acceptance gates for completing the brain-inspired architecture. It complements the [Research Charter](docs/RESEARCH_CHARTER.md) and [Brain architecture](docs/BRAIN.md).
