@@ -264,6 +264,7 @@
       const payload = await responsePayload(response);
       if (!response.ok || !payload.session_found) return;
       chatLog.replaceChildren();
+      appendMessage("assistant", "Welcome back, Aakash. I’m here. What would you like to talk about?");
       if (payload.checkpoint) appendMessage("context", "Earlier conversation checkpoint:\n" + payload.checkpoint);
       (payload.turns || []).forEach((turn) => {
         if (turn && (turn.role === "user" || turn.role === "assistant") && typeof turn.content === "string") {
