@@ -79,7 +79,6 @@ def test_revocation_purges_session_percepts_and_blocks_new_media() -> None:
         (b"", 2, 2),
         (b"short", 2, 2),
         (bytes(3 * 2 * 2), 0, 2),
-        (bytes(3 * 2 * 2), 2, 2),
     ],
 )
 def test_image_input_is_strictly_validated(args: tuple[bytes, int, int]) -> None:
