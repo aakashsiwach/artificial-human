@@ -35,7 +35,7 @@ Set the printed verifier as `ARTIFICIAL_HUMAN_AUTH_PASSWORD_HASH` in Render. Gen
 
 ## Camera privacy
 
-The camera panel is opt-in. The browser requests `getUserMedia` only after the owner presses **Enable camera**. A captured image remains a local object URL in the current tab: no frame is uploaded to Render, Vercel, an LLM or the organism, and no camera frame is written to memory or disk. Tracks stop on explicit stop, sign-out, or page exit. Camera input is not yet a sensory encoder and does not contribute to neural state; that requires the later permission-scoped vision work in issue #27.
+The camera is opt-in. The browser requests `getUserMedia` only after the owner presses the composer's **Live camera** button (or **Enable camera** inside the camera window). The preview appears in a small draggable window in the corner of the page. A captured image remains a local object URL in the current tab: no frame is uploaded to Render, Vercel, an LLM or the organism, and no camera frame is written to memory or disk. Tracks stop on explicit stop, closing the camera window, sign-out, or page exit. Camera input is not yet a sensory encoder and does not contribute to neural state; that requires the later permission-scoped vision work in issue #27.
 
 ## Always-connected availability
 

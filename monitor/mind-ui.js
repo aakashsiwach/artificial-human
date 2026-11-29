@@ -4,14 +4,13 @@
   const byId = (id) => document.getElementById(id);
   const dashboard = byId("dashboard");
   const publicHome = byId("public-home");
-  const brainVisual = byId("brain-visual");
-  const publicHost = byId("public-brain-host");
-  const dashboardHost = byId("brain-view-host");
   const loginPanel = byId("login-panel");
   const loginScrim = byId("login-scrim");
   const loginToggle = byId("owner-login-toggle");
-  const refreshButton = byId("refresh-button");
+  const sidebar = byId("sidebar");
+  const sidebarScrim = byId("sidebar-scrim");
 
+  // -------------------------------------------------- source-verified modules
   const moduleSets = {
     active: [
       ["Continuous in-memory runtime", "The composition-owned loop advances without request or LLM calls.", "runtime.py · bounded RAM"],
@@ -45,45 +44,43 @@
       ["Intrinsic needs and motivation", "No autonomous biological-style drive system is implemented.", "NOT BUILT"],
       ["Hypothalamus / brainstem circuits", "No dedicated neural circuit for these structures is implemented.", "NOT BUILT"],
       ["Physical embodiment and motor control", "The body and navigation environments are simulated; no actuator is connected.", "SIMULATION ONLY"],
-      ["Speech and voice generation", "No speech synthesis or active voice interface is connected.", "NOT BUILT"],
+      ["Speech and voice generation", "Browser speech synthesis can read replies aloud; no organism voice model exists.", "NOT BUILT"],
       ["Autonomous source-code rewriting", "The organism cannot silently alter, adopt, merge or deploy its source.", "DISABLED BY DESIGN"],
       ["Whole-brain emulation or consciousness", "No complete human-brain model or evidence of subjective experience exists.", "NOT IMPLEMENTED"]
     ]
   };
-
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
   Object.entries(moduleSets).forEach(([kind, items]) => {
     const root = byId(kind + "-module-grid");
     if (!root) return;
-    root.replaceChildren();
-    items.forEach((item) => {
-      const card = document.createElement("article");
-      card.className = "module-card " + kind;
-      const dot = document.createElement("span");
-      dot.className = "module-indicator";
+    root.replaceChildren(...items.map(([title, description, evidence]) => {
+      const card = el("article", "module-card " + kind);
+      const dot = el("span", "module-indicator");
       dot.setAttribute("aria-hidden", "true");
-      const copy = document.createElement("div");
-      copy.className = "module-copy";
-      const title = document.createElement("b");
-      title.textContent = item[0];
-      const description = document.createElement("p");
-      description.textContent = item[1];
-      const meta = document.createElement("div");
-      meta.className = "module-meta";
-      const status = document.createElement("span");
-      status.textContent = kind.toUpperCase();
-      const evidence = document.createElement("span");
-      evidence.textContent = item[2];
-      meta.append(status, evidence);
-      copy.append(title, description, meta);
+      const copy = el("div", "module-copy");
+      const meta = el("div", "module-meta");
+      meta.append(el("span", "", kind.toUpperCase()), el("span", "", evidence));
+      copy.append(el("b", "", title), el("p", "", description), meta);
       card.append(dot, copy);
-      root.append(card);
-    });
+      return card;
+    }));
     const count = byId(kind + "-count");
     if (count) count.textContent = items.length;
   });
 
+  // ------------------------------------------------------------ navigation
+  const tabs = Array.from(document.querySelectorAll(".view-tab"));
+  const setSidebar = (open) => {
+    document.body.classList.toggle("sidebar-open", open);
+    sidebarScrim.hidden = !open;
+  };
   function selectView(name) {
-    document.querySelectorAll(".view-tab").forEach((tab) => {
+    tabs.forEach((tab) => {
       const selected = tab.dataset.view === name;
       tab.classList.toggle("is-active", selected);
       tab.setAttribute("aria-selected", String(selected));
@@ -92,178 +89,62 @@
     document.querySelectorAll(".view-panel").forEach((panel) => {
       panel.hidden = panel.id !== name + "-view";
     });
-    if (refreshButton) refreshButton.hidden = name !== "developing";
+    setSidebar(false);
+    if (name === "chat") byId("chat-input")?.focus({preventScroll: true});
     syncRenderLoop();
+    window.dispatchEvent(new CustomEvent("organism:view", {detail: {view: name}}));
   }
-
-  document.querySelectorAll(".view-tab").forEach((tab) => {
+  tabs.forEach((tab) => {
     tab.addEventListener("click", () => selectView(tab.dataset.view));
     tab.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
+      const backward = event.key === "ArrowUp" || event.key === "ArrowLeft";
+      if (!forward && !backward) return;
       event.preventDefault();
-      const tabs = Array.from(document.querySelectorAll(".view-tab"));
-      const index = tabs.indexOf(tab);
-      const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      const next = tabs[(tabs.indexOf(tab) + (forward ? 1 : tabs.length - 1)) % tabs.length];
       next.focus();
       selectView(next.dataset.view);
     });
   });
+  byId("sidebar-open")?.addEventListener("click", () => setSidebar(true));
+  byId("sidebar-close")?.addEventListener("click", () => setSidebar(false));
+  sidebarScrim?.addEventListener("click", () => setSidebar(false));
+  window.addEventListener("organism:new-chat", () => selectView("chat"));
 
-  const moduleStatus = {
-    frontal: {status:"partial", detail:"Prediction and motor-output units are present; a frontal-cortex circuit is not."},
-    parietal: {status:"partial", detail:"Synthetic tactile and proprioceptive inputs have approximate display positions; no parietal lobe is simulated."},
-    temporal: {status:"partial", detail:"A synthetic auditory input and sequence unit exist; no temporal-lobe model is implemented."},
-    occipital: {status:"partial", detail:"A synthetic visual input unit exists; no live visual pathway is connected."},
-    insula: {status:"partial", detail:"An interoceptive input unit exists; no insular circuit is implemented."},
-    hippocampus: {status:"partial", detail:"A separate engram circuit provides limited episodic binding and retrieval."},
-    cerebellum: {status:"partial", detail:"Adaptive forward-control software exists outside the LIF network; no cerebellar circuit is modeled."},
-    brainstem: {status:"dormant", detail:"No dedicated brainstem neural circuit is implemented."},
-    hypothalamus: {status:"dormant", detail:"No hypothalamic or integrated intrinsic-drive circuit is implemented."}
-  };
-
+  // ------------------------------------------------------ live LIF network
+  // Display positions only (fractions of the canvas, inputs left → output right);
+  // neuron identifiers, synapses and values all come from the runtime snapshot.
   const nodePositions = {
-    sensory_tactile: [-0.18, 0.42, 0.24],
-    sensory_vestibular: [-0.02, 0.24, -0.35],
-    sensory_auditory: [-0.46, 0.12, 0.36],
-    sensory_visual: [-0.76, 0.17, -0.04],
-    sensory_proprioceptive: [0.05, 0.38, -0.34],
-    sensory_interoceptive: [-0.02, -0.02, -0.04],
-    integration: [0.02, 0.25, 0.02],
-    association: [0.23, 0.30, -0.08],
-    sequence: [-0.30, -0.16, -0.10],
-    prediction: [0.43, 0.26, 0.03],
-    inhibitory: [0.05, -0.20, 0.28],
-    motor: [0.68, 0.06, 0.05]
+    sensory_visual: [0.10, 0.12], sensory_auditory: [0.10, 0.27], sensory_tactile: [0.10, 0.42],
+    sensory_proprioceptive: [0.10, 0.57], sensory_vestibular: [0.10, 0.72], sensory_interoceptive: [0.10, 0.87],
+    integration: [0.38, 0.42], association: [0.58, 0.22], sequence: [0.58, 0.62],
+    inhibitory: [0.38, 0.82], prediction: [0.74, 0.42], motor: [0.90, 0.58]
   };
-
-  const nodeDescriptors = {
-    sensory_tactile: ["Tactile input", "Parietal-side display position"],
-    sensory_vestibular: ["Vestibular input", "Posterior sensory display position"],
-    sensory_auditory: ["Auditory input", "Temporal-side display position"],
-    sensory_visual: ["Visual input", "Occipital-side display position"],
-    sensory_proprioceptive: ["Proprioceptive input", "Parietal-side display position"],
-    sensory_interoceptive: ["Interoceptive input", "Deep sensory display position"],
-    integration: ["Integration", "Distributed integration unit"],
-    association: ["Association", "Association unit"],
-    sequence: ["Sequence", "Sequence unit"],
-    prediction: ["Prediction", "Prediction unit"],
-    inhibitory: ["Inhibitory", "Inhibitory unit"],
-    motor: ["Motor output", "Motor-output unit"]
+  const nodeNames = {
+    sensory_tactile: "Tactile input", sensory_vestibular: "Vestibular input", sensory_auditory: "Auditory input",
+    sensory_visual: "Visual input", sensory_proprioceptive: "Proprioceptive input", sensory_interoceptive: "Interoceptive input",
+    integration: "Integration", association: "Association", sequence: "Sequence",
+    prediction: "Prediction", inhibitory: "Inhibitory", motor: "Motor output"
   };
+  const SPIKE_WINDOW_MS = 180;
 
-  const regions = [
-    ["frontal", "Frontal", "Prediction + motor"],
-    ["parietal", "Parietal", "Touch + proprioception"],
-    ["temporal", "Temporal", "Auditory + sequence"],
-    ["occipital", "Occipital", "Synthetic vision"],
-    ["insula", "Insula", "Interoception"],
-    ["hippocampus", "Hippocampal", "Episodic engram"],
-    ["cerebellum", "Cerebellar", "Adaptive control"],
-    ["brainstem", "Brainstem", "Not implemented"],
-    ["hypothalamus", "Hypothalamic", "Not implemented"]
-  ];
-
-  const root = brainVisual;
+  const root = byId("brain-visual");
   const canvas = byId("brain-canvas");
-  const ctx = canvas ? canvas.getContext("2d", {alpha:true}) : null;
+  const ctx = canvas ? canvas.getContext("2d", {alpha: true}) : null;
   let currentPayload = null;
-  let autoRotate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  let showConnections = true;
-  let showNeurons = true;
-  let yaw = 0.0;
-  let pitch = 0.16;
-  let zoom = 1;
-  let drag = null;
   let selectedNeuron = "integration";
   let selectedSynapse = null;
-  let projectedEdges = [];
   let projectedNodes = [];
+  let projectedEdges = [];
   let frameHandle = 0;
-  let resizeObserver = null;
+  let lastFrameTime = 0;
   let pixelWidth = 900;
   let pixelHeight = 600;
-  let lastFrameTime = 0;
-  // Brain state from living.js. Pulses are drawn only for real events (heartbeat
-  // replies, processing stages of an in-flight request, weight changes, commits).
-  let brainMode = "connecting";
-  let pulses = [];
-  const MODE_TINT = {
-    connecting: [120, 160, 170], waking: [110, 150, 175], thinking: [96, 200, 176],
-    processing: [128, 150, 255], learning: [232, 192, 120], evolving: [176, 150, 240],
-    flatline: [120, 124, 130]
-  };
-  const STAGE_POSITIONS = {
-    perceive: [-0.66, 0.18, 0.02], recall: [-0.22, -0.12, 0.30], attend: [0.08, 0.52, 0.02],
-    hold: [0.40, 0.36, 0.0], predict: [0.58, 0.22, 0.0], decide: [0.70, 0.08, 0.0],
-    speak: [-0.05, -0.06, 0.48]
-  };
-  let lastStage = null;
 
-  const makeEllipsoid = (center, radii, material, foldScale, bands) => {
-    const rows = 20;
-    const columns = 34;
-    const vertices = [];
-    const triangles = [];
-    for (let i = 0; i <= rows; i++) {
-      const phi = -Math.PI / 2 + Math.PI * i / rows;
-      for (let j = 0; j <= columns; j++) {
-        const theta = 2 * Math.PI * j / columns;
-        const ridge = foldScale * (
-          0.60 * Math.sin(bands * theta + 1.4 * Math.sin(5 * phi))
-          + 0.27 * Math.sin((bands + 7) * theta - 8 * phi)
-          + 0.13 * Math.cos(15 * phi + 3 * theta)
-        );
-        const latitude = Math.max(0, Math.cos(phi));
-        const scale = 1 + ridge * latitude;
-        vertices.push([
-          center[0] + radii[0] * Math.cos(phi) * Math.cos(theta) * scale,
-          center[1] + radii[1] * Math.sin(phi) * (1 + ridge * 0.26),
-          center[2] + radii[2] * Math.cos(phi) * Math.sin(theta) * scale,
-          ridge
-        ]);
-      }
-    }
-    for (let i = 0; i < rows; i++) {
-      for (let j = 0; j < columns; j++) {
-        const a = i * (columns + 1) + j;
-        const b = a + columns + 1;
-        triangles.push([a, b, a + 1, material], [a + 1, b, b + 1, material]);
-      }
-    }
-    return {vertices, triangles};
-  };
-
-  const makeBrainStem = () => {
-    const vertices = [];
-    const triangles = [];
-    const rings = 18;
-    const sides = 24;
-    for (let r = 0; r <= rings; r++) {
-      const t = r / rings;
-      const y = -0.28 - 0.56 * t;
-      const rx = 0.115 * (1 - 0.30 * t) + 0.012 * Math.sin(t * Math.PI);
-      const rz = 0.105 * (1 - 0.22 * t);
-      for (let s = 0; s <= sides; s++) {
-        const a = 2 * Math.PI * s / sides;
-        vertices.push([-0.16 - 0.06 * t + rx * Math.cos(a), y, rz * Math.sin(a), 0]);
-      }
-    }
-    for (let r = 0; r < rings; r++) {
-      for (let s = 0; s < sides; s++) {
-        const a = r * (sides + 1) + s;
-        const b = a + sides + 1;
-        triangles.push([a, b, a + 1, "stem"], [a + 1, b, b + 1, "stem"]);
-      }
-    }
-    return {vertices, triangles};
-  };
-
-  const meshes = [];
-  [-1, 1].forEach((side) => {
-    meshes.push(makeEllipsoid([0.03, 0.12, side * 0.38], [0.81, 0.57, 0.36], side < 0 ? "cortexA" : "cortexB", 0.045, 13));
-  });
-  meshes.push(makeEllipsoid([-0.55, -0.40, 0], [0.31, 0.20, 0.52], "cerebellum", 0.05, 26));
-  meshes.push(makeBrainStem());
+  const neuralState = () => currentPayload?.organism?.continuous_runtime?.organism?.neural || null;
+  const networkData = () => neuralState()?.network || null;
+  const neuronData = () => (Array.isArray(networkData()?.neurons) ? networkData().neurons : []);
+  const synapseData = () => (Array.isArray(networkData()?.synapses) ? networkData().synapses : []);
 
   function resizeCanvas() {
     if (!canvas || !ctx) return;
@@ -277,266 +158,172 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function rotatePoint(point) {
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const x = point[0] * cy + point[2] * sy;
-    const z1 = -point[0] * sy + point[2] * cy;
-    const y = point[1] * cp - z1 * sp;
-    const z = point[1] * sp + z1 * cp;
-    return [x, y, z];
+  function spikeAge(neuron, network) {
+    const latest = neuralState()?.last_activity?.spikes;
+    if (Array.isArray(latest) && latest.includes(neuron.id)) return 0;
+    if (neuron.last_spike_time_ms === null || neuron.last_spike_time_ms === undefined) return Infinity;
+    return Math.max(0, Number(network?.time_ms || 0) - Number(neuron.last_spike_time_ms));
   }
 
-  function projectRotated(p) {
-    const camera = 4.1;
-    const factor = camera / Math.max(2.0, camera - p[2]);
-    // Fit whichever dimension is tighter; the model is ~1.8 units wide and ~1.5 tall.
-    const scale = Math.min(pixelWidth * 0.42, pixelHeight * 0.53) * zoom;
-    return {x:pixelWidth/2+p[0]*scale*factor,y:pixelHeight*0.49-p[1]*scale*factor,z:p[2],scale:factor};
-  }
-
-  function project(point) {
-    return projectRotated(rotatePoint(point));
-  }
-
-  function networkData() {
-    return currentPayload?.organism?.continuous_runtime?.organism?.neural?.network || null;
-  }
-
-  function neuronData() {
-    const network = networkData();
-    return Array.isArray(network?.neurons) ? network.neurons : [];
-  }
-
-  function synapseData() {
-    const network = networkData();
-    return Array.isArray(network?.synapses) ? network.synapses : [];
-  }
-
-  function nodePosition(id) {
-    return nodePositions[id] || [0, 0, 0];
-  }
-
-  function recentSpike(neuron, network) {
-    if (!neuron || !network) return 0;
-    const latestSpikes = currentPayload?.organism?.continuous_runtime?.organism?.neural?.last_activity?.spikes;
-    if (Array.isArray(latestSpikes) && latestSpikes.includes(neuron.id)) return 1;
-    if (neuron.last_spike_time_ms === null || neuron.last_spike_time_ms === undefined) return 0;
-    const age = Math.max(0, Number(network.time_ms || 0) - Number(neuron.last_spike_time_ms));
-    return age <= 180 ? Math.max(0, 1 - age / 180) : 0;
-  }
-
-  function drawScene(now) {
+  function drawScene() {
     if (!canvas || !ctx) return;
     ctx.clearRect(0, 0, pixelWidth, pixelHeight);
-    const neurons = neuronData(), synapses = synapseData(), active = synapses.filter((edge) => edge.active !== false);
-    const positions = new Map(), neuronById = new Map(neurons.map((item) => [item.id, item]));
-    const width = pixelWidth, height = pixelHeight, network = networkData();
+    const network = networkData();
+    const neurons = neuronData();
+    const neuronById = new Map(neurons.map((item) => [item.id, item]));
+    const positions = new Map();
     neurons.forEach((neuron) => {
-      const source = nodePosition(neuron.id);
-      positions.set(neuron.id,{x:width*(0.12+((source[0]+0.85)/1.7)*0.76),y:height*(0.16+((0.52-source[1])/1.12)*0.68)});
+      const [x, y] = nodePositions[neuron.id] || [0.5, 0.5];
+      positions.set(neuron.id, {x: pixelWidth * x, y: pixelHeight * (0.04 + y * 0.88)});
     });
-    active.forEach((edge) => {
-      const from=positions.get(edge.source),to=positions.get(edge.target);
-      if(!from||!to)return;
-      ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);
-      ctx.strokeStyle=edge.polarity==="inhibitory"?"rgba(218,174,116,.62)":"rgba(126,207,176,.58)";
-      ctx.lineWidth=Math.max(1,Math.min(3.5,0.8+Math.abs(Number(edge.weight||0))*1.6));ctx.stroke();
-      const source=neuronById.get(edge.source);
-      if(source&&recentSpike(source,network)>0){
-        const age=Math.max(0,Number(network?.time_ms||0)-Number(source.last_spike_time_ms||0));
-        const t=Math.min(1,age/180),x=from.x+(to.x-from.x)*t,y=from.y+(to.y-from.y)*t;
-        ctx.beginPath();ctx.arc(x,y,3.3,0,Math.PI*2);ctx.fillStyle="#effff6";ctx.fill();
+    projectedEdges = [];
+    synapseData().filter((edge) => edge.active !== false).forEach((edge) => {
+      const from = positions.get(edge.source);
+      const to = positions.get(edge.target);
+      if (!from || !to) return;
+      const selected = edge.id === selectedSynapse;
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.strokeStyle = edge.polarity === "inhibitory"
+        ? (selected ? "rgba(232,190,130,.95)" : "rgba(218,174,116,.55)")
+        : (selected ? "rgba(150,230,200,.95)" : "rgba(126,207,176,.5)");
+      ctx.lineWidth = Math.max(1, Math.min(3.5, 0.8 + Math.abs(Number(edge.weight || 0)) * 1.6)) + (selected ? 1.5 : 0);
+      ctx.stroke();
+      projectedEdges.push({id: edge.id, start: from, end: to});
+      const source = neuronById.get(edge.source);
+      const age = source ? spikeAge(source, network) : Infinity;
+      if (age <= SPIKE_WINDOW_MS) {
+        const t = Math.min(1, age / SPIKE_WINDOW_MS);
+        ctx.beginPath();
+        ctx.arc(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, 3.3, 0, Math.PI * 2);
+        ctx.fillStyle = "#effff6";
+        ctx.fill();
       }
     });
-    neurons.forEach((neuron)=>{
-      const point=positions.get(neuron.id);if(!point)return;
-      const firing=recentSpike(neuron,network)>0,selected=neuron.id===selectedNeuron;
-      ctx.beginPath();ctx.arc(point.x,point.y,selected?10:firing?8:6,0,Math.PI*2);
-      ctx.fillStyle=firing?"#d8ffe9":"#85cbb0";ctx.fill();
-      ctx.strokeStyle=selected?"#f4d89d":"rgba(220,255,239,.7)";ctx.lineWidth=selected?2.5:1;ctx.stroke();
-      ctx.font="11px ui-monospace, monospace";ctx.fillStyle="#b9c8d3";ctx.textAlign="center";
-      ctx.fillText(neuron.id.replaceAll("_"," "),point.x,point.y+23);
+    projectedNodes = [];
+    neurons.forEach((neuron) => {
+      const point = positions.get(neuron.id);
+      if (!point) return;
+      const firing = spikeAge(neuron, network) <= SPIKE_WINDOW_MS;
+      const selected = neuron.id === selectedNeuron;
+      const radius = selected ? 10 : firing ? 8 : 6;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = firing ? "#d8ffe9" : "#85cbb0";
+      ctx.fill();
+      ctx.strokeStyle = selected ? "#f4d89d" : "rgba(220,255,239,.7)";
+      ctx.lineWidth = selected ? 2.5 : 1;
+      ctx.stroke();
+      ctx.font = "11px ui-monospace, monospace";
+      ctx.fillStyle = "#b9c4cc";
+      ctx.textAlign = "center";
+      ctx.fillText(neuron.id.replaceAll("_", " "), point.x, point.y + 23);
+      projectedNodes.push({id: neuron.id, x: point.x, y: point.y, r: radius});
     });
-    if(!neurons.length){ctx.fillStyle="#8497a8";ctx.font="13px ui-monospace, monospace";ctx.textAlign="center";ctx.fillText("Sign in to load the live neural network",width/2,height/2);}
+    if (!neurons.length) {
+      ctx.fillStyle = "#8a96a3";
+      ctx.font = "13px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Waiting for the live neural network…", pixelWidth / 2, pixelHeight / 2);
+    }
   }
 
-  function addPulse(detail) {
-    const now = performance.now();
-    if (pulses.length > 24) pulses.shift();
-    const kind = detail?.kind;
-    if (kind === "heartbeat") pulses.push({kind: "ripple", position: [0.02, 0.12, 0], colour: "142,227,190", start: now, duration: 1500, reach: 0.42});
-    if (kind === "learning") pulses.push({kind: "ripple", position: [0.02, 0.2, 0], colour: "240,201,126", start: now, duration: 1800, reach: 0.5});
-    if (kind === "evolve") {
-      pulses.push({kind: "ripple", position: [0.02, 0.12, 0], colour: "190,165,255", start: now, duration: 2200, reach: 0.6});
-      pulses.push({kind: "ripple", position: [0.02, 0.12, 0], colour: "190,165,255", start: now + 400, duration: 2200, reach: 0.6});
-    }
-    if (kind === "answer") pulses.push({kind: "ripple", position: STAGE_POSITIONS.speak, colour: "159,180,255", start: now, duration: 1600, reach: 0.35});
-    if (kind === "stage" && STAGE_POSITIONS[detail.stage]) {
-      pulses.push({kind: "glow", position: STAGE_POSITIONS[detail.stage], from: lastStage ? STAGE_POSITIONS[lastStage] : null,
-        colour: "159,180,255", start: now, duration: 900});
-      lastStage = detail.stage;
-    }
-    syncRenderLoop();
-  }
+  const statGrid = (rows) => {
+    const stats = el("div", "neuron-inspect-grid");
+    rows.forEach(([name, value, colour]) => {
+      const item = el("div");
+      const metric = el("strong", "", value);
+      if (colour) metric.style.color = colour;
+      item.append(el("small", "", name), metric);
+      stats.append(item);
+    });
+    return stats;
+  };
 
-
-  function updateNetworkSummary() {
-    const neurons=neuronData(),edges=synapseData().filter((edge)=>edge.active!==false),ids=new Set();
-    edges.forEach((edge)=>{ids.add(edge.source);ids.add(edge.target);});
-    const connected=neurons.filter((neuron)=>ids.has(neuron.id)).length,summary=byId("network-summary");
-    if(summary)summary.textContent=neurons.length?neurons.length+" neurons · "+connected+" connected · "+(neurons.length-connected)+" isolated · "+edges.length+" active synapses":"Waiting for authenticated live network data";
+  function syncChipList(list, items, idKey, selectedId, build, update) {
+    const same = list.children.length === items.length
+      && items.every((item, index) => list.children[index]?.dataset[idKey] === item.id);
+    if (!same) list.replaceChildren(...items.map(build));
+    items.forEach((item, index) => {
+      const button = list.children[index];
+      button.classList.toggle("selected", item.id === selectedId);
+      button.setAttribute("aria-pressed", String(item.id === selectedId));
+      update(button, item);
+    });
   }
 
   function updateSelectedNeuron() {
     const list = byId("neuron-list");
-    if (!list) return;
-    const neurons = neuronData();
-    updateNetworkSummary();
-    if (!neurons.some((n) => n.id === selectedNeuron)) selectedNeuron = neurons[0]?.id || "integration";
-    const selected = neurons.find((n) => n.id === selectedNeuron);
     const panel = byId("selected-neuron");
+    const neurons = neuronData();
+    const edges = synapseData().filter((edge) => edge.active !== false);
+    const connectedIds = new Set(edges.flatMap((edge) => [edge.source, edge.target]));
+    const connected = neurons.filter((neuron) => connectedIds.has(neuron.id)).length;
+    const summary = byId("network-summary");
+    if (summary) summary.textContent = neurons.length
+      ? neurons.length + " neurons · " + connected + " connected · " + (neurons.length - connected) + " isolated · " + edges.length + " active synapses"
+      : "Waiting for live network data";
+    if (!neurons.some((neuron) => neuron.id === selectedNeuron)) selectedNeuron = neurons[0]?.id || "integration";
+    const selected = neurons.find((neuron) => neuron.id === selectedNeuron);
     if (panel) {
-      panel.replaceChildren();
-      if (!selected) {
-        panel.textContent = "Sign in to inspect live neuron state.";
-      } else {
-        const title = document.createElement("b");
-        title.textContent = nodeDescriptors[selected.id]?.[0] || selected.id;
-        const id = document.createElement("code");
-        id.textContent = selected.id;
-        const stats = document.createElement("div");
-        stats.className = "neuron-inspect-grid";
-        [
-          ["Membrane", Number(selected.membrane_potential_mV || 0).toFixed(2) + " mV"],
-          ["Spikes", Number(selected.spike_count || 0).toLocaleString()],
-          ["Input gain", Number(selected.input_gain || 0).toFixed(3)],
-          ["Last spike", selected.last_spike_time_ms == null ? "—" : Number(selected.last_spike_time_ms).toFixed(1) + " ms"]
-        ].forEach(([name,value]) => {
-          const item = document.createElement("div");
-          const label = document.createElement("small");
-          label.textContent = name;
-          const metric = document.createElement("strong");
-          metric.textContent = value;
-          item.append(label, metric);
-          stats.append(item);
-        });
-        panel.append(title, id, stats);
-      }
+      if (!selected) panel.replaceChildren(el("span", "", "Sign in to inspect live neuron state."));
+      else panel.replaceChildren(el("b", "", nodeNames[selected.id] || selected.id), el("code", "", selected.id), statGrid([
+        ["Membrane", Number(selected.membrane_potential_mV || 0).toFixed(2) + " mV"],
+        ["Spikes", Number(selected.spike_count || 0).toLocaleString()],
+        ["Input gain", Number(selected.input_gain || 0).toFixed(3)],
+        ["Last spike", selected.last_spike_time_ms == null ? "—" : Number(selected.last_spike_time_ms).toFixed(1) + " ms"]
+      ]));
     }
-    const sameTopology = list.children.length === neurons.length
-      && neurons.every((neuron, index) => list.children[index]?.dataset.neuronId === neuron.id);
-    if (!sameTopology) {
-      list.replaceChildren();
-      neurons.forEach((neuron) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.neuronId = neuron.id;
-        button.className = "neuron-chip" + (neuron.id === selectedNeuron ? " selected" : "");
-        const dot = document.createElement("i");
-        dot.className = "neuron-chip-dot";
-        const copy = document.createElement("span");
-        copy.textContent = neuron.id.replaceAll("_", " ");
-        const count = document.createElement("b");
-        count.textContent = Number(neuron.spike_count || 0).toLocaleString();
-        button.append(dot, copy, count);
-        button.addEventListener("click", () => { selectedNeuron = neuron.id; updateSelectedNeuron(); });
-        list.append(button);
-      });
-    } else {
-      neurons.forEach((neuron, index) => {
-        const button = list.children[index];
-        button.classList.toggle("selected", neuron.id === selectedNeuron);
-        const count = button.querySelector("b");
-        if (count) count.textContent = Number(neuron.spike_count || 0).toLocaleString();
-      });
+    if (!list) return;
+    if (!neurons.length) {
+      list.replaceChildren(el("span", "neuron-list-empty", "Live unit list appears after sign-in."));
+      return;
     }
+    syncChipList(list, neurons, "neuronId", selectedNeuron, (neuron) => {
+      const button = el("button", "neuron-chip");
+      button.type = "button";
+      button.dataset.neuronId = neuron.id;
+      button.append(el("i", "neuron-chip-dot"), el("span", "", neuron.id.replaceAll("_", " ")), el("b"));
+      button.addEventListener("click", () => { selectedNeuron = neuron.id; updateSelectedNeuron(); });
+      return button;
+    }, (button, neuron) => { button.querySelector("b").textContent = Number(neuron.spike_count || 0).toLocaleString(); });
   }
 
   function updateSelectedSynapse() {
     const synapses = synapseData();
-    if (!synapses.some((item) => item.id === selectedSynapse)) selectedSynapse = synapses[0]?.id || null;
-    const selected = synapses.find((item) => item.id === selectedSynapse);
     const panel = byId("selected-synapse");
     const list = byId("synapse-list");
+    if (!synapses.some((item) => item.id === selectedSynapse)) selectedSynapse = synapses[0]?.id || null;
+    const selected = synapses.find((item) => item.id === selectedSynapse);
     if (panel) {
-      panel.replaceChildren();
-      if (!selected) {
-        panel.textContent = "Live synapse state appears after owner sign-in.";
-      } else {
-        const title = document.createElement("b");
-        title.textContent = selected.source + " → " + selected.target;
-        const id = document.createElement("code");
-        id.textContent = selected.id;
-        const stats = document.createElement("div");
-        stats.className = "neuron-inspect-grid";
-        [
-          ["Weight",Number(selected.weight || 0).toFixed(4)],
-          ["Initial",Number(selected.initial_weight || 0).toFixed(4)],
-          ["Δ weight",(Number(selected.weight_delta || 0) >= 0 ? "+" : "") + Number(selected.weight_delta || 0).toFixed(4)],
-          ["Polarity",String(selected.polarity || "unknown").toUpperCase()],
-          ["Delay",String(selected.delay_steps ?? "—") + " steps"],
-          ["State",selected.active ? "ACTIVE" : "PRUNED"]
-        ].forEach(([name,value]) => {
-          const item = document.createElement("div");
-          const label = document.createElement("small"); label.textContent = name;
-          const metric = document.createElement("strong"); metric.textContent = value;
-          if (name === "Δ weight") metric.style.color = Number(selected.weight_delta || 0) >= 0 ? "#7fd8b7" : "#d9b77c";
-          item.append(label,metric); stats.append(item);
-        });
-        panel.append(title,id,stats);
+      if (!selected) panel.replaceChildren(el("span", "", "Live synapse state appears after owner sign-in."));
+      else {
+        const delta = Number(selected.weight_delta || 0);
+        panel.replaceChildren(el("b", "", selected.source + " → " + selected.target), el("code", "", selected.id), statGrid([
+          ["Weight", Number(selected.weight || 0).toFixed(4)],
+          ["Initial", Number(selected.initial_weight || 0).toFixed(4)],
+          ["Δ weight", (delta >= 0 ? "+" : "") + delta.toFixed(4), delta >= 0 ? "#7fd8b7" : "#d9b77c"],
+          ["Polarity", String(selected.polarity || "unknown").toUpperCase()],
+          ["Delay", String(selected.delay_steps ?? "—") + " steps"],
+          ["State", selected.active ? "ACTIVE" : "PRUNED"]
+        ]));
       }
     }
-    if (list) {
-      const sameTopology = list.children.length === synapses.length
-        && synapses.every((synapse, index) => list.children[index]?.dataset.synapseId === synapse.id);
-      if (!sameTopology) {
-        list.replaceChildren();
-        synapses.forEach((synapse) => {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.dataset.synapseId = synapse.id;
-          button.className = "neuron-chip synapse-chip" + (synapse.id === selectedSynapse ? " selected" : "");
-          const dot = document.createElement("i"); dot.className = "neuron-chip-dot " + (synapse.polarity === "inhibitory" ? "inhibitory" : "excitatory");
-          const copy = document.createElement("span"); copy.textContent = synapse.id.replaceAll("_"," ");
-          const value = document.createElement("b"); value.textContent = Number(synapse.weight || 0).toFixed(1);
-          button.append(dot,copy,value);
-          button.addEventListener("click",() => { selectedSynapse = synapse.id; updateSelectedSynapse(); });
-          list.append(button);
-        });
-      } else {
-        synapses.forEach((synapse, index) => {
-          const button = list.children[index];
-          button.classList.toggle("selected", synapse.id === selectedSynapse);
-          const value = button.querySelector("b");
-          if (value) value.textContent = Number(synapse.weight || 0).toFixed(1);
-        });
-      }
+    if (!list) return;
+    if (!synapses.length) {
+      list.replaceChildren(el("span", "neuron-list-empty", "Live synapse list appears after sign-in."));
+      return;
     }
-  }
-
-  function updateRegionBoard() {
-    const board = byId("region-board");
-    if (!board) return;
-    board.replaceChildren();
-    regions.forEach(([key,label,subtitle]) => {
-      const data = moduleStatus[key];
-      const item = document.createElement("article");
-      item.className = "region-status " + data.status;
-      const top = document.createElement("div");
-      top.className = "region-status-top";
-      const title = document.createElement("b");
-      title.textContent = label;
-      const status = document.createElement("span");
-      status.textContent = data.status === "dormant" ? "NOT BUILT" : "PARTIAL MAP";
-      top.append(title, status);
-      const name = document.createElement("small");
-      name.textContent = subtitle;
-      const detail = document.createElement("p");
-      detail.textContent = data.detail;
-      item.append(top, name, detail);
-      board.append(item);
-    });
+    syncChipList(list, synapses, "synapseId", selectedSynapse, (synapse) => {
+      const button = el("button", "neuron-chip synapse-chip");
+      button.type = "button";
+      button.dataset.synapseId = synapse.id;
+      button.append(el("i", "neuron-chip-dot " + (synapse.polarity === "inhibitory" ? "inhibitory" : "excitatory")),
+        el("span", "", synapse.id.replaceAll("_", " ")), el("b"));
+      button.addEventListener("click", () => { selectedSynapse = synapse.id; updateSelectedSynapse(); });
+      return button;
+    }, (button, synapse) => { button.querySelector("b").textContent = Number(synapse.weight || 0).toFixed(1); });
   }
 
   function setSnapshot(payload) {
@@ -544,223 +331,73 @@
     const network = networkData();
     const runtime = payload?.organism?.continuous_runtime || {};
     const organism = runtime.organism || {};
-    const neural = organism.neural || {};
     const observability = organism.observability || {};
-    const activity = neural.last_activity || {};
+    const activity = organism.neural?.last_activity || {};
+    const setText = (id, value) => { const node = byId(id); if (node) node.textContent = value; };
     const badge = byId("brain-live-badge");
-    const preview = !network;
-    if (preview) {
-      projectedNodes = [];
-      projectedEdges = [];
-      selectedNeuron = "integration";
-      selectedSynapse = null;
-    }
     if (badge) {
-      badge.className = "brain-live-badge " + (preview ? "preview" : runtime.state === "running" ? "live" : "paused");
-      badge.textContent = preview ? "PREVIEW" : runtime.state === "running" ? "LIVE RUNTIME" : String(runtime.state || "SNAPSHOT").toUpperCase();
+      const state = !network ? "preview" : runtime.state === "running" ? "live" : "paused";
+      badge.className = "brain-live-badge " + state;
+      badge.textContent = !network ? "PREVIEW" : runtime.state === "running" ? "LIVE RUNTIME" : String(runtime.state || "SNAPSHOT").toUpperCase();
     }
-    const setText = (id,value) => { const node=byId(id); if(node) node.textContent=value; };
-    setText("brain-simulation-time", network ? "SIM " + network.simulation_step + " · " + Number(network.time_ms).toFixed(0) + " ms" : "SIGN IN TO LOAD NETWORK");
+    const count = (value) => (network ? Number(value || 0).toLocaleString() : "—");
+    setText("brain-simulation-time", network ? "SIM " + network.simulation_step + " · " + Number(network.time_ms).toFixed(0) + " ms" : "WAITING FOR NETWORK");
     setText("brain-neuron-count", network?.neuron_count ?? "—");
     setText("brain-synapse-count", network?.synapse_count ?? "—");
-    setText("brain-active-synapses", network ? Number(network.active_synapse_count || 0).toLocaleString() + " active" : "—");
-    setText("brain-spike-count", Number(network?.total_spikes || 0).toLocaleString());
-    setText("brain-learning-count", network ? Number(network.changed_synapse_count || 0).toLocaleString() + " changed" : "—");
+    setText("brain-active-synapses", network ? count(network.active_synapse_count) + " active" : "—");
+    setText("brain-spike-count", count(network?.total_spikes));
+    setText("brain-learning-count", network ? count(network.changed_synapse_count) + " changed" : "—");
     setText("brain-weight-change", network ? Number(network.total_absolute_weight_change || 0).toFixed(3) : "—");
-    setText("brain-experience-count", network ? Number(network.experience_count || 0).toLocaleString() : "—");
-    setText("brain-episode-count", network ? Number(observability.episodic_memory_count ?? organism.episodes ?? 0).toLocaleString() : "—");
-    setText("brain-working-count", network ? Number(observability.working_memory_items ?? organism.working_memory?.item_count ?? 0).toLocaleString() : "—");
-    setText("brain-action-updates", network ? Number(observability.action_learning_updates ?? organism.action_selection?.updates ?? 0).toLocaleString() : "—");
+    setText("brain-experience-count", count(network?.experience_count));
+    setText("brain-episode-count", count(observability.episodic_memory_count ?? organism.episodes));
+    setText("brain-working-count", count(observability.working_memory_items ?? organism.working_memory?.item_count));
+    setText("brain-action-updates", count(observability.action_learning_updates ?? organism.action_selection?.updates));
     setText("brain-plasticity-gate", network ? Number(network.plasticity_gate || 0).toFixed(3) : "—");
     setText("brain-maturity", network ? (Number(network.maturity || 0) * 100).toFixed(1) + "%" : "—");
-    const predictionError = Number(activity.prediction_error || 0);
     setText("brain-activity-line", network
       ? String(activity.modality || "internal") + " input · " + (Array.isArray(activity.spikes) ? activity.spikes.length : 0)
-        + " spikes · action " + String(activity.action ?? "—") + " · prediction error " + predictionError.toFixed(3)
+        + " spikes · action " + String(activity.action ?? "—") + " · prediction error " + Number(activity.prediction_error || 0).toFixed(3)
         + " · reward " + Number(activity.reward || 0).toFixed(3)
-      : "Illustrative anatomy only — live network data appears after owner sign-in.");
+      : "Live network data appears after the first snapshot.");
     setText("brain-runtime-state", network
       ? "RUNTIME " + String(runtime.state || "SNAPSHOT").toUpperCase() + " · " + String(runtime.health || "STATUS").toUpperCase()
       : "AWAITING OWNER SESSION");
     setText("brain-tick", "TICK " + String(runtime.tick_count ?? "—"));
     updateSelectedNeuron();
     updateSelectedSynapse();
-    if (canvas) resizeCanvas();
     syncRenderLoop();
   }
 
+  const isVisible = () => Boolean(root && root.getClientRects().length > 0 && !document.hidden);
   function renderLoop(now) {
-    if (!root || root.getClientRects().length === 0 || document.hidden) {
-      frameHandle = 0;
-      return;
-    }
+    if (!isVisible()) { frameHandle = 0; return; }
     if (now - lastFrameTime >= 33) {
-      const delta = lastFrameTime ? now - lastFrameTime : 33;
-      drawScene(now, Math.min(50, delta));
+      drawScene();
       lastFrameTime = now;
     }
     frameHandle = window.requestAnimationFrame(renderLoop);
   }
-
   function syncRenderLoop() {
-    const visible = Boolean(root && root.getClientRects().length > 0 && !document.hidden);
-    if (!visible) {
+    if (!isVisible()) {
       if (frameHandle) window.cancelAnimationFrame(frameHandle);
       frameHandle = 0;
       return;
     }
+    resizeCanvas();
     if (!frameHandle) {
       lastFrameTime = 0;
       frameHandle = window.requestAnimationFrame(renderLoop);
     }
   }
 
-  function syncSurface() {
-    const signedIn = dashboard && !dashboard.hidden;
-    if (publicHome) publicHome.hidden = signedIn;
-    if (loginToggle) loginToggle.hidden = signedIn;
-    if (loginPanel) loginPanel.hidden = true;
-    if (loginScrim) loginScrim.hidden = true;
-    if (refreshButton) refreshButton.hidden = true;
-    if (brainVisual) {
-      const desiredHost = signedIn ? dashboardHost : publicHost;
-      if (desiredHost && brainVisual.parentElement !== desiredHost) desiredHost.appendChild(brainVisual);
-    }
-    if (signedIn) selectView("chat");
-    resizeCanvas();
-    syncRenderLoop();
-  }
-
-  if (dashboard) {
-    const observer = new MutationObserver(syncSurface);
-    observer.observe(dashboard,{attributes:true,attributeFilter:["hidden"]});
-  }
-  syncSurface();
-  updateRegionBoard();
-
-  function openLogin(open) {
-    loginPanel.hidden = !open;
-    loginScrim.hidden = !open;
-    if (open) {
-      const input = byId("login-username");
-      if (input) window.setTimeout(() => input.focus(), 60);
-    }
-  }
-  if (loginToggle) loginToggle.addEventListener("click", () => openLogin(loginPanel.hidden));
-  if (loginScrim) loginScrim.addEventListener("click", () => openLogin(false));
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && loginPanel && !loginPanel.hidden) openLogin(false);
-  });
-
-  let traceItems = [];
-  let traceCursor = 0;
-  function addTrace(kind, text, meta) {
-    const row = document.createElement("div");
-    row.className = "trace-line";
-    const label = document.createElement("span");
-    label.className = "trace-kind";
-    label.textContent = kind;
-    const value = document.createElement("span");
-    value.className = "trace-text";
-    value.textContent = text;
-    const tail = document.createElement("span");
-    tail.className = "trace-meta";
-    tail.textContent = meta || "";
-    row.append(label, value, tail);
-    return row;
-  }
-  function showTraceItem() {
-    const stream = byId("code-stream");
-    if (!stream || traceItems.length === 0) return;
-    if (stream.querySelector(".trace-empty")) stream.replaceChildren();
-    const item = traceItems[traceCursor % traceItems.length];
-    stream.append(addTrace(item[0], item[1], item[2]));
-    traceCursor += 1;
-    while (stream.children.length > 9) stream.removeChild(stream.firstElementChild);
-    stream.scrollTop = stream.scrollHeight;
-  }
-  function updateOverviewTrace(payload) {
-    const organism = payload?.organism || {};
-    const runtime = organism.continuous_runtime || {};
-    const loop = runtime.organism || {};
-    const neural = loop.neural || {};
-    const working = loop.working_memory || {};
-    const action = loop.action_selection || {};
-    const associations = organism.associative_memory || {};
-    traceItems = [
-      ["LOOP", "ContinuousOrganismRuntime · " + (runtime.state || "snapshot"), "tick " + (runtime.tick_count ?? "—")],
-      ["NEURAL", "DevelopmentalProgram · " + (neural.neuron_count ?? "—") + " neurons / " + (neural.synapse_count ?? "—") + " synapses", (neural.total_spikes ?? 0) + " spikes"],
-      ["LEARN", "Experience events · " + (neural.experience_count ?? 0), "bounded plasticity"],
-      ["SIGNAL", "Processed events · " + (runtime.processed_events ?? 0), "pending " + (runtime.pending_events ?? 0)],
-      ["MEMORY", "Synthetic episodes · " + (loop.episodes ?? 0), "process RAM"],
-      ["WORKING", "Workspace items · " + (working.item_count ?? "bounded"), "volatile state"],
-      ["ACTION", "Selection updates · " + (action.updates ?? 0), "fixed allowlist"],
-      ["ASSOC", "Associative links · " + (associations.association_count ?? 0), "co-activations " + (associations.coactivations ?? 0)],
-      ["HEALTH", "Runtime health · " + (runtime.health || "unknown"), "dropped " + (runtime.dropped_events ?? 0)]
-    ];
-    const stream = byId("code-stream");
-    if (stream) {
-      stream.replaceChildren();
-      traceCursor = 0;
-      for (let i = 0; i < Math.min(6, traceItems.length); i++) showTraceItem();
-    }
-  }
-  function updateNeuralTrace(payload) {
-    if (traceItems.length === 0) return;
-    const runtime = payload?.organism?.continuous_runtime || {};
-    const loop = runtime.organism || {};
-    const neural = loop.neural || {};
-    if (traceItems[0]) traceItems[0] = ["LOOP", "ContinuousOrganismRuntime · " + (runtime.state || "snapshot"), "tick " + (runtime.tick_count ?? "—")];
-    if (traceItems[1]) traceItems[1] = ["NEURAL", "DevelopmentalProgram · " + (neural.neuron_count ?? "—") + " neurons / " + (neural.synapse_count ?? "—") + " synapses", (neural.total_spikes ?? 0) + " spikes"];
-    if (traceItems[2]) traceItems[2] = ["LEARN", "Experience events · " + (neural.experience_count ?? 0), "weight deltas " + (neural.network?.changed_synapse_count ?? 0)];
-    if (traceItems[8]) traceItems[8] = ["HEALTH", "Runtime health · " + (runtime.health || "unknown"), "live telemetry"];
-  }
-
   if (canvas && ctx) {
-    resizeCanvas();
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(resizeCanvas);
-      observer.observe(canvas);
-    } else window.addEventListener("resize", resizeCanvas);
-    canvas.addEventListener("pointerdown", (event) => {
-      drag = {x:event.clientX,y:event.clientY};
-      canvas.setPointerCapture?.(event.pointerId);
-      canvas.classList.add("dragging");
-    });
-    canvas.addEventListener("pointermove", (event) => {
-      if (!drag) return;
-      yaw += (event.clientX - drag.x) * 0.008;
-      pitch = Math.max(-1.35, Math.min(1.35, pitch + (event.clientY - drag.y) * 0.006));
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-    });
-    const finishDrag = () => { drag=null; canvas.classList.remove("dragging"); };
-    canvas.addEventListener("pointerup", finishDrag);
-    canvas.addEventListener("pointercancel", finishDrag);
-    canvas.addEventListener("wheel", (event) => {
-      event.preventDefault();
-      zoom = Math.max(0.72, Math.min(1.45, zoom * (event.deltaY > 0 ? 0.93 : 1.07)));
-      const slider = byId("brain-zoom");
-      if (slider) slider.value = String(zoom);
-    }, {passive:false});
-    canvas.addEventListener("keydown", (event) => {
-      const key = event.key;
-      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "Home"].includes(key)) return;
-      event.preventDefault();
-      if (key === "ArrowLeft") yaw -= 0.12;
-      else if (key === "ArrowRight") yaw += 0.12;
-      else if (key === "ArrowUp") pitch = Math.min(1.35, pitch + 0.10);
-      else if (key === "ArrowDown") pitch = Math.max(-1.35, pitch - 0.10);
-      else if (key === "+" || key === "=") zoom = Math.min(1.45, zoom + 0.06);
-      else if (key === "-") zoom = Math.max(0.72, zoom - 0.06);
-      else if (key === "Home") { yaw = 0.0; pitch = 0.16; zoom = 1; }
-      const control = byId("brain-zoom");
-      if (control) control.value = String(zoom);
-    });
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(resizeCanvas).observe(canvas);
+    else window.addEventListener("resize", resizeCanvas);
     canvas.addEventListener("click", (event) => {
       const rect = canvas.getBoundingClientRect();
-      const x = event.clientX - rect.left, y = event.clientY - rect.top;
-      const hit = projectedNodes.slice().reverse().find((node) => Math.hypot(node.x-x,node.y-y) <= node.r+7);
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const hit = projectedNodes.slice().reverse().find((node) => Math.hypot(node.x - x, node.y - y) <= node.r + 7);
       if (hit) {
         selectedNeuron = hit.id;
         updateSelectedNeuron();
@@ -769,56 +406,96 @@
       const edgeHit = projectedEdges.slice().reverse().find((item) => {
         const dx = item.end.x - item.start.x;
         const dy = item.end.y - item.start.y;
-        const length = dx*dx + dy*dy || 1;
-        const t = Math.max(0,Math.min(1,((x-item.start.x)*dx+(y-item.start.y)*dy)/length));
-        return Math.hypot(x-(item.start.x+t*dx),y-(item.start.y+t*dy)) < 10;
+        const t = Math.max(0, Math.min(1, ((x - item.start.x) * dx + (y - item.start.y) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(x - (item.start.x + t * dx), y - (item.start.y + t * dy)) < 8;
       });
-      if (edgeHit) { selectedSynapse = edgeHit.id; updateSelectedSynapse(); }
+      if (edgeHit) {
+        selectedSynapse = edgeHit.id;
+        updateSelectedSynapse();
+      }
     });
   }
 
-  const rotateButton = byId("brain-rotate");
-  if (rotateButton) rotateButton.addEventListener("click", () => {
-    autoRotate = !autoRotate;
-    rotateButton.textContent = autoRotate ? "AUTO ROTATE · ON" : "AUTO ROTATE · OFF";
-    rotateButton.setAttribute("aria-pressed", String(autoRotate));
+  // ------------------------------------------------- developing-view trace
+  let traceItems = [];
+  let traceCursor = 0;
+  const stream = byId("code-stream");
+  const traceLine = ([kind, text, meta]) => {
+    const row = el("div", "trace-line");
+    row.append(el("span", "trace-kind", kind), el("span", "trace-text", text), el("span", "trace-meta", meta || ""));
+    return row;
+  };
+  function showTraceItem() {
+    if (!stream || traceItems.length === 0 || stream.closest("[hidden]")) return;
+    stream.querySelector(".trace-empty")?.remove();
+    stream.append(traceLine(traceItems[traceCursor % traceItems.length]));
+    traceCursor += 1;
+    while (stream.children.length > 9) stream.firstElementChild.remove();
+  }
+  const loopItem = (runtime) => ["LOOP", "ContinuousOrganismRuntime · " + (runtime.state || "snapshot"), "tick " + (runtime.tick_count ?? "—")];
+  const neuralItem = (neural) => ["NEURAL", "DevelopmentalProgram · " + (neural.neuron_count ?? neural.network?.neuron_count ?? "—")
+    + " neurons / " + (neural.synapse_count ?? neural.network?.synapse_count ?? "—") + " synapses",
+  (neural.total_spikes ?? neural.network?.total_spikes ?? 0) + " spikes"];
+  function updateOverviewTrace(payload) {
+    const organism = payload?.organism || {};
+    const runtime = organism.continuous_runtime || {};
+    const loop = runtime.organism || {};
+    const neural = loop.neural || {};
+    const associations = organism.associative_memory || {};
+    traceItems = [
+      loopItem(runtime),
+      neuralItem(neural),
+      ["LEARN", "Experience events · " + (neural.experience_count ?? 0), "bounded plasticity"],
+      ["SIGNAL", "Processed events · " + (runtime.processed_events ?? 0), "pending " + (runtime.pending_events ?? 0)],
+      ["MEMORY", "Synthetic episodes · " + (loop.episodes ?? 0), "process RAM"],
+      ["WORKING", "Workspace items · " + (loop.working_memory?.item_count ?? "bounded"), "volatile state"],
+      ["ACTION", "Selection updates · " + (loop.action_selection?.updates ?? 0), "fixed allowlist"],
+      ["ASSOC", "Associative links · " + (associations.association_count ?? 0), "co-activations " + (associations.coactivations ?? 0)],
+      ["HEALTH", "Runtime health · " + (runtime.health || "unknown"), "dropped " + (runtime.dropped_events ?? 0)]
+    ];
+    if (stream) {
+      stream.replaceChildren(...traceItems.slice(0, 6).map(traceLine));
+      traceCursor = 6;
+    }
+  }
+  function updateNeuralTrace(payload) {
+    if (traceItems.length === 0) return;
+    const runtime = payload?.organism?.continuous_runtime || {};
+    const neural = runtime.organism?.neural || {};
+    traceItems[0] = loopItem(runtime);
+    traceItems[1] = neuralItem(neural);
+    traceItems[2] = ["LEARN", "Experience events · " + (neural.experience_count ?? neural.network?.experience_count ?? 0),
+      "weight deltas " + (neural.network?.changed_synapse_count ?? 0)];
+    if (runtime.health) traceItems[8] = ["HEALTH", "Runtime health · " + runtime.health, "live telemetry"];
+  }
+  window.setInterval(showTraceItem, 1600);
+
+  // -------------------------------------------------------- surface + login
+  function openLogin(open) {
+    loginPanel.hidden = !open;
+    loginScrim.hidden = !open;
+    if (open) window.setTimeout(() => byId("login-username")?.focus(), 30);
+  }
+  function syncSurface() {
+    const signedIn = Boolean(dashboard && !dashboard.hidden);
+    document.body.classList.toggle("signed-in", signedIn);
+    if (publicHome) publicHome.hidden = signedIn;
+    if (loginToggle) loginToggle.hidden = signedIn;
+    openLogin(false);
+    setSidebar(false);
+    if (signedIn) selectView("chat");
+    else syncRenderLoop();
+  }
+  if (dashboard) new MutationObserver(syncSurface).observe(dashboard, {attributes: true, attributeFilter: ["hidden"]});
+  loginToggle?.addEventListener("click", () => openLogin(loginPanel.hidden));
+  byId("public-sign-in")?.addEventListener("click", () => openLogin(true));
+  byId("login-close")?.addEventListener("click", () => openLogin(false));
+  loginScrim?.addEventListener("click", () => openLogin(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!loginPanel.hidden) openLogin(false);
+    else if (document.body.classList.contains("sidebar-open")) setSidebar(false);
   });
-  const connectionsButton = byId("brain-connections");
-  if (connectionsButton) connectionsButton.addEventListener("click", () => {
-    showConnections = !showConnections;
-    connectionsButton.classList.toggle("is-active", showConnections);
-    connectionsButton.setAttribute("aria-pressed", String(showConnections));
-  });
-  const neuronsButton = byId("brain-neurons");
-  if (neuronsButton) neuronsButton.addEventListener("click", () => {
-    showNeurons = !showNeurons;
-    neuronsButton.classList.toggle("is-active", showNeurons);
-    neuronsButton.setAttribute("aria-pressed", String(showNeurons));
-  });
-  const resetButton = byId("brain-reset");
-  if (resetButton) resetButton.addEventListener("click", () => {
-    yaw = 0.0; pitch = 0.16; zoom = 1;
-    viewPresets.forEach(([id]) => byId(id)?.classList.toggle("is-active", id === "brain-view-lateral"));
-    const slider = byId("brain-zoom");
-    if (slider) slider.value = "1";
-  });
-  const slider = byId("brain-zoom");
-  if (slider) slider.addEventListener("input", () => { zoom = Number(slider.value); });
-  const viewPresets = [
-    ["brain-view-lateral", 0.0, 0.16],
-    ["brain-view-frontal", -Math.PI / 2, 0.12],
-    ["brain-view-posterior", Math.PI / 2, 0.12],
-    ["brain-view-superior", Math.PI / 2, 1.35]
-  ];
-  viewPresets.forEach(([id, presetYaw, presetPitch]) => {
-    const button = byId(id);
-    if (button) button.addEventListener("click", () => {
-      yaw = presetYaw;
-      pitch = presetPitch;
-      viewPresets.forEach(([otherId]) => byId(otherId)?.classList.toggle("is-active", otherId === id));
-    });
-  });
-  byId("brain-view-lateral")?.classList.add("is-active");
 
   document.addEventListener("visibilitychange", syncRenderLoop);
   window.addEventListener("organism:snapshot", (event) => {
@@ -827,30 +504,13 @@
     updateNeuralTrace(payload);
   });
   window.addEventListener("organism:overview", (event) => updateOverviewTrace(event.detail || {}));
-  window.addEventListener("organism:mode", (event) => {
-    brainMode = String(event.detail?.mode || "thinking");
-    if (brainMode !== "processing") lastStage = null;
-  });
-  window.addEventListener("organism:pulse", (event) => addPulse(event.detail || {}));
   window.addEventListener("organism:signed-out", () => {
     setSnapshot({});
-    selectedSynapse = null;
     traceItems = [];
     traceCursor = 0;
-    const stream = byId("code-stream");
-    if (stream) {
-      const empty = document.createElement("div");
-      empty.className = "trace-empty";
-      empty.textContent = "Waiting for an authenticated runtime snapshot…";
-      stream.replaceChildren(empty);
-    }
+    if (stream) stream.replaceChildren(el("div", "trace-empty", "Waiting for an authenticated runtime snapshot…"));
   });
-  window.setInterval(showTraceItem, 1600);
-  window.addEventListener("pagehide", () => {
-    if (frameHandle) window.cancelAnimationFrame(frameHandle);
-  });
-  updateSelectedNeuron();
-  syncRenderLoop();
+  window.addEventListener("pagehide", () => { if (frameHandle) window.cancelAnimationFrame(frameHandle); });
 
   document.querySelectorAll(".copy-command").forEach((button) => {
     button.addEventListener("click", async () => {
@@ -865,4 +525,7 @@
       }
     });
   });
+
+  syncSurface();
+  setSnapshot({});
 })();

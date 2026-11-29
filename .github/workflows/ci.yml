@@ -111,16 +111,23 @@ jobs:
           parser = IDs()
           parser.feed(Path("monitor/index.html").read_text(encoding="utf-8"))
           required = {
-              "public-home", "public-brain-host", "login-panel", "dashboard", "brain-view",
-              "brain-view-host", "brain-visual", "brain-canvas", "brain-live-badge",
-              "brain-simulation-time", "brain-rotate", "brain-connections", "brain-neurons",
-              "brain-reset", "brain-view-lateral", "brain-view-frontal", "brain-view-posterior",
-              "brain-view-superior", "brain-zoom", "brain-neuron-count", "brain-synapse-count",
-              "brain-spike-count", "brain-experience-count", "brain-episode-count",
-              "brain-working-count", "brain-action-updates", "brain-active-synapses",
-              "brain-maturity", "brain-learning-count", "brain-weight-change",
-              "brain-plasticity-gate", "brain-activity-line",
-              "selected-neuron", "neuron-list", "region-board", "brain-runtime-state", "brain-tick",
+              # Chat-first shell
+              "sidebar", "public-home", "public-sign-in", "login-panel", "dashboard",
+              "chat-view", "chat-log", "chat-form", "chat-input", "send-chat", "clear-chat",
+              "mic-toggle", "camera-toggle", "app-notice",
+              # Floating local-only camera window
+              "camera-panel", "camera-drag-handle", "camera-start", "camera-stop",
+              "camera-close", "camera-capture-button", "camera-preview", "camera-state",
+              # Live neural network view
+              "brain-view", "brain-visual", "brain-canvas", "brain-live-badge",
+              "brain-simulation-time", "network-summary", "brain-neuron-count",
+              "brain-synapse-count", "brain-spike-count", "brain-experience-count",
+              "brain-episode-count", "brain-working-count", "brain-action-updates",
+              "brain-active-synapses", "brain-maturity", "brain-learning-count",
+              "brain-weight-change", "brain-plasticity-gate", "brain-activity-line",
+              "selected-neuron", "neuron-list", "selected-synapse", "synapse-list",
+              "brain-runtime-state", "brain-tick",
+              # Developing and Other views
               "developing-view", "other-view", "active-module-grid",
               "partial-module-grid", "dormant-module-grid", "code-stream",
           }

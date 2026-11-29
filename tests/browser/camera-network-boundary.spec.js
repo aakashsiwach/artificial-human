@@ -36,6 +36,12 @@ await page.route("**/api/**", async (route) => {
   if (path.startsWith("/brain/sessions/")) {
     return route.fulfill({ json: { session_found: false, turns: [] } });
   }
+  if (path === "/brain/status") {
+    return route.fulfill({ json: { configured: true, model: "browser-test-model" } });
+  }
+  if (path === "/brain/respond") {
+    return route.fulfill({ json: { answer: "Hello from the browser test.", model: "browser-test-model" } });
+  }
   if (path.startsWith("/monitor/overview")) {
     return route.fulfill({ status: 503, json: { detail: "Browser test does not require backend telemetry." } });
   }
@@ -68,11 +74,34 @@ try {
   assert.equal(await page.evaluate(() => window.__cameraRequestCount), 0,
     "camera must not be requested on page load");
 
+  // ChatGPT-style composer: Enter sends, the reply renders in the log.
+  await page.locator("#chat-input").waitFor({ state: "visible" });
+  await page.waitForFunction(() => !document.querySelector("#chat-input").disabled);
+  await page.locator("#chat-input").fill("Hello");
+  await page.locator("#chat-input").press("Enter");
+  await page.getByText("Hello from the browser test.").waitFor();
+  const chatRequest = apiRequests.find((item) => item.method === "POST" && item.path === "/brain/respond");
+  assert.deepEqual(Object.keys(JSON.parse(chatRequest.body)).sort(), ["message", "mode", "session_id"]);
+
+  // One click on the composer's camera button opens the corner window and starts the camera.
   await page.locator("#camera-toggle").click();
-  await page.locator("#camera-start").click();
   await page.waitForFunction(() =>
     document.querySelector("#camera-state")?.textContent?.includes("CAMERA ACTIVE")
   );
+  assert.equal(await page.locator("#camera-preview").isVisible(), true);
+
+  // The window can be dragged by its title bar and stays inside the viewport.
+  const before = await page.locator("#camera-panel").boundingBox();
+  const handle = await page.locator("#camera-state").boundingBox();
+  await page.mouse.move(handle.x + 5, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 600, handle.y - 300, { steps: 8 });
+  await page.mouse.up();
+  const after = await page.locator("#camera-panel").boundingBox();
+  assert.ok(after.x < before.x - 300 && after.y < before.y - 200, "camera window must be draggable");
+  const viewport = page.viewportSize();
+  assert.ok(after.x >= 0 && after.y >= 0 && after.x + after.width <= viewport.width
+    && after.y + after.height <= viewport.height, "camera window must stay inside the viewport");
 
   await page.locator("#camera-capture-button").click();
   await page.waitForFunction(() => {
@@ -110,12 +139,25 @@ try {
   await page.waitForFunction(() =>
     document.querySelector("#camera-state")?.textContent?.includes("CAMERA ACTIVE")
   );
+
+  // Closing the window from its title bar releases the camera; the composer button reopens it.
+  await page.locator("#camera-close").click();
+  assert.equal(await page.locator("#camera-panel").isVisible(), false);
+  assert.equal(await page.locator("#camera-state").innerText(), "CAMERA OFF");
+  assert.equal(await page.locator("#camera-toggle").getAttribute("aria-pressed"), "false");
+  await page.locator("#camera-toggle").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#camera-state")?.textContent?.includes("CAMERA ACTIVE")
+  );
+
   await page.locator("#logout-button").click();
   await page.waitForFunction(() =>
     document.querySelector("#camera-state")?.textContent === "CAMERA OFF"
   );
   assert.equal(await page.locator("#camera-preview").isVisible(), false,
     "sign-out must stop the camera and remove the preview");
+  assert.equal(await page.locator("#camera-panel").isVisible(), false,
+    "sign-out must close the camera window");
 
   console.log("Camera network-boundary browser test passed.");
 } finally {

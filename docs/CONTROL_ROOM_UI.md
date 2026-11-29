@@ -1,28 +1,37 @@
-# Control Room UI — brain-first navigation and status contract
+# Control Room UI — chat-first navigation and status contract
 
 ## Purpose
 
 The Control Room is an operator-facing window into Artificial Human's implemented code. It is not the organism itself and is not a place where a language model invents subsystem status. Status labels are maintained from the verified repository implementation and must be revised with code/documentation changes.
 
-The public landing page and the first authenticated tab show the same anatomy-inspired, procedurally rendered 3D model. The authenticated **Brain** tab overlays the live source-defined LIF neurons and synapses, with drag rotation, wheel/slider zoom, auto-rotation, node inspection, and a read-only status board. The authenticated workspace has three tabs: **Brain**, **Developing**, and **Other**.
+The layout follows the familiar chat-assistant pattern (a left sidebar and a central conversation). Signed out, the page shows a welcome screen, a locked composer and an owner sign-in button. Signed in, the sidebar offers **New chat**, **Chat**, **Neural network**, **Developing** and **Other**, plus the connection state and **Sign out**. On narrow screens the sidebar becomes a slide-in drawer.
 
 ## Navigation
 
-### Brain
+### Chat
 
-The public landing and signed-in Brain tab use one movable workbench (the same DOM component is moved between hosts; no duplicate visual runtime is created). It renders a procedural 3D-inspired surface with two cerebral hemispheres, gyri/sulci-like folds, cerebellum, and brainstem. The model supports pointer-drag rotation, wheel/slider zoom, auto-rotation, reset, and toggles for synapses and neurons. The geometry is an orientation aid, not an anatomical scan, atlas mesh, connectome, or biological simulation.
+The default view is the conversation. The composer supports Enter to send, Shift+Enter for a new line, voice input where the browser supports speech recognition, and a **Live camera** button. A typing indicator is shown while a reply is in flight. On reload the browser restores the owner's volatile working-memory session through the authenticated `GET /brain/sessions/{id}` route; **New chat** clears it server-side and starts a new session identifier.
 
-After sign-in, the initial dashboard loads through the authenticated /monitor/overview path. A compact authenticated /monitor/neural endpoint then supplies the read-only LIF snapshot while the owner session is active and the tab is visible. The payload includes the current 12 LIF neuron states (membrane voltage, spike count, last spike time and input gain), active synapse topology/weights/polarity/delay, synapse weight deltas from source-defined initial values, plasticity gate, developmental maturity, total spikes, experience count, simulation time and the latest sensory/action outcome. Privacy-safe aggregate counters also expose episodic memory count, working-memory item count and action-learning update count; no memory records or text are included. The renderer maps these identifiers to approximate display coordinates; the connections and live metrics themselves come from the actual runtime snapshot. Recent spikes illuminate corresponding nodes; connected pathways brighten when either endpoint has recently spiked; E/I polarity uses separate colors; and changed weights are called out as learning changes. The polling route returns only numeric neural telemetry and source-defined identifiers; it submits no events and does not modify the organism. The larger overview is fetched on sign-in or manual refresh, not on every neural poll.
+#### Live camera window
 
-A selectable neuron inspector shows the exact runtime values, and an anatomical orientation board classifies named regions as partial or dormant. **No cortical lobe, hippocampus, cerebellum, brainstem, hypothalamus, or insula is claimed to be implemented as a biological or region-specific circuit.** Display mappings are approximate labels; only the named source-defined 12-unit LIF network and its actual synapses are live in this view. The model does not expose prompts, personal memory content or conversations.
+Pressing **Live camera** opens a small picture-in-picture window in the bottom-right corner and requests the camera in the same step. The window:
 
-#### Visual research basis
+- can be dragged by its title bar with a pointer, or moved with the arrow keys when the title bar is focused, and is always clamped inside the viewport;
+- offers capture-local-snapshot, stop and close controls; closing the window, signing out or leaving the page stops every camera track;
+- keeps frames in the tab: the stream is attached only to a `<video>` element and a snapshot is an in-memory `blob:` URL. No frame is uploaded to Render, Vercel, a language model or the organism;
+- contains the existing text-only owner identity enrollment (name/description plus explicit assertion and consent). Only that text is sent.
 
-- [NCBI Bookshelf — The External Anatomy of the Brain: Some General Points](https://www.ncbi.nlm.nih.gov/books/NBK11138/) describes the two cerebral hemispheres, the cerebellum and brainstem, and the folded cortical surface: gyri are ridges and sulci are grooves. It also notes that different anatomical views are useful for appreciating structure.
-- [Allen Human Reference Atlas 3D v2](https://alleninstitute.github.io/CCF-MAP/descriptions/human_ccf.html) provides a spatial reference framework and parcellations for adult human cortical and subcortical anatomy.
-- [NCBI Neuroanatomy — Cerebral Hemisphere](https://www.ncbi.nlm.nih.gov/books/NBK549789/) outlines the hemispheres, four cerebral lobes, and folded cortex.
+The browser test `tests/browser/camera-network-boundary.spec.js` verifies no camera request on page load, one-click start, dragging inside the viewport, close/stop/sign-out release, the chat request body shape, and that no image bytes or image content types cross the API boundary.
 
-The UI therefore includes hemispheric separation, folded cortical surfaces, cerebellar folia-like texture, a brainstem form, and lateral/frontal/posterior/superior camera presets. The geometry is a locally generated visualization mesh, not the Allen atlas, an MRI-derived surface, a patient image, or a biological connectome. Anatomical labels and 12 computational nodes are only approximate display overlays.
+### Neural network
+
+The view draws the live source-defined 12-unit LIF network from the authenticated `/monitor/neural` snapshot. The payload includes the current neuron states (membrane voltage, spike count, last spike time and input gain), active synapse topology/weights/polarity/delay, synapse weight deltas from source-defined initial values, plasticity gate, developmental maturity, total spikes, experience count, simulation time and the latest sensory/action outcome. Privacy-safe aggregate counters also expose episodic memory count, working-memory item count and action-learning update count; no memory records or text are included.
+
+Inputs are laid out on the left, integration/association/sequence/inhibitory units in the middle and prediction/motor on the right. These positions are display choices only. Recent spikes brighten nodes and send a dot along outgoing synapses; excitatory and inhibitory synapses use different colours. Clicking a node or synapse (or using the lists below the canvas) opens an inspector with the exact runtime values.
+
+The browser polls `/monitor/neural` about once a second only while the Neural network or Developing view is open and the tab is visible. The larger `/monitor/overview` is fetched on sign-in or manual refresh. Neither route submits events or modifies the organism.
+
+**No cortical lobe, hippocampus, cerebellum, brainstem, hypothalamus, or insula is claimed to be implemented as a biological or region-specific circuit.** The earlier anatomy-inspired 3D surface, rotation controls and region board were removed because they were not rendered by the live view and implied more than the code implements.
 
 ### Developing
 
@@ -85,7 +94,7 @@ The Other tab contains developer tools and operator utilities:
 - The intended main-branch CI/CD sequence.
 - Copyable local setup, test, lint, type-check, simulation and server commands.
 - Read-only endpoint inventory.
-- Existing owner-only chat, camera-preview and passkey controls.
+- Passkey registration for this device.
 - Founder profile and project links.
 
 The page only copies commands to the local clipboard. It never executes shell commands.
@@ -114,7 +123,8 @@ The workflow at .github/workflows/ci.yml runs for pull requests targeting main a
 - deterministic offline memory and cognitive evaluation;
 - neural simulation performance/RAM baseline;
 - fixed-seed organism evaluation and ablations;
-- Control Room JavaScript syntax and required-HTML-structure checks.
+- Control Room JavaScript syntax and required-HTML-structure checks;
+- the Playwright camera/chat network-boundary test.
 
 ### Render
 
@@ -156,6 +166,12 @@ The Control Room has no npm dependency:
     node --check monitor/app.js
     node --check monitor/mind-ui.js
 
+The browser boundary test needs Playwright and a static server:
+
+    npm install --no-save playwright && npx playwright install chromium
+    python -m http.server 4173 --directory monitor &
+    node tests/browser/camera-network-boundary.spec.js
+
 ## Scientific interpretation
 
-A glowing node means the UI is animating an abstract visual; it is not a neuron-level readout. The runtime trace is a read-only projection of measured software counters. Active/dormant labels describe source-code implementation state. None of these views demonstrates a complete human mind, human-level intelligence, biological equivalence, sentience, or subjective experience.
+A bright node means the runtime snapshot reports a recent spike for that computational unit; it is not a biological neuron readout. The runtime trace is a read-only projection of measured software counters. Active/dormant labels describe source-code implementation state. None of these views demonstrates a complete human mind, human-level intelligence, biological equivalence, sentience, or subjective experience.

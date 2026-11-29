@@ -3,346 +3,324 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090d18">
+  <meta name="theme-color" content="#0f1115">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="A brain-first view of Artificial Human, an experimental computational organism.">
-  <title>Artificial Human · Chat</title>
+  <meta name="description" content="Private chat and live neural observability for Artificial Human, an experimental computational organism.">
+  <title>Artificial Human</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
- <script src="./mind-ui.js" defer></script>
-  <script src="./living.js" defer></script>
+  <script src="./mind-ui.js" defer></script>
 </head>
 <body>
-  <div class="shell">
-    <header class="topbar">
-      <a class="brand" href="./" aria-label="Artificial Human Control Room">
-        <span class="brand-mark">AH</span>
-        <span><strong>ARTIFICIAL HUMAN</strong><small>CONTROL ROOM</small></span>
-      </a>
-      <div class="top-actions">
- <span id="connection-state" class="state-pill idle"><i></i><span>PREVIEW</span></span>
- <button id="refresh-button" class="icon-button" type="button" disabled hidden>↻ <span>Refresh</span></button>
- <button id="owner-login-toggle" class="secondary-button" type="button">Owner sign in</button>
- <button id="logout-button" class="secondary-button" type="button" hidden>Sign out</button>
-</div>
-    </header>
+<svg class="sr-only" aria-hidden="true" focusable="false">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="12" cy="10" r="2"/><path d="M6.7 7.1 10.3 9M17.3 7.1 13.7 9M12 12v4"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 18.5A1.6 1.6 0 0 0 5.9 21h12.2a1.6 1.6 0 0 0 1.4-2.5L14 9V3M7.5 14h9"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-shutter" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/></symbol>
+</svg>
 
-    
-<main id="public-home" class="public-home"><div id="public-brain-host" hidden class="brain-visual-host"><div id="brain-visual" class="neural-workbench">
-  <div class="workbench-heading">
-   <div><p class="eyebrow">NEURAL SUBSTRATE · LIVE OBSERVABILITY</p><h2>Artificial Human <em>brain model</em></h2><p class="workbench-intro">Anatomy-inspired surface with the source-defined LIF network mapped onto it. Rotate, zoom, and select any implemented neuron.</p></div>
-   <span id="brain-live-badge" class="brain-live-badge preview">PREVIEW</span>
-  </div>
-  <section id="vitals" class="vitals" data-mode="connecting" aria-label="Vital signs">
-   <div class="vital-state" aria-live="polite">
-    <span class="vital-orb" aria-hidden="true"><i></i></span>
-    <div><small>BRAIN STATE</small><strong id="vital-mode">Connecting</strong><p id="vital-detail">Listening for a heartbeat…</p></div>
-   </div>
-   <div class="vital-trace">
-    <canvas id="vital-canvas" aria-hidden="true"></canvas>
-    <span id="vital-trace-label">HEARTBEAT · ONE BEAT PER VERIFIED /health REPLY</span>
-   </div>
-   <dl class="vital-stats">
-    <div><dt>Heartbeat</dt><dd id="vital-last">—</dd></div>
-    <div><dt>Latency</dt><dd id="vital-latency">—</dd></div>
-    <div><dt>Runtime tick</dt><dd id="vital-tick">owner only</dd></div>
-    <div><dt>Code changed</dt><dd id="vital-code">—</dd></div>
-   </dl>
-  </section>
-  <div class="workbench-toolbar" aria-label="Brain model controls">
-   <button id="brain-rotate" class="brain-control is-active" type="button" aria-pressed="true">AUTO ROTATE · ON</button>
-   <button id="brain-connections" class="brain-control is-active" type="button" aria-pressed="true">SYNAPSES</button>
-   <button id="brain-neurons" class="brain-control is-active" type="button" aria-pressed="true">NEURONS</button>
-   <button id="brain-reset" class="brain-control" type="button">RESET VIEW</button>
-   <button id="brain-view-lateral" class="brain-control" type="button">LATERAL</button>
-   <button id="brain-view-frontal" class="brain-control" type="button">FRONTAL</button>
-   <button id="brain-view-posterior" class="brain-control" type="button">POSTERIOR</button>
-   <button id="brain-view-superior" class="brain-control" type="button">SUPERIOR</button>
-   <label class="brain-zoom-control" for="brain-zoom">ZOOM <input id="brain-zoom" type="range" min="0.72" max="1.45" value="1" step="0.01"></label>
-   <span id="brain-simulation-time" class="brain-sim-time">SIGN IN TO LOAD LIVE NETWORK</span>
-  </div>
-  <div class="workbench-grid">
-   <div class="brain-stage-card">
-    <div class="brain-canvas-wrap">
-     <canvas id="brain-canvas" class="brain-canvas" tabindex="0" role="img" aria-label="Interactive rotatable 3D anatomy-inspired model with live computational neural units. Drag to rotate, use the mouse wheel to zoom, and select a neuron to inspect it. Keyboard: arrow keys rotate, plus and minus zoom, Home resets the view."></canvas>
-     <div class="brain-canvas-hint"><span>DRAG TO ROTATE</span><span>SCROLL TO ZOOM</span><span>SELECT A NODE</span></div>
-     <ol id="cycle-rail" class="cycle-rail" aria-label="Cognitive cycle"></ol>
+<div class="app">
+  <div id="sidebar-scrim" class="sidebar-scrim" hidden></div>
+  <aside id="sidebar" class="sidebar" aria-label="Workspace">
+    <div class="sidebar-top">
+      <a class="brand" href="./" aria-label="Artificial Human home">
+        <span class="brand-mark" aria-hidden="true">AH</span>
+        <span class="brand-name">Artificial Human</span>
+      </a>
+      <button id="sidebar-close" class="icon-button sidebar-close" type="button" aria-label="Close sidebar"><svg><use href="#i-close"/></svg></button>
     </div>
-    <div class="brain-legend">
-     <span><i class="legend-dot neuron-dot"></i> Active / spiking neuron</span>
-     <span><i class="legend-line excitatory-line"></i> Excitatory synapse</span>
-     <span><i class="legend-line inhibitory-line"></i> Inhibitory synapse</span>
-     <span><i class="legend-dot learning-dot"></i> Changed synaptic weight</span>
+    <button id="clear-chat" class="new-chat-button signed-in-only" type="button" disabled><svg><use href="#i-plus"/></svg><span>New chat</span></button>
+    <nav class="view-tabs signed-in-only" role="tablist" aria-label="Workspace views" aria-orientation="vertical">
+      <button class="view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="chat-view" data-view="chat"><svg><use href="#i-chat"/></svg><span>Chat</span></button>
+      <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="brain-view" data-view="brain" tabindex="-1"><svg><use href="#i-network"/></svg><span>Neural network</span></button>
+      <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="developing-view" data-view="developing" tabindex="-1"><svg><use href="#i-flask"/></svg><span>Developing</span></button>
+      <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="other-view" data-view="other" tabindex="-1"><svg><use href="#i-tools"/></svg><span>Other</span></button>
+    </nav>
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-footer">
+      <span id="connection-state" class="state-pill idle"><i></i><span> PREVIEW</span></span>
+      <button id="owner-login-toggle" class="primary-button sidebar-login" type="button">Owner sign in</button>
+      <button id="logout-button" class="sidebar-link" type="button" hidden><svg><use href="#i-logout"/></svg><span>Sign out</span></button>
     </div>
-    <form id="mind-ask" class="mind-ask" autocomplete="off">
-     <label class="sr-only" for="mind-ask-input">Ask the brain</label>
-     <input id="mind-ask-input" type="text" maxlength="20000" placeholder="Ask it something and watch it think…" disabled>
-     <button id="mind-ask-send" class="primary-button" type="submit" disabled>Ask <span aria-hidden="true">→</span></button>
-     <button id="mind-ask-login" class="secondary-button mind-ask-login" type="button">Sign in to talk</button>
-     <p id="mind-ask-note" class="mind-ask-note">Owner sign-in required to talk to the brain.</p>
-    </form>
-   </div>
-   <aside class="mind-side" aria-label="Live signals">
-    <section class="side-card senses-card">
-     <p class="eyebrow">SENSES &amp; CHANNELS</p>
-     <ul class="senses">
-      <li><b>Heartbeat</b><span id="sense-heartbeat">checking</span></li>
-      <li><b>Neural feed</b><span id="sense-neural">owner only</span></li>
-      <li><b>Language</b><span id="sense-chat">owner only</span></li>
-      <li><b>Camera</b><span id="sense-camera">off</span></li>
-     </ul>
-    </section>
-    <section class="side-card stream-card">
-     <div class="side-heading"><div><p class="eyebrow">STREAM OF THOUGHT</p><h3>What it is doing now</h3></div><span class="live-dot" aria-hidden="true"></span></div>
-     <ol id="thought-feed" class="thought-feed" aria-live="polite"></ol>
-    </section>
-    <section class="side-card evolution-card">
-     <div class="side-heading"><div><p class="eyebrow">CODE EVOLUTION</p><h3>Its source keeps changing</h3></div><span id="evolution-count" class="inspector-readonly">—</span></div>
-     <ol id="evolution-list" class="evolution-list"><li class="evolution-empty">Reading the latest changes from GitHub…</li></ol>
-    </section>
-   </aside>
-  </div>
-  <details class="inspector-drawer" open>
-   <summary><span><b>Inspect the network</b><small>Neurons, synapses and learning counters from the live LIF runtime</small></span><i aria-hidden="true">⌄</i></summary>
-   <div class="brain-inspector">
-    <div class="inspector-title"><div><p class="eyebrow">OBSERVED MODEL STATE</p><h3>Neural activity</h3></div><span class="inspector-readonly">READ ONLY</span></div>
-    <div class="brain-metric-grid">
-     <article><span>NEURONS</span><strong id="brain-neuron-count">—</strong></article>
-     <article><span>TOTAL SYNAPSES</span><strong id="brain-synapse-count">—</strong></article>
-     <article><span>ACTIVE LINKS</span><strong id="brain-active-synapses">—</strong></article>
-     <article><span>TOTAL SPIKES</span><strong id="brain-spike-count">—</strong></article>
-     <article><span>EXPERIENCES</span><strong id="brain-experience-count">—</strong></article>
-     <article><span>EPISODIC MEMORIES</span><strong id="brain-episode-count">—</strong></article>
-     <article><span>WORKING MEMORY ITEMS</span><strong id="brain-working-count">—</strong></article>
-     <article><span>ACTION LEARNING UPDATES</span><strong id="brain-action-updates">—</strong></article>
-     <article><span>CHANGED WEIGHTS</span><strong id="brain-learning-count">—</strong></article>
-     <article><span>PLASTICITY GATE</span><strong id="brain-plasticity-gate">—</strong></article>
-     <article><span>DEVELOPMENT MATURITY</span><strong id="brain-maturity">—</strong></article>
-    </div>
-    <div class="learning-readout"><span>ABSOLUTE WEIGHT CHANGE</span><strong id="brain-weight-change">—</strong></div>
-    <p id="brain-activity-line" class="brain-activity-line">Sign in to load the live neural network. Public preview contains anatomy-inspired geometry only.</p>
-    <div class="selected-neuron-panel">
-     <p class="eyebrow">SELECTED NEURON</p>
-     <div id="selected-neuron" class="selected-neuron"><span>Waiting for runtime snapshot…</span></div>
-    </div>
-    <div class="neuron-index">
-     <div class="neuron-index-heading"><span class="eyebrow">SOURCE-DEFINED LIF UNITS</span><span class="inspector-readonly">12 MAX</span></div>
-     <div id="neuron-list" class="neuron-list"><span class="neuron-list-empty">Live unit list appears after sign-in.</span></div>
-    </div>
-    <div class="synapse-index">
-     <div class="neuron-index-heading"><span class="eyebrow">LIVE SYNAPTIC CONNECTIONS</span><span class="inspector-readonly">SOURCE WEIGHTS</span></div>
-     <div id="selected-synapse" class="selected-synapse"><span>Sign in to inspect connection weights.</span></div>
-     <div id="synapse-list" class="synapse-list"><span class="neuron-list-empty">Live synapse list appears after sign-in.</span></div>
-    </div>
-   </div>
-  </details>
-  <section class="region-board-section">
-   <div class="region-board-heading"><div><p class="eyebrow">ANATOMICAL ORIENTATION · IMPLEMENTATION STATUS</p><h3>What is mapped — and what is not</h3></div><p>Positions are visual guides, not anatomical localization claims.</p></div>
-   <div id="region-board" class="region-board"></div>
-  </section>
-  <p class="brain-science-note"><strong>Scientific boundary:</strong> cortical folds, cerebellum and brainstem are anatomy-inspired geometry. Live nodes and connections come from Artificial Human’s 12-neuron LIF network and its actual synapse weights. The cortical regions below are approximate display mappings; the software does not implement a complete cortex, cerebellum, hippocampus, hypothalamus or human brain.</p>
-  <div class="brain-research-links"><span>ANATOMY REFERENCES</span><a href="https://www.ncbi.nlm.nih.gov/books/NBK11138/" target="_blank" rel="noopener noreferrer">NCBI · External brain anatomy</a><a href="https://alleninstitute.github.io/CCF-MAP/descriptions/human_ccf.html" target="_blank" rel="noopener noreferrer">Allen Institute · 3D human reference atlas</a><a href="https://www.brainfacts.org/3d-brain" target="_blank" rel="noopener noreferrer">BrainFacts · Interactive 3D brain</a></div>
- </div></div>
- <section class="public-chat-prompt" aria-label="Artificial Human conversation"><p>Private conversation</p><h1>Sign in to talk with Artificial Human.</h1><span>Your conversation will appear here.</span></section></main>
-<div id="login-scrim" class="login-scrim" hidden></div>
-<section id="login-panel" class="connect-panel panel login-overlay" aria-labelledby="login-title" role="dialog" aria-modal="true" hidden>
-        <div class="panel-heading">
-          <div><p class="eyebrow">PRIVATE OWNER ACCESS</p><h2 id="login-title">Welcome back, Father</h2></div>
-          <span class="lock-symbol" aria-hidden="true">⌑</span>
+  </aside>
+
+  <div class="main">
+    <header class="mobile-bar">
+      <button id="sidebar-open" class="icon-button" type="button" aria-label="Open sidebar" aria-controls="sidebar"><svg><use href="#i-menu"/></svg></button>
+      <span class="mobile-title">Artificial Human</span>
+    </header>
+    <p id="app-notice" class="app-notice" role="status" aria-live="polite" hidden></p>
+
+    <main id="public-home" class="public-home">
+      <div class="welcome">
+        <span class="welcome-mark" aria-hidden="true">AH</span>
+        <h1>What's on your mind?</h1>
+        <p>Artificial Human is a private, experimental computational organism. Sign in as the owner to start a conversation.</p>
+      </div>
+      <div class="composer composer-locked" aria-hidden="true">
+        <span class="composer-placeholder">Message Artificial Human…</span>
+        <div class="composer-row">
+          <span class="composer-tool"><svg><use href="#i-camera"/></svg></span>
+          <span class="composer-tool"><svg><use href="#i-mic"/></svg></span>
+          <span class="send-button"><svg><use href="#i-send"/></svg></span>
         </div>
-        <p class="login-intro">Sign in to your Artificial Human Control Room. This device can remember a passkey protected by your device's biometrics or PIN.</p>
-        <form id="login-form" class="connect-form login-form">
-          <label>Username
-            <input id="login-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Your owner username" required>
-          </label>
-          <label>Password
-            <input id="login-password" type="password" autocomplete="current-password" placeholder="Your private password" required>
-          </label>
-          <div class="form-foot">
-            <p>Password fallback is protected with PBKDF2 on the server. Passkey verification uses your device's platform authenticator; biometric data never leaves your device.</p>
-            <div class="login-actions">
-              <button class="primary-button" type="submit">Sign in securely <span>→</span></button>
-              <button id="passkey-login" class="secondary-button" type="button" hidden>Use passkey / biometrics</button>
-            </div>
-          </div>
-        </form>
-        <p id="connection-error" class="error-message" role="alert" hidden></p>
-      </section>
-<main id="dashboard" class="dashboard" hidden>
- <nav class="view-tabs" role="tablist" aria-label="Artificial Human workspace">
-  <button class="view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="chat-view" data-view="chat">CHAT</button>
-  <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="brain-view" data-view="brain">NEURAL NETWORK</button>
-  <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="developing-view" data-view="developing">DEVELOPING</button>
-  <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="other-view" data-view="other">OTHER</button>
- </nav>
- <section id="chat-view" class="view-panel chat-view" role="tabpanel" aria-label="Conversation"><div class="chat-workspace">  <section class="panel chat-panel" aria-labelledby="chat-title">
-          <div class="panel-heading chat-heading">
-            <div><p class="eyebrow">INTERACTIVE COGNITIVE INTERFACE</p><h3 id="chat-title">Conversation</h3></div>
-            <span id="provider-state" class="subtle-tag">CHECKING MODEL</span>
-          </div>
-          
+      </div>
+      <button id="public-sign-in" class="primary-button" type="button">Sign in to talk</button>
+    </main>
+
+    <main id="dashboard" class="dashboard" hidden>
+      <section id="chat-view" class="view-panel chat-view" role="tabpanel" aria-label="Conversation">
+        <header class="chat-header">
+          <h2 id="chat-title">Artificial Human</h2>
+          <span id="provider-state" class="model-tag">CHECKING MODEL</span>
+        </header>
+        <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-labelledby="chat-title">
+          <div class="chat-empty">Welcome back, Aakash. I’m here. What would you like to talk about?</div>
+        </div>
+        <div class="composer-dock">
           <p id="chat-provider-note" class="chat-note" hidden></p>
-          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-label="Conversation">
-            <div class="chat-empty">Welcome back, Aakash. I’m here. What would you like to talk about?</div>
-          </div>
-          <form id="chat-form" class="chat-form">
+          <p id="chat-error" class="error-message" role="alert" hidden></p>
+          <form id="chat-form" class="composer chat-form">
             <label class="sr-only" for="chat-input">Your message</label>
             <textarea id="chat-input" rows="1" maxlength="20000" placeholder="Message Artificial Human…" required disabled></textarea>
-            <div class="chat-actions">
-              <span class="chat-session-note">Private conversation · no automatic memory writes</span>
-              <div class="chat-action-buttons"><button id="camera-toggle" class="secondary-button" type="button" aria-expanded="false" aria-controls="camera-panel">Camera</button><button id="mic-toggle" class="secondary-button" type="button" aria-pressed="false" title="Speak to Artificial Human">Mic</button><button id="clear-chat" class="secondary-button" type="button" disabled>Clear session</button><button id="send-chat" class="primary-button" type="submit" disabled>Send <span>→</span></button></div>
+            <div class="composer-row">
+              <button id="camera-toggle" class="composer-tool" type="button" aria-pressed="false" aria-controls="camera-panel" title="Live camera (stays in this tab)"><svg><use href="#i-camera"/></svg><span>Live camera</span></button>
+              <button id="mic-toggle" class="composer-tool" type="button" aria-pressed="false" title="Speak to Artificial Human"><svg><use href="#i-mic"/></svg><span class="sr-only">Voice input</span></button>
+              <button id="send-chat" class="send-button" type="submit" disabled aria-label="Send message"><svg><use href="#i-send"/></svg></button>
             </div>
           </form>
-          <p id="chat-error" class="error-message" role="alert" hidden></p>
-        </section>  <section id="camera-panel" class="panel camera-panel" hidden aria-labelledby="camera-title">
-          <div class="panel-heading">
-            <div><p class="eyebrow">OPTIONAL LOCAL SENSOR</p><h3 id="camera-title">Camera access</h3></div>
-            <span id="camera-state" class="subtle-tag">CAMERA OFF</span>
+          <p class="chat-session-note">Private conversation · no automatic memory writes · camera frames never leave this tab</p>
+        </div>
+      </section>
+
+      <section id="brain-view" class="view-panel page brain-view" role="tabpanel" aria-label="Live computational neural network" hidden>
+        <div id="brain-visual" class="neural-workbench">
+          <div class="page-heading">
+            <div><p class="eyebrow">NEURAL SUBSTRATE · LIVE OBSERVABILITY</p><h1>Neural network</h1><p class="page-intro">The source-defined 12-neuron LIF network and its actual synapse weights. Select a neuron or connection to inspect it.</p></div>
+            <div class="heading-badges"><span id="brain-live-badge" class="brain-live-badge preview">PREVIEW</span><span id="brain-simulation-time" class="brain-sim-time">WAITING FOR NETWORK</span></div>
           </div>
-          <p class="camera-note">Camera stays off until you start it. Preview and snapshots remain in this browser tab; no frames are uploaded, stored, or sent to the organism. Stop the camera whenever you are finished.</p>
-          <div class="camera-stage">
-            <video id="camera-preview" autoplay muted playsinline aria-label="Local camera preview" hidden></video>
-            <img id="camera-capture" alt="Local camera snapshot preview" hidden>
-            <div id="camera-placeholder" class="camera-placeholder">Camera is off</div>
+          <div class="brain-canvas-wrap">
+            <canvas id="brain-canvas" class="brain-canvas" role="img" aria-label="Live computational neural network. Neurons and synapses come from the runtime snapshot; use the lists below for keyboard access."></canvas>
           </div>
-          <div class="camera-actions">
-            <button id="camera-start" class="primary-button" type="button">Enable camera</button>
-            <button id="camera-capture-button" class="secondary-button" type="button" disabled>Capture local snapshot</button>
-            <button id="camera-stop" class="secondary-button" type="button" disabled>Stop camera</button>
+          <p id="network-summary" class="network-summary">Waiting for live network data</p>
+          <div class="brain-legend">
+            <span><i class="legend-dot neuron-dot"></i> Active / spiking neuron</span>
+            <span><i class="legend-line excitatory-line"></i> Excitatory synapse</span>
+            <span><i class="legend-line inhibitory-line"></i> Inhibitory synapse</span>
           </div>
-          <p id="camera-error" class="error-message" role="alert" hidden></p>
-          <details class="identity-enrollment"><summary>Owner identity settings</summary><div class="identity-enrollment-body" aria-labelledby="identity-enrollment-title">
-            <h4 id="identity-enrollment-title">Teach your identity (text only)</h4>
-            <p class="camera-note">After starting the camera and capturing a local snapshot, you can explicitly assert your own identity. Only the name and description you type are sent to the private API; the image is never sent or stored.</p>
-            <label for="identity-name">Your name</label>
-            <input id="identity-name" type="text" maxlength="120" autocomplete="name" placeholder="Name to remember">
-            <label for="identity-description">Optional description</label>
-            <textarea id="identity-description" rows="2" maxlength="2000" placeholder="A description you write yourself"></textarea>
-            <label class="consent-check"><input id="identity-assertion" type="checkbox"> This is me. I am the signed-in owner and I confirm this identity information.</label>
-            <label class="consent-check"><input id="identity-consent" type="checkbox"> I consent to storing only this text as volatile owner memory. Camera frames are not uploaded or retained.</label>
-            <button id="identity-enroll" class="secondary-button" type="button" disabled>Save my owner-asserted identity</button>
-            <p id="identity-enrollment-state" class="camera-note" role="status" aria-live="polite"></p>
-            <div id="identity-enrollment-list" class="identity-enrollment-list"></div>
-          </div></details>
-        </section></div></section>
- <section id="brain-view" class="view-panel brain-view" role="tabpanel" aria-label="Live computational brain">
-  <div id="brain-view-host" class="brain-visual-host"></div>
-  <div class="brain-view-footer"><span>LIVE COMPUTATIONAL NETWORK · NOT BIOLOGICAL ACTIVITY</span><span id="brain-runtime-state">WAITING FOR NEURAL SNAPSHOT</span><span id="brain-tick">TICK —</span></div>
- </section>
- <section id="developing-view" class="view-panel developing-view" role="tabpanel" aria-label="Developing systems" hidden>
-  <div class="page-heading">
-   <div><p class="eyebrow">INTERNAL DEVELOPMENT · SOURCE-VERIFIED STATUS</p><h1>What is <em>alive in code.</em></h1><p class="page-intro">Implemented mechanisms show active signals from observed runtime state. Limited capabilities are marked partial. Unbuilt systems stay muted and inactive.</p></div>
-   <div class="status-counts"><span><i class="live-dot"></i><b id="active-count">0</b> ACTIVE</span><span><i class="partial-dot"></i><b id="partial-count">0</b> PARTIAL</span><span><i class="dead-dot"></i><b id="dormant-count">0</b> DORMANT</span></div>
-  </div>
-  <section class="activity-panel panel" aria-labelledby="activity-title">
-   <div class="activity-heading"><div><p class="eyebrow">CONTINUOUS ORGANISM · READ-ONLY TRACE</p><h2 id="activity-title">Runtime activity</h2></div><span class="trace-state"><i></i> OBSERVED STATE</span></div>
-   <div id="code-stream" class="code-stream" aria-live="off"><div class="trace-empty">Waiting for an authenticated runtime snapshot…</div></div>
-   <p class="activity-footnote">Animated lines reflect measured runtime counters and module state. They do not show source files changing or generated code executing.</p>
-  </section>
-  <div class="module-board">
-   <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">IMPLEMENTED IN THE ACTIVE LOOP</p><h2>Active systems</h2></div><span class="module-state-label active-label">RUNNING CODE PATHS</span></div><div id="active-module-grid" class="module-grid"></div></section>
-   <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">LIMITED OR OWNER-REVIEWED</p><h2>Partial systems</h2></div><span class="module-state-label partial-label">INCOMPLETE</span></div><div id="partial-module-grid" class="module-grid"></div></section>
-   <section class="module-group dormant-group"><div class="module-group-heading"><div><p class="eyebrow">NOT IMPLEMENTED OR NOT CONNECTED</p><h2>Dormant systems</h2></div><span class="module-state-label dormant-label">INACTIVE · NOT BUILT</span></div><div id="dormant-module-grid" class="module-grid"></div></section>
-  </div>
-  <div class="section-heading"><div><p class="eyebrow">DEVELOPMENT MODEL</p><h2>Developmental substrate snapshot</h2></div><p id="last-updated" class="muted">Waiting for first snapshot</p></div>
-  <section class="timeline-panel panel">
+          <details class="inspector-drawer" open>
+            <summary><span><b>Inspect the network</b><small>Neurons, synapses and learning counters from the live LIF runtime</small></span><i aria-hidden="true">⌄</i></summary>
+            <div class="brain-inspector">
+              <div class="brain-metric-grid">
+                <article><span>NEURONS</span><strong id="brain-neuron-count">—</strong></article>
+                <article><span>TOTAL SYNAPSES</span><strong id="brain-synapse-count">—</strong></article>
+                <article><span>ACTIVE LINKS</span><strong id="brain-active-synapses">—</strong></article>
+                <article><span>TOTAL SPIKES</span><strong id="brain-spike-count">—</strong></article>
+                <article><span>EXPERIENCES</span><strong id="brain-experience-count">—</strong></article>
+                <article><span>EPISODIC MEMORIES</span><strong id="brain-episode-count">—</strong></article>
+                <article><span>WORKING MEMORY ITEMS</span><strong id="brain-working-count">—</strong></article>
+                <article><span>ACTION LEARNING UPDATES</span><strong id="brain-action-updates">—</strong></article>
+                <article><span>CHANGED WEIGHTS</span><strong id="brain-learning-count">—</strong></article>
+                <article><span>PLASTICITY GATE</span><strong id="brain-plasticity-gate">—</strong></article>
+                <article><span>DEVELOPMENT MATURITY</span><strong id="brain-maturity">—</strong></article>
+                <article><span>ABSOLUTE WEIGHT CHANGE</span><strong id="brain-weight-change">—</strong></article>
+              </div>
+              <p id="brain-activity-line" class="brain-activity-line">Live network data appears after the first snapshot.</p>
+              <div class="inspector-columns">
+                <div class="selected-neuron-panel">
+                  <p class="eyebrow">SELECTED NEURON</p>
+                  <div id="selected-neuron" class="selected-neuron"><span>Waiting for runtime snapshot…</span></div>
+                  <div id="neuron-list" class="neuron-list"><span class="neuron-list-empty">Live unit list appears after sign-in.</span></div>
+                </div>
+                <div class="synapse-index">
+                  <p class="eyebrow">SELECTED SYNAPSE</p>
+                  <div id="selected-synapse" class="selected-synapse"><span>Sign in to inspect connection weights.</span></div>
+                  <div id="synapse-list" class="synapse-list"><span class="neuron-list-empty">Live synapse list appears after sign-in.</span></div>
+                </div>
+              </div>
+            </div>
+          </details>
+          <p class="model-note"><strong>Scientific boundary:</strong> nodes and connections come from Artificial Human’s 12-neuron LIF network and its actual synapse weights; their screen positions are display choices. The software does not implement a cortex, hippocampus, cerebellum or human brain, and none of this view shows biological activity.</p>
+          <div class="brain-view-footer"><span>LIVE COMPUTATIONAL NETWORK · NOT BIOLOGICAL ACTIVITY</span><span id="brain-runtime-state">WAITING FOR NEURAL SNAPSHOT</span><span id="brain-tick">TICK —</span></div>
+        </div>
+      </section>
+
+      <section id="developing-view" class="view-panel page developing-view" role="tabpanel" aria-label="Developing systems" hidden>
+        <div class="page-heading">
+          <div><p class="eyebrow">INTERNAL DEVELOPMENT · SOURCE-VERIFIED STATUS</p><h1>What is alive in code</h1><p class="page-intro">Implemented mechanisms show active signals from observed runtime state. Limited capabilities are marked partial. Unbuilt systems stay muted and inactive.</p></div>
+          <div class="heading-badges">
+            <div class="status-counts"><span><i class="live-dot"></i><b id="active-count">0</b> ACTIVE</span><span><i class="partial-dot"></i><b id="partial-count">0</b> PARTIAL</span><span><i class="dead-dot"></i><b id="dormant-count">0</b> DORMANT</span></div>
+            <button id="refresh-button" class="secondary-button" type="button" disabled><svg><use href="#i-refresh"/></svg><span>Refresh</span></button>
+          </div>
+        </div>
+        <section class="panel" aria-labelledby="activity-title">
+          <div class="panel-heading"><div><p class="eyebrow">CONTINUOUS ORGANISM · READ-ONLY TRACE</p><h2 id="activity-title">Runtime activity</h2></div><span class="trace-state"><i></i> OBSERVED STATE</span></div>
+          <div id="code-stream" class="code-stream" aria-live="off"><div class="trace-empty">Waiting for an authenticated runtime snapshot…</div></div>
+          <p class="panel-footnote">Lines reflect measured runtime counters and module state. They do not show source files changing or generated code executing.</p>
+        </section>
+        <div class="module-board">
+          <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">IMPLEMENTED IN THE ACTIVE LOOP</p><h2>Active systems</h2></div><span class="module-state-label active-label">RUNNING CODE PATHS</span></div><div id="active-module-grid" class="module-grid"></div></section>
+          <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">LIMITED OR OWNER-REVIEWED</p><h2>Partial systems</h2></div><span class="module-state-label partial-label">INCOMPLETE</span></div><div id="partial-module-grid" class="module-grid"></div></section>
+          <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">NOT IMPLEMENTED OR NOT CONNECTED</p><h2>Dormant systems</h2></div><span class="module-state-label dormant-label">INACTIVE · NOT BUILT</span></div><div id="dormant-module-grid" class="module-grid"></div></section>
+        </div>
+        <div class="section-heading"><div><p class="eyebrow">DEVELOPMENT MODEL</p><h2>Developmental substrate snapshot</h2></div><p id="last-updated" class="muted">Waiting for first snapshot</p></div>
+        <section class="panel timeline-panel">
           <div class="timeline-copy">
-            <p class="eyebrow">DEVELOPMENT SIMULATOR</p>
-            <label for="simulation-day">Choose gestational day <output id="simulation-day-value" for="simulation-day">280 / 280</output></label>
+            <label for="simulation-day">Gestational day <output id="simulation-day-value" for="simulation-day">280 / 280 days</output></label>
             <p>This selects a deterministic model snapshot. It does not advance or save development automatically.</p>
           </div>
           <input id="simulation-day" type="range" min="0" max="280" step="1" value="280" aria-label="Developmental day from 0 to 280">
         </section>
-  <div class="metrics-grid">
-          <article class="metric-card panel"><span class="metric-label">DEVELOPMENT PHASE</span><strong id="phase-value" class="metric-value">—</strong><span id="day-value" class="metric-caption">—</span></article>
-          <article class="metric-card panel"><span class="metric-label">POPULATIONS</span><strong id="population-value" class="metric-value">—</strong><span class="metric-caption">Abstract neural populations</span></article>
-          <article class="metric-card panel"><span class="metric-label">CONNECTIONS</span><strong id="projection-value" class="metric-value">—</strong><span class="metric-caption">Stable directed projections</span></article>
-          <article class="metric-card panel"><span class="metric-label">PLASTICITY UPDATES</span><strong id="updates-value" class="metric-value">—</strong><span id="exposures-value" class="metric-caption">—</span></article>
+        <div class="metrics-grid">
+          <article class="metric-card"><span class="metric-label">DEVELOPMENT PHASE</span><strong id="phase-value" class="metric-value">—</strong><span id="day-value" class="metric-caption">—</span></article>
+          <article class="metric-card"><span class="metric-label">POPULATIONS</span><strong id="population-value" class="metric-value">—</strong><span class="metric-caption">Abstract neural populations</span></article>
+          <article class="metric-card"><span class="metric-label">CONNECTIONS</span><strong id="projection-value" class="metric-value">—</strong><span class="metric-caption">Stable directed projections</span></article>
+          <article class="metric-card"><span class="metric-label">PLASTICITY UPDATES</span><strong id="updates-value" class="metric-value">—</strong><span id="exposures-value" class="metric-caption">—</span></article>
         </div>
-  <div class="content-grid">
-          <section class="panel data-panel">
+        <div class="content-grid">
+          <section class="panel">
             <div class="panel-heading"><div><p class="eyebrow">NEURAL SUBSTRATE</p><h3>Population maturity</h3></div><span class="subtle-tag">7 ABSTRACT POPULATIONS</span></div>
-            <div id="population-list" class="population-list"><p class="empty-state">Waiting for the authenticated session.</p></div>
+            <div id="population-list" class="bar-list"><p class="empty-state">Waiting for the authenticated session.</p></div>
           </section>
-          <section class="panel data-panel">
+          <section class="panel">
             <div class="panel-heading"><div><p class="eyebrow">CIRCUIT PLASTICITY</p><h3>Projection strengths</h3></div><span id="mean-strength" class="subtle-tag">MEAN —</span></div>
-            <div id="projection-list" class="projection-list"></div>
+            <div id="projection-list" class="bar-list"></div>
           </section>
         </div>
-  <section class="panel data-panel systems-panel">
+        <section class="panel">
           <div class="panel-heading"><div><p class="eyebrow">COGNITIVE ARCHITECTURE</p><h3>Subsystem readiness</h3></div><span class="subtle-tag">READ-ONLY STATUS</span></div>
           <div id="systems-grid" class="systems-grid"></div>
         </section>
-  <p class="model-note"><strong>Scientific boundary:</strong> The prenatal view is a deterministic engineering abstraction, not a biological fetal-brain simulator. Maturity and connection values are model parameters, not clinical or biological measurements.</p>
- </section>
- <section id="other-view" class="view-panel other-view" role="tabpanel" aria-label="Developer tools" hidden>
-  <div class="page-heading"><div><p class="eyebrow">OTHER · ENGINEERING WORKSPACE</p><h1>Developer <em>tools.</em></h1><p class="page-intro">Repository, CI, deployment destinations, local commands and owner-only utilities. The organism runtime remains independent of these tools.</p></div></div>
-  <section class="tool-section panel">
-   <div class="panel-heading"><div><p class="eyebrow">SOURCE AND OPERATIONS</p><h2>Project links</h2></div><span class="subtle-tag">EXTERNAL TO THE ORGANISM</span></div>
-   <div class="developer-link-grid">
-    <a class="developer-link-card" href="https://github.com/aakashsiwach/artificial-human" target="_blank" rel="noopener noreferrer"><span class="tool-icon">GH</span><span><b>GitHub repository</b><small>Source, issues and pull requests</small></span><i>↗</i></a>
-    <a class="developer-link-card" href="https://github.com/aakashsiwach/artificial-human/actions" target="_blank" rel="noopener noreferrer"><span class="tool-icon">CI</span><span><b>GitHub Actions</b><small>Quality, tests and evaluation artifacts</small></span><i>↗</i></a>
-    <a class="developer-link-card" href="https://artificial-human-control-room.vercel.app" target="_blank" rel="noopener noreferrer"><span class="tool-icon">V</span><span><b>Vercel Control Room</b><small>Static frontend · production URL</small></span><i>↗</i></a>
-    <a class="developer-link-card" href="https://artificial-human-monitor-api.onrender.com" target="_blank" rel="noopener noreferrer"><span class="tool-icon">R</span><span><b>Render API</b><small>Protected backend service</small></span><i>↗</i></a>
-    <a class="developer-link-card" href="https://artificial-human-monitor-api.onrender.com/health" target="_blank" rel="noopener noreferrer"><span class="tool-icon">♥</span><span><b>API health check</b><small>Public service health</small></span><i>↗</i></a>
-    <a class="developer-link-card" href="https://dashboard.render.com/web/srv-dc37evbrjlhs73f1sgv0" target="_blank" rel="noopener noreferrer"><span class="tool-icon">⚙</span><span><b>Render service settings</b><small>Build, deploy and environment settings</small></span><i>↗</i></a>
-   </div>
-  </section>
-  <section class="tool-section panel">
-   <div class="panel-heading"><div><p class="eyebrow">PRODUCTION DELIVERY</p><h2>Main-branch CI / CD</h2></div><span class="subtle-tag">TARGET BRANCH · MAIN</span></div>
-   <div class="delivery-flow">
-    <div class="delivery-step"><span>01</span><b>Pull request</b><small>Checks run against main</small></div><div class="delivery-arrow">→</div>
-    <div class="delivery-step"><span>02</span><b>GitHub Actions</b><small>Lint · type check · tests · evals</small></div><div class="delivery-arrow">→</div>
-    <div class="delivery-step"><span>03</span><b>Merge to main</b><small>Production source branch</small></div><div class="delivery-arrow">→</div>
-    <div class="delivery-step"><span>04</span><b>Host deployments</b><small>Render checksPass · Vercel Git integration</small></div>
-   </div>
-   <p class="tool-note">The Render Blueprint declares branch <code>main</code> and <code>autoDeployTrigger: checksPass</code>. The live Render service was created manually, so verify its live branch and auto-deploy policy in Render. Vercel should use <code>main</code> as Production Branch and <code>monitor</code> as Root Directory. Hosting providers perform deployment after the main-branch commit; GitHub Actions is the CI gate.</p>
-   <div class="delivery-links"><a href="https://github.com/aakashsiwach/artificial-human/actions" target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a><a href="https://vercel.com" target="_blank" rel="noopener noreferrer">Vercel dashboard ↗</a><a href="https://dashboard.render.com" target="_blank" rel="noopener noreferrer">Render dashboard ↗</a></div>
-  </section>
-  <section class="tool-section panel">
-   <div class="panel-heading"><div><p class="eyebrow">LOCAL DEVELOPMENT</p><h2>Useful commands</h2></div><span class="subtle-tag">RUN FROM REPOSITORY ROOT</span></div>
-   <div class="command-list">
-    <div class="command-row"><code>python -m pip install -e ".[dev]"</code><button class="copy-command" type="button" data-copy='python -m pip install -e ".[dev]"'>COPY</button></div>
-    <div class="command-row"><code>pytest</code><button class="copy-command" type="button" data-copy="pytest">COPY</button></div>
-    <div class="command-row"><code>ruff check .</code><button class="copy-command" type="button" data-copy="ruff check .">COPY</button></div>
-    <div class="command-row"><code>mypy src</code><button class="copy-command" type="button" data-copy="mypy src">COPY</button></div>
-    <div class="command-row"><code>artificial-human simulate --ticks 100</code><button class="copy-command" type="button" data-copy="artificial-human simulate --ticks 100">COPY</button></div>
-    <div class="command-row"><code>artificial-human serve</code><button class="copy-command" type="button" data-copy="artificial-human serve">COPY</button></div>
-   </div>
-   <p id="copy-feedback" class="tool-note" aria-live="polite">Commands are copied locally; this page never executes them.</p>
-  </section>
-  <section class="tool-section panel">
-   <div class="panel-heading"><div><p class="eyebrow">API SURFACE</p><h2>Runtime endpoints</h2></div><span class="subtle-tag">SERVER AUTHORIZATION APPLIES</span></div>
-   <div class="endpoint-list"><div><code>GET /health</code><span>Public service health</span></div><div><code>GET /monitor/overview</code><span>Owner-authenticated dashboard snapshot</span></div><div><code>GET /monitor/neural</code><span>Compact owner-authenticated live LIF neurons and synapses</span></div><div><code>GET /runtime/status</code><span>Runtime state, counters and trace</span></div><div><code>POST /runtime/events</code><span>Submit explicit synthetic sensory events</span></div><div><code>POST /runtime/pause</code><span>Pause the continuous runtime</span></div><div><code>POST /runtime/resume</code><span>Resume the continuous runtime</span></div></div>
-  </section>
+        <p class="model-note"><strong>Scientific boundary:</strong> The prenatal view is a deterministic engineering abstraction, not a biological fetal-brain simulator. Maturity and connection values are model parameters, not clinical or biological measurements.</p>
+      </section>
 
-
-  <section class="panel passkey-panel" aria-labelledby="passkey-title">
-          <div class="panel-heading">
-            <div><p class="eyebrow">DEVICE SECURITY</p><h3 id="passkey-title">Passkey on this device</h3></div>
-            <span id="passkey-state" class="subtle-tag">NOT REGISTERED</span>
+      <section id="other-view" class="view-panel page other-view" role="tabpanel" aria-label="Developer tools" hidden>
+        <div class="page-heading"><div><p class="eyebrow">OTHER · ENGINEERING WORKSPACE</p><h1>Developer tools</h1><p class="page-intro">Repository, CI, deployment destinations, local commands and owner-only utilities. The organism runtime remains independent of these tools.</p></div></div>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">SOURCE AND OPERATIONS</p><h2>Project links</h2></div><span class="subtle-tag">EXTERNAL TO THE ORGANISM</span></div>
+          <div class="developer-link-grid">
+            <a class="developer-link-card" href="https://github.com/aakashsiwach/artificial-human" target="_blank" rel="noopener noreferrer"><span class="tool-icon">GH</span><span><b>GitHub repository</b><small>Source, issues and pull requests</small></span><i>↗</i></a>
+            <a class="developer-link-card" href="https://github.com/aakashsiwach/artificial-human/actions" target="_blank" rel="noopener noreferrer"><span class="tool-icon">CI</span><span><b>GitHub Actions</b><small>Quality, tests and evaluation artifacts</small></span><i>↗</i></a>
+            <a class="developer-link-card" href="https://artificial-human-control-room.vercel.app" target="_blank" rel="noopener noreferrer"><span class="tool-icon">V</span><span><b>Vercel Control Room</b><small>Static frontend · production URL</small></span><i>↗</i></a>
+            <a class="developer-link-card" href="https://artificial-human-monitor-api.onrender.com" target="_blank" rel="noopener noreferrer"><span class="tool-icon">R</span><span><b>Render API</b><small>Protected backend service</small></span><i>↗</i></a>
+            <a class="developer-link-card" href="https://artificial-human-monitor-api.onrender.com/health" target="_blank" rel="noopener noreferrer"><span class="tool-icon">♥</span><span><b>API health check</b><small>Public service health</small></span><i>↗</i></a>
+            <a class="developer-link-card" href="https://dashboard.render.com/web/srv-dc37evbrjlhs73f1sgv0" target="_blank" rel="noopener noreferrer"><span class="tool-icon">⚙</span><span><b>Render service settings</b><small>Build, deploy and environment settings</small></span><i>↗</i></a>
           </div>
-          <p class="camera-note">Add a passkey after signing in with your password. Supported devices can verify with Face ID, Touch ID, Windows Hello, Android biometrics, or a device PIN.</p>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">PRODUCTION DELIVERY</p><h2>Main-branch CI / CD</h2></div><span class="subtle-tag">TARGET BRANCH · MAIN</span></div>
+          <div class="delivery-flow">
+            <div class="delivery-step"><span>01</span><b>Commit to main</b><small>Pull request or direct push</small></div><div class="delivery-arrow">→</div>
+            <div class="delivery-step"><span>02</span><b>GitHub Actions</b><small>Lint · type check · tests · evals</small></div><div class="delivery-arrow">→</div>
+            <div class="delivery-step"><span>03</span><b>Checks pass</b><small>Production source branch</small></div><div class="delivery-arrow">→</div>
+            <div class="delivery-step"><span>04</span><b>Host deployments</b><small>Render checksPass · Vercel Git integration</small></div>
+          </div>
+          <p class="panel-footnote">The Render Blueprint declares branch <code>main</code> and <code>autoDeployTrigger: checksPass</code>. The live Render service was created manually, so verify its live branch and auto-deploy policy in Render. Vercel should use <code>main</code> as Production Branch and <code>monitor</code> as Root Directory.</p>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">LOCAL DEVELOPMENT</p><h2>Useful commands</h2></div><span class="subtle-tag">RUN FROM REPOSITORY ROOT</span></div>
+          <div class="command-list">
+            <div class="command-row"><code>python -m pip install -e ".[dev]"</code><button class="copy-command" type="button" data-copy='python -m pip install -e ".[dev]"'>COPY</button></div>
+            <div class="command-row"><code>pytest</code><button class="copy-command" type="button" data-copy="pytest">COPY</button></div>
+            <div class="command-row"><code>ruff check .</code><button class="copy-command" type="button" data-copy="ruff check .">COPY</button></div>
+            <div class="command-row"><code>mypy src</code><button class="copy-command" type="button" data-copy="mypy src">COPY</button></div>
+            <div class="command-row"><code>artificial-human simulate --ticks 100</code><button class="copy-command" type="button" data-copy="artificial-human simulate --ticks 100">COPY</button></div>
+            <div class="command-row"><code>artificial-human serve</code><button class="copy-command" type="button" data-copy="artificial-human serve">COPY</button></div>
+          </div>
+          <p id="copy-feedback" class="panel-footnote" aria-live="polite">Commands are copied locally; this page never executes them.</p>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">API SURFACE</p><h2>Runtime endpoints</h2></div><span class="subtle-tag">SERVER AUTHORIZATION APPLIES</span></div>
+          <div class="endpoint-list"><div><code>GET /health</code><span>Public service health</span></div><div><code>GET /monitor/overview</code><span>Owner-authenticated dashboard snapshot</span></div><div><code>GET /monitor/neural</code><span>Compact owner-authenticated live LIF neurons and synapses</span></div><div><code>GET /runtime/status</code><span>Runtime state, counters and trace</span></div><div><code>POST /runtime/events</code><span>Submit explicit synthetic sensory events</span></div><div><code>POST /runtime/pause</code><span>Pause the continuous runtime</span></div><div><code>POST /runtime/resume</code><span>Resume the continuous runtime</span></div></div>
+        </section>
+        <section class="panel" aria-labelledby="passkey-title">
+          <div class="panel-heading"><div><p class="eyebrow">DEVICE SECURITY</p><h3 id="passkey-title">Passkey on this device</h3></div><span id="passkey-state" class="subtle-tag">NOT REGISTERED</span></div>
+          <p class="panel-footnote">Add a passkey after signing in with your password. Supported devices can verify with Face ID, Touch ID, Windows Hello, Android biometrics, or a device PIN.</p>
           <button id="passkey-register" class="secondary-button" type="button">Add this device's passkey</button>
           <p id="passkey-error" class="error-message" role="alert" hidden></p>
         </section>
-  <section class="founder-panel panel" aria-labelledby="founder-title">
-        <div class="panel-heading">
-          <div><p class="eyebrow">PROJECT FOUNDER · IDENTITY CONSTITUTION</p><h2 id="founder-title">Father &amp; creator</h2></div>
-          <span class="subtle-tag">SOURCE-DEFINED</span>
-        </div>
-        <p class="founder-name">Aakash Siwach</p>
-        <p class="founder-role">Human founder · Creator · Project owner</p>
-        <p class="founder-bio">Software engineer and open-source developer working across Java/Spring Boot, Python/FastAPI, React/full-stack systems, banking and payment integrations, healthcare applications, QA automation, and AI developer tools.</p>
-        <div class="founder-links">
-          <a href="https://www.linkedin.com/in/aakashsiwach/" target="_blank" rel="noopener noreferrer">LinkedIn · Aakash Siwach ↗</a>
-          <a href="https://github.com/aakashsiwach" target="_blank" rel="noopener noreferrer">GitHub · @aakashsiwach ↗</a>
-        </div>
-        <p class="founder-projects">Public projects: <a href="https://github.com/aakashsiwach/artificial-human" target="_blank" rel="noopener noreferrer">Artificial Human</a> · <a href="https://github.com/aakashsiwach/taintmap" target="_blank" rel="noopener noreferrer">TaintMap</a> · <a href="https://github.com/aakashsiwach/codeatlas-rag" target="_blank" rel="noopener noreferrer">CodeAtlas</a> · <a href="https://github.com/aakashsiwach/mergeworthy" target="_blank" rel="noopener noreferrer">mergeworthy</a> · <a href="https://github.com/aakashsiwach/testcase-management" target="_blank" rel="noopener noreferrer">Test Case Management</a> · <a href="https://github.com/aakashsiwach/ai-document-analyzer" target="_blank" rel="noopener noreferrer">AI Document Analyzer</a></p>
+        <section class="panel founder-panel" aria-labelledby="founder-title">
+          <div class="panel-heading"><div><p class="eyebrow">PROJECT FOUNDER · IDENTITY CONSTITUTION</p><h2 id="founder-title">Father &amp; creator</h2></div><span class="subtle-tag">SOURCE-DEFINED</span></div>
+          <p class="founder-name">Aakash Siwach</p>
+          <p class="founder-role">Human founder · Creator · Project owner</p>
+          <p class="founder-bio">Software engineer and open-source developer working across Java/Spring Boot, Python/FastAPI, React/full-stack systems, banking and payment integrations, healthcare applications, QA automation, and AI developer tools.</p>
+          <div class="founder-links">
+            <a href="https://www.linkedin.com/in/aakashsiwach/" target="_blank" rel="noopener noreferrer">LinkedIn · Aakash Siwach ↗</a>
+            <a href="https://github.com/aakashsiwach" target="_blank" rel="noopener noreferrer">GitHub · @aakashsiwach ↗</a>
+          </div>
+          <p class="founder-projects">Public projects: <a href="https://github.com/aakashsiwach/artificial-human" target="_blank" rel="noopener noreferrer">Artificial Human</a> · <a href="https://github.com/aakashsiwach/taintmap" target="_blank" rel="noopener noreferrer">TaintMap</a> · <a href="https://github.com/aakashsiwach/codeatlas-rag" target="_blank" rel="noopener noreferrer">CodeAtlas</a> · <a href="https://github.com/aakashsiwach/mergeworthy" target="_blank" rel="noopener noreferrer">mergeworthy</a> · <a href="https://github.com/aakashsiwach/testcase-management" target="_blank" rel="noopener noreferrer">Test Case Management</a> · <a href="https://github.com/aakashsiwach/ai-document-analyzer" target="_blank" rel="noopener noreferrer">AI Document Analyzer</a></p>
+        </section>
       </section>
- </section>
-</main>
-    <footer><span>ARTIFICIAL HUMAN · FOUNDED BY AAKASH SIWACH (FATHER)</span><span>SESSION-SECURED <b>·</b> CAMERA OPT-IN</span></footer>
+    </main>
   </div>
+</div>
+
+<section id="camera-panel" class="camera-window" role="dialog" aria-labelledby="camera-title" hidden>
+  <div id="camera-drag-handle" class="camera-bar" title="Drag to move">
+    <span class="camera-live-dot" aria-hidden="true"></span>
+    <h3 id="camera-title" class="sr-only">Live camera</h3>
+    <span id="camera-state" class="camera-state">CAMERA OFF</span>
+    <div class="camera-bar-actions">
+      <button id="camera-capture-button" class="camera-icon" type="button" disabled aria-label="Capture local snapshot" title="Capture local snapshot"><svg><use href="#i-shutter"/></svg></button>
+      <button id="camera-stop" class="camera-icon" type="button" disabled aria-label="Stop camera" title="Stop camera"><svg><use href="#i-stop"/></svg></button>
+      <button id="camera-close" class="camera-icon" type="button" aria-label="Close camera window" title="Close (stops the camera)"><svg><use href="#i-close"/></svg></button>
+    </div>
+  </div>
+  <div class="camera-stage">
+    <video id="camera-preview" autoplay muted playsinline aria-label="Local camera preview" hidden></video>
+    <img id="camera-capture" class="camera-snapshot" alt="Local camera snapshot preview" hidden>
+    <div id="camera-placeholder" class="camera-placeholder">
+      <span>Camera is off</span>
+      <button id="camera-start" class="primary-button" type="button">Enable camera</button>
+    </div>
+  </div>
+  <p id="camera-error" class="camera-message" role="alert" hidden></p>
+  <details class="identity-enrollment"><summary>Owner identity settings</summary><div class="identity-enrollment-body" aria-labelledby="identity-enrollment-title">
+    <h4 id="identity-enrollment-title">Teach your identity (text only)</h4>
+    <p class="camera-note">After capturing a local snapshot, you can explicitly assert your own identity. Only the name and description you type are sent to the private API; the image is never sent or stored.</p>
+    <label for="identity-name">Your name</label>
+    <input id="identity-name" type="text" maxlength="120" autocomplete="name" placeholder="Name to remember">
+    <label for="identity-description">Optional description</label>
+    <textarea id="identity-description" rows="2" maxlength="2000" placeholder="A description you write yourself"></textarea>
+    <label class="consent-check"><input id="identity-assertion" type="checkbox"> This is me. I am the signed-in owner and I confirm this identity information.</label>
+    <label class="consent-check"><input id="identity-consent" type="checkbox"> I consent to storing only this text as volatile owner memory. Camera frames are not uploaded or retained.</label>
+    <button id="identity-enroll" class="secondary-button" type="button" disabled>Save my owner-asserted identity</button>
+    <p id="identity-enrollment-state" class="camera-note" role="status" aria-live="polite"></p>
+    <div id="identity-enrollment-list" class="identity-enrollment-list"></div>
+  </div></details>
+</section>
+
+<div id="login-scrim" class="login-scrim" hidden></div>
+<section id="login-panel" class="login-overlay" aria-labelledby="login-title" role="dialog" aria-modal="true" hidden>
+  <div class="login-heading">
+    <div><p class="eyebrow">PRIVATE OWNER ACCESS</p><h2 id="login-title">Welcome back, Father</h2></div>
+    <button id="login-close" class="icon-button" type="button" aria-label="Close sign in"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <p class="login-intro">Sign in to your Artificial Human Control Room. This device can remember a passkey protected by your device's biometrics or PIN.</p>
+  <form id="login-form" class="login-form">
+    <label>Username
+      <input id="login-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Your owner username" required>
+    </label>
+    <label>Password
+      <input id="login-password" type="password" autocomplete="current-password" placeholder="Your private password" required>
+    </label>
+    <div class="login-actions">
+      <button class="primary-button" type="submit">Sign in securely</button>
+      <button id="passkey-login" class="secondary-button" type="button" hidden>Use passkey / biometrics</button>
+    </div>
+    <p class="login-foot">Password fallback is protected with PBKDF2 on the server. Passkey verification uses your device's platform authenticator; biometric data never leaves your device.</p>
+  </form>
+  <p id="connection-error" class="error-message" role="alert" hidden></p>
+</section>
 </body>
 </html>

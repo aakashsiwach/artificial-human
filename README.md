@@ -18,7 +18,7 @@ The goal is not to wrap a language model around a database and call it a brain. 
 | Surface | URL | What it is |
 | --- | --- | --- |
 | Project website | [aakashsiwach.github.io/artificial-human](https://aakashsiwach.github.io/artificial-human/) | Public project overview, architecture, implementation status, deployment links, and documentation index |
-| Control Room (Vercel) | [artificial-human-control-room.vercel.app](https://artificial-human-control-room.vercel.app) | Owner-authenticated Control Room with a rotatable anatomy-inspired 3D brain, live LIF neuron/synapse overlay, learning metrics, and explicit active/partial/dormant implementation status |
+| Control Room (Vercel) | [artificial-human-control-room.vercel.app](https://artificial-human-control-room.vercel.app) | Owner-authenticated, chat-first Control Room: private conversation with a local-only live-camera window, live LIF neuron/synapse view, learning metrics, and explicit active/partial/dormant implementation status |
 | Backend API (Render) | [artificial-human-monitor-api.onrender.com](https://artificial-human-monitor-api.onrender.com) | FastAPI service used by the Control Room |
 | API health | [artificial-human-monitor-api.onrender.com/health](https://artificial-human-monitor-api.onrender.com/health) | Render health-check endpoint |
 
@@ -319,11 +319,12 @@ See the [development roadmap](docs/ROADMAP.md) and [research charter](docs/RESEA
 
 Licensed under **Apache-2.0**. See [LICENSE](LICENSE).
 
-## Brain-first Control Room
+## Chat-first Control Room
 
-The Control Room opens on an interactive neural workbench. The browser receives compact, authenticated LIF telemetry through /monitor/neural while the owner session is active; it never sends synthetic training events merely to animate the visualisation:
+The Control Room is laid out like a familiar chat assistant: a sidebar (New chat, Chat, Neural network, Developing, Other, sign out) and a central conversation. Signed out, the page shows a welcome screen and an owner sign-in button. The browser polls compact, authenticated LIF telemetry through /monitor/neural only while the Neural network or Developing view is open; it never sends synthetic training events merely to animate the visualisation:
 
-- **Brain** — the same movable anatomy-inspired 3D surface appears on the public landing page and after owner sign-in. The signed-in view overlays the actual source-defined LIF network: 12 live neuron states, their current synaptic connections/weights/polarities, recent spikes, changed synaptic weights, experience count, episodic-memory and working-memory counts, action-learning updates, simulation time and the latest sensory/action outcome. Drag to rotate, scroll or use the slider to zoom, choose lateral/frontal/posterior/superior camera views, inspect each neuron's membrane/spike state and each synapse's current weight/delta/polarity/delay, and toggle connection/neuron overlays. The geometry is procedural and anatomical-inspired; it is not a scan, atlas mesh, biological connectome, or claim that the named cortical regions are implemented.
+- **Chat** — private conversation with the optional language adapter. Enter sends, Shift+Enter adds a line, and a reload restores the volatile working-memory session. The composer's **Live camera** button opens a small draggable picture-in-picture window in the corner and starts the camera in one step; frames stay in the browser tab and are never sent to the API, the language model or the organism. Closing the window or signing out stops the camera.
+- **Neural network** — the actual source-defined 12-unit LIF network: live neuron states, synaptic connections/weights/polarities, recent spikes, changed weights, experience, episodic-memory and working-memory counts, action-learning updates, simulation time and the latest sensory/action outcome. Click a neuron or connection (or use the lists) to inspect it. Node positions are display choices, not anatomical localisation.
 - **Developing** — shows a read-only activity stream derived from runtime counters, source-verified active/partial/dormant module status, and the existing developmental simulator snapshot. The moving stream visualises observed state; it does not show code being rewritten.
 - **Other** — developer tools, repository and CI links, Render/Vercel targets, local commands, API references, and owner-only operator utilities.
 

@@ -11,6 +11,7 @@
   const passkeyState = byId("passkey-state");
   const passkeyError = byId("passkey-error");
   const errorBox = byId("connection-error");
+  const notice = byId("app-notice");
   const dashboard = byId("dashboard");
   const statePill = byId("connection-state");
   const refreshButton = byId("refresh-button");
@@ -28,9 +29,11 @@
   const micToggle = byId("mic-toggle");
   const cameraToggle = byId("camera-toggle");
   const cameraPanel = byId("camera-panel");
+  const cameraHandle = byId("camera-drag-handle");
   const cameraStart = byId("camera-start");
   const cameraCaptureButton = byId("camera-capture-button");
   const cameraStop = byId("camera-stop");
+  const cameraClose = byId("camera-close");
   const cameraVideo = byId("camera-preview");
   const cameraCapture = byId("camera-capture");
   const cameraPlaceholder = byId("camera-placeholder");
@@ -45,13 +48,14 @@
   const identityEnrollmentList = byId("identity-enrollment-list");
 
   const apiBase = "/api";
+  const WELCOME = "Welcome back, Aakash. I’m here. What would you like to talk about?";
   let providerReady = false;
   let activeSession = false;
+  let requestInFlight = false;
   let cameraStream = null;
   let capturedImageUrl = null;
   let speechRecognition = null;
   let voiceMode = false;
-  let passkeyIsRegistered = false;
   const SESSION_STORAGE_KEY = "ah-control-room-session-v1";
   const newSessionId = () => "control-room-" + (window.crypto?.randomUUID?.()
     || (Date.now() + "-" + Math.random().toString(16).slice(2)));
@@ -76,28 +80,23 @@
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  const showMessage = (node, message) => {
+    node.hidden = !message;
+    node.textContent = message || "";
+  };
   const setConnection = (state, label) => {
     statePill.className = "state-pill " + state;
     statePill.lastChild.textContent = label;
   };
-  const setError = (message) => {
-    errorBox.hidden = !message;
-    errorBox.textContent = message || "";
-  };
-  const setPasskeyError = (message) => {
-    passkeyError.hidden = !message;
-    passkeyError.textContent = message || "";
-  };
-  const setCameraError = (message) => {
-    cameraError.hidden = !message;
-    cameraError.textContent = message || "";
-  };
+  // Login-dialog errors stay in the dialog; runtime/session notices are shown in the page.
+  const setError = (message) => showMessage(errorBox, message);
+  const setNotice = (message) => showMessage(notice, message);
+  const setPasskeyError = (message) => showMessage(passkeyError, message);
+  const setCameraError = (message) => showMessage(cameraError, message);
+  const setChatError = (message) => showMessage(chatError, message);
   const apiFetch = (path, options = {}) => fetch(apiBase + path, {
     ...options,
-    headers: {
-      "Accept": "application/json",
-      ...(options.headers || {})
-    },
+    headers: {"Accept": "application/json", ...(options.headers || {})},
     cache: "no-store",
     credentials: "same-origin",
     redirect: "error"
@@ -106,6 +105,7 @@
     try { return await response.json(); } catch { return {}; }
   };
 
+  // ------------------------------------------------------------ dashboard data
   const appendBar = (parent, label, value, meta, tone) => {
     const row = safeNode("div", tone === "blue" ? "proj-row" : "pop-row");
     row.append(safeNode("span", tone === "blue" ? "proj-name" : "pop-name", label));
@@ -114,13 +114,16 @@
     fill.style.width = Math.max(0, Math.min(100, value * 100)) + "%";
     track.append(fill);
     row.append(track);
-    row.append(safeNode(
-      "span",
-      tone === "blue" ? "proj-value" : "bar-value",
-      (value * 100).toFixed(1) + "%"
-    ));
+    row.append(safeNode("span", tone === "blue" ? "proj-value" : "bar-value", (value * 100).toFixed(1) + "%"));
     if (meta) row.append(safeNode("span", "pop-meta", meta));
     parent.append(row);
+  };
+  const appendTile = (parent, name, state) => {
+    const tile = safeNode("article", "system-tile");
+    tile.append(safeNode("div", "system-name", name));
+    if (state !== undefined) tile.append(safeNode("div", "system-state", state));
+    parent.append(tile);
+    return tile;
   };
 
   const render = (payload) => {
@@ -142,7 +145,6 @@
       appendBar(populations, pretty(item.identifier), Number(item.maturity || 0),
         "activity " + (Number(item.activity || 0) * 100).toFixed(1) + "% · " + item.capacity_units + " abstract units");
     });
-
     const projections = byId("projection-list");
     projections.replaceChildren();
     snap.projections.forEach((item) => {
@@ -152,47 +154,28 @@
 
     const systems = byId("systems-grid");
     systems.replaceChildren();
-    Object.entries(payload.cognitive_systems || {}).forEach(([name, state]) => {
-      const tile = safeNode("article", "system-tile");
-      tile.append(safeNode("div", "system-name", pretty(name)));
-      tile.append(safeNode("div", "system-state", pretty(state)));
-      systems.append(tile);
-    });
+    Object.entries(payload.cognitive_systems || {}).forEach(([name, state]) => appendTile(systems, pretty(name), pretty(state)));
     const dynamics = payload.organism?.neural_dynamics;
     if (dynamics && Array.isArray(dynamics.populations)) {
-      const summary = safeNode("article", "system-tile");
-      summary.append(safeNode("div", "system-name", "recurrent activity"));
-      summary.append(safeNode(
-        "div",
-        "system-state",
+      appendTile(systems, "recurrent activity",
         Number(dynamics.inputs_processed || 0).toLocaleString() + " inputs · "
           + Number(dynamics.integration_steps || 0).toLocaleString() + " updates · "
-          + dynamics.active_population_count + "/" + dynamics.population_count + " active"
-      ));
-      systems.append(summary);
+          + dynamics.active_population_count + "/" + dynamics.population_count + " active");
       dynamics.populations.forEach((population) => {
-        const tile = safeNode("article", "system-tile");
-        tile.append(safeNode("div", "system-name", "activity · " + pretty(population.identifier)));
+        const activity = Number(population.activity || 0);
+        const tile = appendTile(systems, "activity · " + pretty(population.identifier));
         const track = safeNode("div", "bar-track");
         const fill = safeNode("div", "bar-fill");
-        fill.style.width = Math.max(0, Math.min(100, Number(population.activity || 0) * 100)) + "%";
+        fill.style.width = Math.max(0, Math.min(100, activity * 100)) + "%";
         track.append(fill);
-        tile.append(track);
-        tile.append(safeNode("div", "system-state", (Number(population.activity || 0) * 100).toFixed(1) + "%"));
-        systems.append(tile);
+        tile.append(track, safeNode("div", "system-state", (activity * 100).toFixed(1) + "%"));
       });
     }
     const associations = payload.organism?.associative_memory;
     if (associations) {
-      const tile = safeNode("article", "system-tile");
-      tile.append(safeNode("div", "system-name", "associative memory"));
-      tile.append(safeNode(
-        "div",
-        "system-state",
+      appendTile(systems, "associative memory",
         Number(associations.association_count || 0).toLocaleString() + " links · "
-          + Number(associations.coactivations || 0).toLocaleString() + " co-activations"
-      ));
-      systems.append(tile);
+          + Number(associations.coactivations || 0).toLocaleString() + " co-activations");
     }
     const runtime = payload.organism?.runtime || {};
     [
@@ -200,21 +183,20 @@
       ["storage mode", runtime.storage_mode || "unknown"],
       ["external database", runtime.external_database_connected === false ? "not connected" : "status unavailable"],
       ["restart retention", runtime.personal_experience_persists_restart === false ? "volatile · resets on restart" : "status unavailable"]
-    ].forEach(([name, state]) => {
-      const tile = safeNode("article", "system-tile");
-      tile.append(safeNode("div", "system-name", name));
-      tile.append(safeNode("div", "system-state", pretty(state)));
-      systems.append(tile);
-    });
+    ].forEach(([name, state]) => appendTile(systems, name, pretty(state)));
     byId("last-updated").textContent = "UPDATED " + new Date(payload.observed_at || Date.now()).toLocaleString();
-    dashboard.hidden = false;
-    renderIdentityEnrollments().catch((error) => { identityEnrollmentState.textContent = error instanceof Error ? error.message : "Unable to load identity memories."; });
     setConnection("connected", " CONNECTED");
-    refreshButton.disabled = false;
     window.dispatchEvent(new CustomEvent("organism:overview", {detail: payload}));
     window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
   };
 
+  // ------------------------------------------------------------------- chat
+  const syncComposer = () => {
+    const ready = providerReady && activeSession;
+    chatInput.disabled = !ready;
+    sendChat.disabled = !ready || requestInFlight || !chatInput.value.trim();
+    clearChat.disabled = !ready;
+  };
   const setProviderState = (status) => {
     providerReady = Boolean(status?.configured);
     const missingRemoteKey = !providerReady
@@ -222,28 +204,36 @@
       && /^https:\/\//.test(String(status?.base_url || ""))
       && status?.authentication_configured === false;
     providerState.textContent = providerReady
-      ? "MODEL READY · " + String(status.model || "CONFIGURED")
+      ? String(status.model || "MODEL READY")
       : missingRemoteKey ? "PROVIDER KEY REQUIRED" : "MODEL NOT CONFIGURED";
-    providerNote.textContent = providerReady
-      ? "The cognitive cycle is ready to receive messages. Replies are generated by the configured language model and coordinated by Artificial Human's software cognitive systems."
-      : missingRemoteKey
-        ? "The model endpoint is selected, but its private API key is missing. Add ARTIFICIAL_HUMAN_LLM_API_KEY in Render's Environment settings. Never enter provider keys here."
-        : "The API is connected, but no reasoning model is configured yet. Add an OpenAI-compatible provider on the private Render service to enable conversation.";
-    chatInput.disabled = !providerReady;
-    sendChat.disabled = !providerReady;
-    clearChat.disabled = !providerReady;
+    showMessage(providerNote, providerReady ? "" : missingRemoteKey
+      ? "The model endpoint is selected, but its private API key is missing. Add ARTIFICIAL_HUMAN_LLM_API_KEY in Render's Environment settings. Never enter provider keys here."
+      : "The API is connected, but no reasoning model is configured yet. Add an OpenAI-compatible provider on the private Render service to enable conversation.");
+    syncComposer();
   };
+  const resizeComposer = () => {
+    chatInput.style.height = "auto";
+    chatInput.style.height = Math.min(chatInput.scrollHeight, 220) + "px";
+  };
+  const resetChatLog = (text = WELCOME) => chatLog.replaceChildren(safeNode("div", "chat-empty", text));
   const appendMessage = (role, message) => {
+    chatLog.querySelector(".chat-empty")?.remove();
     const bubble = safeNode("article", "chat-message " + role);
-    const label = role === "user" ? "YOU" : role === "context" ? "RESTORED CONTEXT" : "ARTIFICIAL HUMAN";
-    bubble.append(safeNode("span", "chat-role", label));
-    bubble.append(safeNode("p", "chat-content", message));
+    const label = role === "user" ? "You" : role === "context" ? "Restored context" : "Artificial Human";
+    if (role !== "user") bubble.append(safeNode("span", "chat-avatar", role === "context" ? "↺" : "AH"));
+    const body = safeNode("div", "chat-body");
+    body.append(safeNode("span", "chat-role", label), safeNode("p", "chat-content", message));
+    bubble.append(body);
     chatLog.append(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
+    return bubble;
   };
-  const setChatError = (message) => {
-    chatError.hidden = !message;
-    chatError.textContent = message || "";
+  const appendTyping = () => {
+    const bubble = appendMessage("assistant", "");
+    bubble.classList.add("is-typing");
+    bubble.querySelector(".chat-content").replaceChildren(safeNode("i"), safeNode("i"), safeNode("i"));
+    bubble.querySelector(".chat-content").setAttribute("aria-label", "Artificial Human is thinking");
+    return bubble;
   };
   const loadProviderStatus = async () => {
     try {
@@ -251,20 +241,17 @@
       if (!response.ok) throw new Error("Could not inspect reasoning-provider status (HTTP " + response.status + ").");
       setProviderState(await responsePayload(response));
     } catch (error) {
-      providerReady = false;
-      setProviderState({configured:false});
+      setProviderState({configured: false});
       providerState.textContent = "CHAT STATUS UNAVAILABLE";
       setChatError(error instanceof Error ? error.message : "Unable to check model status.");
     }
   };
-
   const restoreConversation = async () => {
     try {
       const response = await apiFetch("/brain/sessions/" + encodeURIComponent(sessionId));
       const payload = await responsePayload(response);
       if (!response.ok || !payload.session_found) return;
-      chatLog.replaceChildren();
-      appendMessage("assistant", "Welcome back, Aakash. I’m here. What would you like to talk about?");
+      resetChatLog();
       if (payload.checkpoint) appendMessage("context", "Earlier conversation checkpoint:\n" + payload.checkpoint);
       (payload.turns || []).forEach((turn) => {
         if (turn && (turn.role === "user" || turn.role === "assistant") && typeof turn.content === "string") {
@@ -273,29 +260,129 @@
       });
     } catch { /* continuity is best-effort */ }
   };
+
+  chatInput.addEventListener("input", () => { resizeComposer(); syncComposer(); });
+  chatInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      if (!sendChat.disabled) chatForm.requestSubmit();
+    }
+  });
+  chatForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = chatInput.value.trim();
+    if (!message || !providerReady || !activeSession || requestInFlight) return;
+    chatInput.value = "";
+    resizeComposer();
+    setChatError("");
+    appendMessage("user", message);
+    requestInFlight = true;
+    syncComposer();
+    const typing = appendTyping();
+    try {
+      const response = await apiFetch("/brain/respond", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({message, mode: "assistant", session_id: sessionId})
+      });
+      const payload = await responsePayload(response);
+      if (!response.ok) {
+        if (response.status === 401) showSignedOut("Your session expired. Sign in again.");
+        if (response.status === 503) setProviderState({configured: false});
+        throw new Error(payload.detail || "Conversation request failed (HTTP " + response.status + ").");
+      }
+      typing.remove();
+      appendMessage("assistant", payload.answer || "The model returned an empty response.");
+      if (voiceMode && payload.answer && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(payload.answer));
+      }
+      if (payload.model) providerState.textContent = String(payload.model);
+    } catch (error) {
+      typing.remove();
+      setChatError(error instanceof Error ? error.message : "Unable to send this message.");
+    } finally {
+      requestInFlight = false;
+      syncComposer();
+      if (!chatInput.disabled) chatInput.focus();
+    }
+  });
+
+  clearChat.addEventListener("click", async () => {
+    if (!activeSession || !providerReady) return;
+    try {
+      const response = await apiFetch("/brain/sessions/" + encodeURIComponent(sessionId), {method: "DELETE"});
+      if (!response.ok) throw new Error("Could not clear the working-memory session.");
+      sessionId = newSessionId();
+      saveSessionId();
+      resetChatLog("New conversation. What would you like to talk about?");
+      setChatError("");
+      window.dispatchEvent(new CustomEvent("organism:new-chat"));
+      chatInput.focus();
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "Unable to clear the session.");
+    }
+  });
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    speechRecognition = new SpeechRecognition();
+    speechRecognition.lang = "en-US";
+    speechRecognition.interimResults = true;
+    speechRecognition.continuous = false;
+    const setListening = (listening) => {
+      micToggle.classList.toggle("is-listening", listening);
+      micToggle.setAttribute("aria-pressed", String(listening));
+      micToggle.title = listening ? "Listening… click to stop" : "Speak to Artificial Human";
+    };
+    speechRecognition.onstart = () => { voiceMode = true; setListening(true); };
+    speechRecognition.onresult = (event) => {
+      chatInput.value = Array.from(event.results).map((result) => result[0]?.transcript || "").join(" ").trim();
+      resizeComposer();
+      syncComposer();
+      const last = event.results[event.results.length - 1];
+      if (last?.isFinal && chatInput.value.trim()) chatForm.requestSubmit();
+    };
+    speechRecognition.onerror = () => { voiceMode = false; };
+    speechRecognition.onend = () => setListening(false);
+    micToggle.addEventListener("click", () => {
+      if (!activeSession || !providerReady) return;
+      if (micToggle.getAttribute("aria-pressed") === "true") speechRecognition.stop();
+      else speechRecognition.start();
+    });
+  } else {
+    micToggle.disabled = true;
+    micToggle.title = "Voice input is not supported in this browser.";
+  }
+
+  // ------------------------------------------------------------ sessions
   const startAuthenticatedSession = async () => {
     activeSession = true;
     loginPanel.hidden = true;
     dashboard.hidden = false;
     logoutButton.hidden = false;
     setError("");
+    setNotice("");
     setConnection("connected", " CONNECTED");
+    syncComposer();
     await restoreConversation();
     await refresh(true);
   };
   const showSignedOut = (message = "") => {
     activeSession = false;
+    providerReady = false;
     window.dispatchEvent(new CustomEvent("organism:signed-out"));
     dashboard.hidden = true;
     loginPanel.hidden = true;
     logoutButton.hidden = true;
-    providerReady = false;
-    chatInput.disabled = true;
-    sendChat.disabled = true;
-    clearChat.disabled = true;
-    stopCamera();
+    syncComposer();
+    closeCamera();
     setConnection("idle", " SIGN IN");
-    setError(message);
+    setNotice(message);
+  };
+  const setPasskeyRegistered = (registered) => {
+    passkeyLogin.hidden = !registered;
+    passkeyState.textContent = registered ? "PASSKEY READY" : "NOT REGISTERED";
   };
   const inspectSession = async () => {
     try {
@@ -305,9 +392,7 @@
         showSignedOut(payload.detail || "The sign-in service is not configured yet.");
         return;
       }
-      passkeyIsRegistered = Boolean(payload.passkey_registered);
-      passkeyLogin.hidden = !passkeyIsRegistered;
-      passkeyState.textContent = passkeyIsRegistered ? "PASSKEY READY" : "NOT REGISTERED";
+      setPasskeyRegistered(Boolean(payload.passkey_registered));
       if (payload.authenticated) {
         usernameInput.value = payload.username || "";
         await startAuthenticatedSession();
@@ -331,15 +416,13 @@
     try {
       const response = await apiFetch("/auth/password", {
         method: "POST",
-        headers: {"Content-Type":"application/json"},
+        headers: {"Content-Type": "application/json"},
         body: JSON.stringify({username, password})
       });
       const payload = await responsePayload(response);
       if (!response.ok) throw new Error(payload.detail || "Sign-in failed (HTTP " + response.status + ").");
       passwordInput.value = "";
-      passkeyIsRegistered = Boolean(payload.passkey_registered);
-      passkeyLogin.hidden = !passkeyIsRegistered;
-      passkeyState.textContent = passkeyIsRegistered ? "PASSKEY READY" : "NOT REGISTERED";
+      setPasskeyRegistered(Boolean(payload.passkey_registered));
       await startAuthenticatedSession();
     } catch (error) {
       setError(error instanceof Error ? error.message : "Unable to sign in.");
@@ -350,36 +433,27 @@
 
   const base64UrlToBytes = (value) => {
     const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
-    const binary = atob(padded);
-    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
   };
   const bytesToBase64Url = (value) => {
-    const bytes = new Uint8Array(value);
     let binary = "";
-    bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+    new Uint8Array(value).forEach((byte) => { binary += String.fromCharCode(byte); });
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
   };
   const toBrowserCreationOptions = (options) => ({
     ...options,
     challenge: base64UrlToBytes(options.challenge),
     user: {...options.user, id: base64UrlToBytes(options.user.id)},
-    excludeCredentials: (options.excludeCredentials || []).map((item) => ({
-      ...item, id: base64UrlToBytes(item.id)
-    }))
+    excludeCredentials: (options.excludeCredentials || []).map((item) => ({...item, id: base64UrlToBytes(item.id)}))
   });
   const toBrowserRequestOptions = (options) => ({
     ...options,
     challenge: base64UrlToBytes(options.challenge),
-    allowCredentials: (options.allowCredentials || []).map((item) => ({
-      ...item, id: base64UrlToBytes(item.id)
-    }))
+    allowCredentials: (options.allowCredentials || []).map((item) => ({...item, id: base64UrlToBytes(item.id)}))
   });
   const credentialToJson = (credential) => {
     const response = {};
-    [
-      "attestationObject", "authenticatorData", "clientDataJSON",
-      "signature", "userHandle"
-    ].forEach((field) => {
+    ["attestationObject", "authenticatorData", "clientDataJSON", "signature", "userHandle"].forEach((field) => {
       const value = credential.response[field];
       if (value instanceof ArrayBuffer) response[field] = bytesToBase64Url(value);
       else if (value !== undefined && value !== null) response[field] = value;
@@ -404,15 +478,15 @@
       if (!window.PublicKeyCredential || !navigator.credentials) {
         throw new Error("This browser does not support passkeys. Use your password instead.");
       }
-      const optionsResponse = await apiFetch("/auth/passkey/options", {method:"POST"});
+      const optionsResponse = await apiFetch("/auth/passkey/options", {method: "POST"});
       const options = await responsePayload(optionsResponse);
       if (!optionsResponse.ok) throw new Error(options.detail || "Passkey sign-in is unavailable.");
-      const credential = await navigator.credentials.get({publicKey:toBrowserRequestOptions(options)});
+      const credential = await navigator.credentials.get({publicKey: toBrowserRequestOptions(options)});
       if (!credential) throw new Error("No passkey response was returned.");
       const verifyResponse = await apiFetch("/auth/passkey/verify", {
-        method:"POST",
-        headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({credential:credentialToJson(credential)})
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({credential: credentialToJson(credential)})
       });
       const payload = await responsePayload(verifyResponse);
       if (!verifyResponse.ok) throw new Error(payload.detail || "Passkey verification failed.");
@@ -431,21 +505,19 @@
       if (!window.PublicKeyCredential || !navigator.credentials) {
         throw new Error("This browser does not support passkeys. Password sign-in remains available.");
       }
-      const optionsResponse = await apiFetch("/auth/passkey/register/options", {method:"POST"});
+      const optionsResponse = await apiFetch("/auth/passkey/register/options", {method: "POST"});
       const options = await responsePayload(optionsResponse);
       if (!optionsResponse.ok) throw new Error(options.detail || "Could not prepare passkey registration.");
-      const credential = await navigator.credentials.create({publicKey:toBrowserCreationOptions(options)});
+      const credential = await navigator.credentials.create({publicKey: toBrowserCreationOptions(options)});
       if (!credential) throw new Error("No passkey was created.");
       const verifyResponse = await apiFetch("/auth/passkey/register/verify", {
-        method:"POST",
-        headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({credential:credentialToJson(credential)})
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({credential: credentialToJson(credential)})
       });
       const payload = await responsePayload(verifyResponse);
       if (!verifyResponse.ok) throw new Error(payload.detail || "Passkey verification failed.");
-      passkeyIsRegistered = true;
-      passkeyLogin.hidden = false;
-      passkeyState.textContent = "PASSKEY READY";
+      setPasskeyRegistered(true);
       passkeyRegister.textContent = "Passkey added on this device";
       setPasskeyError("Passkey registered. Future sign-ins on this browser can use your device authenticator.");
     } catch (error) {
@@ -458,116 +530,21 @@
   logoutButton.addEventListener("click", async () => {
     if (activeSession) {
       try {
-        await apiFetch("/brain/sessions/" + encodeURIComponent(sessionId), {method:"DELETE"});
+        await apiFetch("/brain/sessions/" + encodeURIComponent(sessionId), {method: "DELETE"});
       } catch { /* clear local sign-in even if the service is offline */ }
     }
-    try { await apiFetch("/auth/logout", {method:"POST"}); } catch { /* sign out locally even if offline */ }
+    try { await apiFetch("/auth/logout", {method: "POST"}); } catch { /* sign out locally even if offline */ }
     passwordInput.value = "";
     sessionId = newSessionId();
     saveSessionId();
-    chatLog.replaceChildren(safeNode("div","chat-empty","Sign in to start a private conversation."));
+    resetChatLog();
     setChatError("");
     showSignedOut("You have signed out.");
   });
 
-  chatForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const message = chatInput.value.trim();
-    if (!message || !providerReady || !activeSession) return;
-    chatInput.value = "";
-    setChatError("");
-    appendMessage("user", message);
-    sendChat.disabled = true;
-    const announce = (detail) => window.dispatchEvent(new CustomEvent("organism:thinking", {detail}));
-    announce({phase:"start", message});
-    let thinkingAnnounced = false;
-    try {
-      const response = await apiFetch("/brain/respond", {
-        method: "POST",
-        headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({message, mode:"assistant", session_id:sessionId})
-      });
-      const payload = await responsePayload(response);
-      if (!response.ok) {
-        if (response.status === 401) showSignedOut("Your session expired. Sign in again.");
-        if (response.status === 503) {
-          providerReady = false;
-          setProviderState({configured:false});
-        }
-        throw new Error(payload.detail || "Conversation request failed (HTTP " + response.status + ").");
-      }
-      appendMessage("assistant", payload.answer || "The model returned an empty response.");
-      if (voiceMode && payload.answer && window.speechSynthesis) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(payload.answer)); }
-      providerState.textContent = "CONNECTED · " + String(payload.model || "MODEL");
-      announce({phase:"end", payload});
-      thinkingAnnounced = true;
-    } catch (error) {
-      const text = error instanceof Error ? error.message : "Unable to send this message.";
-      setChatError(text);
-      announce({phase:"error", error:text});
-      thinkingAnnounced = true;
-    } finally {
-      if (!thinkingAnnounced) announce({phase:"error", error:"The request ended without an answer."});
-      sendChat.disabled = !providerReady;
-      chatInput.focus();
-    }
-  });
-
-  clearChat.addEventListener("click", async () => {
-    if (!activeSession || !providerReady) return;
-    try {
-      const response = await apiFetch("/brain/sessions/" + encodeURIComponent(sessionId), {method:"DELETE"});
-      if (!response.ok) throw new Error("Could not clear the working-memory session.");
-      sessionId = newSessionId();
-      saveSessionId();
-      chatLog.replaceChildren(safeNode("div","chat-empty","Session cleared. Start a new conversation."));
-      setChatError("");
-    } catch (error) {
-      setChatError(error instanceof Error ? error.message : "Unable to clear the session.");
-    }
-  });
-
-  if(cameraToggle&&cameraPanel){cameraToggle.addEventListener("click",()=>{cameraPanel.hidden=!cameraPanel.hidden;cameraToggle.setAttribute("aria-expanded",String(!cameraPanel.hidden));if(cameraPanel.hidden&&cameraStream)stopCamera();if(!cameraPanel.hidden)cameraStart.focus();});}
-  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(micToggle){
-    if(SpeechRecognition){
-      speechRecognition=new SpeechRecognition();speechRecognition.lang="en-US";speechRecognition.interimResults=true;speechRecognition.continuous=false;
-      speechRecognition.onstart=()=>{voiceMode=true;micToggle.classList.add("is-listening");micToggle.setAttribute("aria-pressed","true");micToggle.textContent="Listening…";};
-      speechRecognition.onresult=(event)=>{chatInput.value=Array.from(event.results).map((result)=>result[0]?.transcript||"").join(" ").trim();const last=event.results[event.results.length-1];if(last?.isFinal&&chatInput.value.trim())chatForm.requestSubmit();};
-      speechRecognition.onerror=()=>{voiceMode=false;};
-      speechRecognition.onend=()=>{micToggle.classList.remove("is-listening");micToggle.setAttribute("aria-pressed","false");micToggle.textContent="Mic";};
-      micToggle.addEventListener("click",()=>{if(!activeSession||!providerReady)return;if(micToggle.getAttribute("aria-pressed")==="true")speechRecognition.stop();else speechRecognition.start();});
-    }else{micToggle.disabled=true;micToggle.title="Voice input is not supported in this browser.";}
-  }
-  window.addEventListener("pagehide",()=>{if(speechRecognition)speechRecognition.abort();stopCamera();});
-
-  let refreshInFlight = false;
-  const refresh = async (includeProviderStatus = false) => {
-    if (!activeSession || refreshInFlight) return;
-    refreshInFlight = true;
-    refreshButton.disabled = true;
-    setError("");
-    try {
-      const response = await apiFetch("/monitor/overview?days=" + encodeURIComponent(simulationDay.value) + "&seed=7");
-      const payload = await responsePayload(response);
-      if (!response.ok) {
-        if (response.status === 401) {
-          showSignedOut("Your session expired. Sign in again.");
-          return;
-        }
-        throw new Error(payload.detail || "Monitor API returned HTTP " + response.status + ".");
-      }
-      render(payload);
-      if (includeProviderStatus) await loadProviderStatus();
-    } catch (error) {
-      setConnection("failed", " CONNECTION ISSUE");
-      setError(error instanceof Error ? error.message : "Unable to reach the monitor API.");
-    } finally {
-      refreshInFlight = false;
-      refreshButton.disabled = false;
-    }
-  };
-
+  // -------------------------------------------------------- live camera
+  // Frames stay in this tab: the stream is only attached to a <video>, and the
+  // optional snapshot is an in-memory blob URL. Nothing here sends image data.
   const stopCamera = () => {
     if (cameraStream) {
       cameraStream.getTracks().forEach((track) => track.stop());
@@ -577,13 +554,11 @@
     cameraVideo.srcObject = null;
     cameraVideo.hidden = true;
     cameraPlaceholder.hidden = false;
-    cameraPlaceholder.textContent = "Camera is off";
     cameraCaptureButton.disabled = true;
     cameraStop.disabled = true;
     cameraStart.disabled = false;
     cameraState.textContent = "CAMERA OFF";
-    updateIdentityEnrollEnabled();
-    window.dispatchEvent(new CustomEvent("organism:sense", {detail:{camera:false}}));
+    cameraPanel.classList.remove("is-live");
     if (capturedImageUrl) {
       URL.revokeObjectURL(capturedImageUrl);
       capturedImageUrl = null;
@@ -591,19 +566,20 @@
     cameraCapture.removeAttribute("src");
     cameraCapture.hidden = true;
     setCameraError("");
+    updateIdentityEnrollEnabled();
   };
-  cameraStart.addEventListener("click", async () => {
+  const startCamera = async () => {
     setCameraError("");
+    if (cameraStream) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError("Camera access requires a supported browser and a secure HTTPS page.");
       return;
     }
     cameraStart.disabled = true;
+    cameraState.textContent = "STARTING…";
     try {
-      cameraStream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {facingMode:"user"}
-      });
+      cameraStream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: "user"}});
+      if (cameraPanel.hidden) { stopCamera(); return; }  // closed while the permission prompt was open
       cameraVideo.srcObject = cameraStream;
       cameraVideo.hidden = false;
       cameraPlaceholder.hidden = true;
@@ -611,15 +587,35 @@
       cameraCaptureButton.disabled = false;
       cameraStop.disabled = false;
       cameraState.textContent = "CAMERA ACTIVE · LOCAL ONLY";
+      cameraPanel.classList.add("is-live");
       updateIdentityEnrollEnabled();
-      window.dispatchEvent(new CustomEvent("organism:sense", {detail:{camera:true}}));
     } catch (error) {
       stopCamera();
       setCameraError(error instanceof Error ? error.message : "Camera permission was denied or unavailable.");
     } finally {
       cameraStart.disabled = Boolean(cameraStream);
     }
+  };
+  const openCamera = () => {
+    cameraPanel.hidden = false;
+    cameraToggle.setAttribute("aria-pressed", "true");
+    cameraToggle.classList.add("is-on");
+    keepCameraInView();
+    startCamera();
+  };
+  function closeCamera() {
+    stopCamera();
+    cameraPanel.hidden = true;
+    cameraToggle.setAttribute("aria-pressed", "false");
+    cameraToggle.classList.remove("is-on");
+  }
+  cameraToggle.addEventListener("click", () => {
+    if (cameraPanel.hidden) openCamera();
+    else closeCamera();
   });
+  cameraClose.addEventListener("click", () => { closeCamera(); cameraToggle.focus(); });
+  cameraStart.addEventListener("click", startCamera);
+  cameraStop.addEventListener("click", stopCamera);
   cameraCaptureButton.addEventListener("click", () => {
     if (!cameraStream || !cameraVideo.videoWidth || !cameraVideo.videoHeight) return;
     const canvas = document.createElement("canvas");
@@ -632,6 +628,8 @@
     }
     context.drawImage(cameraVideo, 0, 0, canvas.width, canvas.height);
     canvas.toBlob((blob) => {
+      canvas.width = 0;
+      canvas.height = 0;
       if (!blob) {
         setCameraError("The local camera snapshot could not be created.");
         return;
@@ -643,18 +641,69 @@
       updateIdentityEnrollEnabled();
       setCameraError("Snapshot is only in this tab's memory. It has not been uploaded or stored.");
     }, "image/jpeg", 0.88);
-    canvas.width = 0;
-    canvas.height = 0;
   });
-  cameraStop.addEventListener("click", stopCamera);
 
+  // Draggable corner window. Position is kept in memory only and clamped to the viewport.
+  const EDGE = 12;
+  let cameraOffset = null;   // {left, top} once the user has moved it
+  let drag = null;
+  const clampCamera = (left, top) => {
+    const rect = cameraPanel.getBoundingClientRect();
+    return {
+      left: Math.max(EDGE, Math.min(window.innerWidth - rect.width - EDGE, left)),
+      top: Math.max(EDGE, Math.min(window.innerHeight - rect.height - EDGE, top))
+    };
+  };
+  const placeCamera = (position) => {
+    cameraOffset = clampCamera(position.left, position.top);
+    cameraPanel.style.left = cameraOffset.left + "px";
+    cameraPanel.style.top = cameraOffset.top + "px";
+    cameraPanel.style.right = "auto";
+    cameraPanel.style.bottom = "auto";
+  };
+  function keepCameraInView() {
+    if (cameraOffset && !cameraPanel.hidden) placeCamera(cameraOffset);
+  }
+  cameraHandle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || event.target.closest("button")) return;
+    const rect = cameraPanel.getBoundingClientRect();
+    drag = {pointerId: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top};
+    cameraHandle.setPointerCapture(event.pointerId);
+    cameraPanel.classList.add("is-dragging");
+    event.preventDefault();
+  });
+  cameraHandle.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    placeCamera({left: event.clientX - drag.dx, top: event.clientY - drag.dy});
+  });
+  const endDrag = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag = null;
+    cameraPanel.classList.remove("is-dragging");
+  };
+  cameraHandle.addEventListener("pointerup", endDrag);
+  cameraHandle.addEventListener("pointercancel", endDrag);
+  cameraHandle.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 40 : 12;
+    const moves = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
+    if (!moves[event.key] || event.target !== cameraHandle) return;
+    event.preventDefault();
+    const rect = cameraPanel.getBoundingClientRect();
+    placeCamera({left: rect.left + moves[event.key][0], top: rect.top + moves[event.key][1]});
+  });
+  cameraHandle.tabIndex = 0;
+  cameraHandle.setAttribute("aria-label", "Camera window. Drag, or use arrow keys, to move it.");
+  window.addEventListener("resize", keepCameraInView);
+  new ResizeObserver(keepCameraInView).observe(cameraPanel);
+
+  // --------------------------------------------------- identity enrollment
   const renderIdentityEnrollments = async () => {
     if (!activeSession) return;
     const response = await apiFetch("/identity/enrollment");
     const payload = await responsePayload(response);
     if (!response.ok) throw new Error(payload.detail || "Unable to load identity memories.");
     identityEnrollmentList.replaceChildren();
-    payload.forEach((item) => {
+    (Array.isArray(payload) ? payload : []).forEach((item) => {
       const row = safeNode("div", "identity-enrollment-item");
       row.append(safeNode("span", "", item.content || "Owner-asserted identity"));
       const remove = safeNode("button", "secondary-button", "Delete");
@@ -662,7 +711,7 @@
       remove.addEventListener("click", async () => {
         remove.disabled = true;
         try {
-          const deleted = await apiFetch("/identity/enrollment/" + encodeURIComponent(item.id), {method:"DELETE"});
+          const deleted = await apiFetch("/identity/enrollment/" + encodeURIComponent(item.id), {method: "DELETE"});
           const result = await responsePayload(deleted);
           if (!deleted.ok) throw new Error(result.detail || "Unable to delete identity memory.");
           identityEnrollmentState.textContent = "Identity memory deleted and its consent revoked.";
@@ -676,10 +725,10 @@
       identityEnrollmentList.append(row);
     });
   };
-  const updateIdentityEnrollEnabled = () => {
+  function updateIdentityEnrollEnabled() {
     identityEnroll.disabled = !(activeSession && cameraStream && capturedImageUrl
       && identityName.value.trim() && identityAssertion.checked && identityConsent.checked);
-  };
+  }
   [identityName, identityDescription, identityAssertion, identityConsent].forEach((control) => {
     control.addEventListener("input", updateIdentityEnrollEnabled);
     control.addEventListener("change", updateIdentityEnrollEnabled);
@@ -690,29 +739,67 @@
     identityEnrollmentState.textContent = "Saving only your owner-authored text…";
     try {
       const response = await apiFetch("/identity/enrollment", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({display_name:identityName.value.trim(),
-          description:identityDescription.value.trim(),
-          asserted_identity:identityAssertion.checked, consent_confirmed:identityConsent.checked})
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({display_name: identityName.value.trim(),
+          description: identityDescription.value.trim(),
+          asserted_identity: identityAssertion.checked, consent_confirmed: identityConsent.checked})
       });
       const payload = await responsePayload(response);
       if (!response.ok) throw new Error(payload.detail || "Identity enrollment failed.");
       identityEnrollmentState.textContent = "Saved as an owner assertion. No image was uploaded, processed, or stored.";
-      identityName.value = ""; identityDescription.value = "";
-      identityAssertion.checked = false; identityConsent.checked = false;
+      identityName.value = "";
+      identityDescription.value = "";
+      identityAssertion.checked = false;
+      identityConsent.checked = false;
       await renderIdentityEnrollments();
     } catch (error) {
       identityEnrollmentState.textContent = error instanceof Error ? error.message : "Identity enrollment failed.";
     } finally { updateIdentityEnrollEnabled(); }
   });
 
+  // ------------------------------------------------------------- refresh
+  let refreshInFlight = false;
+  const refresh = async (includeProviderStatus = false) => {
+    if (!activeSession || refreshInFlight) return;
+    refreshInFlight = true;
+    refreshButton.disabled = true;
+    try {
+      const response = await apiFetch("/monitor/overview?days=" + encodeURIComponent(simulationDay.value) + "&seed=7");
+      const payload = await responsePayload(response);
+      if (!response.ok) {
+        if (response.status === 401) {
+          showSignedOut("Your session expired. Sign in again.");
+          return;
+        }
+        throw new Error(payload.detail || "Monitor API returned HTTP " + response.status + ".");
+      }
+      render(payload);
+      setNotice("");
+    } catch (error) {
+      setConnection("failed", " CONNECTION ISSUE");
+      setNotice(error instanceof Error ? error.message : "Unable to reach the monitor API.");
+    } finally {
+      // Chat must not depend on the dashboard snapshot succeeding.
+      if (includeProviderStatus && activeSession) await loadProviderStatus();
+      refreshInFlight = false;
+      refreshButton.disabled = !activeSession;
+      if (activeSession) renderIdentityEnrollments().catch((error) => {
+        identityEnrollmentState.textContent = error instanceof Error ? error.message : "Unable to load identity memories.";
+      });
+    }
+  };
+  refreshButton.addEventListener("click", () => refresh(true));
+  simulationDay.addEventListener("change", () => { if (activeSession) refresh(); });
   simulationDay.addEventListener("input", () => {
     simulationDayValue.textContent = simulationDay.value + " / 280 days";
-    if (activeSession) refresh();
   });
+
+  // Poll the compact read-only LIF snapshot only while a view that shows it is
+  // open, so the free backend is not woken by an idle chat tab.
+  const neuralViewOpen = () => !byId("brain-view").hidden || !byId("developing-view").hidden;
   let neuralRefreshInFlight = false;
   const refreshNeural = async () => {
-    if (!activeSession || neuralRefreshInFlight || document.hidden) return;
+    if (!activeSession || neuralRefreshInFlight || document.hidden || !neuralViewOpen()) return;
     neuralRefreshInFlight = true;
     try {
       const response = await apiFetch("/monitor/neural");
@@ -726,31 +813,23 @@
       }
       window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
       setConnection("connected", " CONNECTED");
-      setError("");
+      setNotice("");
     } catch (error) {
       setConnection("failed", " NEURAL FEED ISSUE");
-      setError(error instanceof Error ? error.message : "Unable to refresh live neural telemetry.");
+      setNotice(error instanceof Error ? error.message : "Unable to refresh live neural telemetry.");
     } finally {
       neuralRefreshInFlight = false;
     }
   };
-
-  refreshButton.addEventListener("click", () => refresh(true));
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && activeSession) refreshNeural();
-  });
-  // Poll only the compact read-only LIF snapshot. The larger overview and
-  // prenatal reference model are loaded on session start/manual refresh only.
-  window.setInterval(() => {
-    if (activeSession && !document.hidden) refreshNeural();
-  }, 1100);
+  window.addEventListener("organism:view", refreshNeural);
+  document.addEventListener("visibilitychange", refreshNeural);
+  window.setInterval(refreshNeural, 1100);
   window.addEventListener("pagehide", () => {
+    if (speechRecognition) speechRecognition.abort();
     stopCamera();
-    providerReady = false;
-    chatInput.disabled = true;
-    sendChat.disabled = true;
-    clearChat.disabled = true;
   });
 
+  resetChatLog();
+  syncComposer();
   inspectSession();
 })();
