@@ -26,6 +26,7 @@ class AccountStore:
         if len(encryption_secret) < 32:
             raise ValueError("Account encryption secret must contain at least 32 characters.")
         self.path = str(path)
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         key = hashlib.sha256(encryption_secret.encode("utf-8")).digest()
         import base64
         self._cipher = Fernet(base64.urlsafe_b64encode(key))
