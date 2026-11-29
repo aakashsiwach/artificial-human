@@ -278,7 +278,7 @@ def _migrate_to_v3(connection: sqlite3.Connection) -> None:
     connection.execute("CREATE INDEX IF NOT EXISTS idx_memory_associations_owner ON memory_associations(owner_id, context_id)")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_memory_associations_target ON memory_associations(to_memory_id)")
 
- Migrations: Final[tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...]] = (
+MIGRATIONS: Final[tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...]] = (
     (1, _migrate_to_v1),
     (2, _migrate_to_v2),
     (3, _migrate_to_v3),
@@ -891,6 +891,104 @@ class MemoryRepository(MemoryStore):
             )
             self._insert_link(connection, link)
         return link
+
+    def associate(
+        self, owner_id: str, memory_id: str, other_memory_id: str, *,
+        relation: AssociationRelation = "related_to", strength: float = 0.5,
+        context_id: str = "global", consent_id: str,
+    ) -> MemoryAssociation:
+        """Create or strengthen a typed, owner- and consent-scoped memory edge."""
+        allowed = {"related_to", "co_retrieved", "caused_by", "part_of", "learned_with"}
+        if relation not in allowed:
+            raise ValueError("unsupported association relation")
+        if memory_id == other_memory_id:
+            raise ValueError("a memory cannot be associated with itself")
+        if not 0.0 <= strength <= 1.0:
+            raise ValueError("association strength must be between 0 and 1")
+        if not context_id.strip() or len(context_id) > 128:
+            raise ValueError("context_id must contain 1-128 characters")
+        now = self._now()
+        with self._connect() as connection:
+            for item in (memory_id, other_memory_id):
+                row = connection.execute(
+                    self._VISIBLE + " AND m.id = ?", (owner_id, item)
+                ).fetchone()
+                if row is None or row["consent_id"] != consent_id:
+                    raise MemoryNotFoundError(item)
+            consent = connection.execute(
+                """SELECT 1 FROM consents WHERE id = ? AND owner_id = ?
+                   AND purpose = 'personal_memory' AND active = 1""",
+                (consent_id, owner_id),
+            ).fetchone()
+            if consent is None:
+                raise ConsentRequiredError("Active personal_memory consent is required")
+            left, right = sorted((memory_id, other_memory_id))
+            existing = connection.execute(
+                """SELECT * FROM memory_associations WHERE owner_id = ?
+                   AND from_memory_id = ? AND to_memory_id = ? AND relation = ?
+                   AND context_id = ?""",
+                (owner_id, left, right, relation, context_id),
+            ).fetchone()
+            if existing is not None:
+                updated_strength = min(1.0, existing["strength"] + strength * (1.0 - existing["strength"]))
+                connection.execute(
+                    "UPDATE memory_associations SET strength = ?, updated_at = ? WHERE id = ?",
+                    (updated_strength, now, existing["id"]),
+                )
+                return MemoryAssociation(
+                    id=existing["id"], owner_id=owner_id, from_memory_id=left,
+                    to_memory_id=right, relation=relation, strength=updated_strength,
+                    context_id=context_id, consent_id=consent_id,
+                    created_at=existing["created_at"], updated_at=now,
+                )
+            item = MemoryAssociation(
+                id=str(uuid4()), owner_id=owner_id, from_memory_id=left,
+                to_memory_id=right, relation=relation, strength=strength,
+                context_id=context_id, consent_id=consent_id,
+                created_at=now, updated_at=now,
+            )
+            connection.execute(
+                """INSERT INTO memory_associations
+                   (id, owner_id, from_memory_id, to_memory_id, relation, strength,
+                    context_id, consent_id, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (item.id, item.owner_id, item.from_memory_id, item.to_memory_id,
+                 item.relation, item.strength, item.context_id, item.consent_id,
+                 item.created_at, item.updated_at),
+            )
+            return item
+
+    def associations(
+        self, owner_id: str, *, memory_id: str | None = None,
+        context_id: str | None = None, limit: int = 500,
+    ) -> builtins.list[MemoryAssociation]:
+        if not 1 <= limit <= 2000:
+            raise ValueError("limit must be between 1 and 2000")
+        query = """SELECT a.* FROM memory_associations a
+            JOIN memories m1 ON m1.id = a.from_memory_id
+            JOIN consents c1 ON c1.id = m1.consent_id AND c1.active = 1
+            JOIN memories m2 ON m2.id = a.to_memory_id
+            JOIN consents c2 ON c2.id = m2.consent_id AND c2.active = 1
+            JOIN consents ca ON ca.id = a.consent_id AND ca.active = 1
+            WHERE a.owner_id = ?"""
+        values: builtins.list[Any] = [owner_id]
+        if memory_id is not None:
+            query += " AND (a.from_memory_id = ? OR a.to_memory_id = ?)"
+            values.extend((memory_id, memory_id))
+        if context_id is not None:
+            query += " AND a.context_id = ?"
+            values.append(context_id)
+        query += " ORDER BY a.strength DESC, a.updated_at DESC LIMIT ?"
+        values.append(limit)
+        with self._connect() as connection:
+            rows = connection.execute(query, values).fetchall()
+        return [MemoryAssociation(
+            id=row["id"], owner_id=row["owner_id"],
+            from_memory_id=row["from_memory_id"], to_memory_id=row["to_memory_id"],
+            relation=row["relation"], strength=row["strength"],
+            context_id=row["context_id"], consent_id=row["consent_id"],
+            created_at=row["created_at"], updated_at=row["updated_at"],
+        ) for row in rows]
 
     def links(self, owner_id: str) -> builtins.list[MemoryLink]:
         """Links whose both endpoints are currently consent-visible."""
