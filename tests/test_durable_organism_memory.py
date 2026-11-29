@@ -4,7 +4,9 @@ from artificial_human.core.models import MemoryKind
 from artificial_human.organism import ArtificialOrganism
 
 
-def test_sqlite_memory_survives_organism_recreation(tmp_path):
+def test_sqlite_memory_survives_organism_recreation(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARTIFICIAL_HUMAN_MEMORY_BACKEND", "sqlite")
+    monkeypatch.delenv("ARTIFICIAL_HUMAN_PUBLIC_DEPLOYMENT", raising=False)
     database = tmp_path / "organism.sqlite3"
     owner_id = "durable-test-owner"
 
@@ -29,7 +31,9 @@ def test_sqlite_memory_survives_organism_recreation(tmp_path):
     assert second.status()["runtime"]["personal_experience_persists_restart"] is True
 
 
-def test_sqlite_memory_is_owner_scoped_after_recreation(tmp_path):
+def test_sqlite_memory_is_owner_scoped_after_recreation(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARTIFICIAL_HUMAN_MEMORY_BACKEND", "sqlite")
+    monkeypatch.delenv("ARTIFICIAL_HUMAN_PUBLIC_DEPLOYMENT", raising=False)
     database = tmp_path / "isolated.sqlite3"
     first = ArtificialOrganism(owner_id="owner-a", database_path=database)
     consent = first.memory.grant_consent("owner-a", "personal_memory")
