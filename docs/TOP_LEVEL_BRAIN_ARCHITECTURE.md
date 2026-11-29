@@ -11,10 +11,12 @@
 - Modality-to-network routing for vision, audition, touch, proprioception, interoception, memory, sleep and language.
 - Bounded activity history, event counters, uncertainty metadata, and a reset operation.
 - Per-cycle network routing is returned in the organism tick result and included in its snapshot.
+- Typed inter-network messages connect active candidate networks through an explicit, bounded routing graph.
+- A smoothed, bounded global modulation controller tracks reward-prediction error, surprise, uncertainty and salience; its learning gate modulates action-policy updates and its attention gain modulates sensory salience.
 
 ## Important interpretation
 
-The coordinator emits routing metadata and confidence-weighted candidate activations. It does **not** emit biological neural firing, implement a thalamocortical circuit, or prove that a named brain region's function has been reproduced. Existing computational systems (LIF substrate, population encoder, attention, working memory, action selection, prediction, episodic memory and sleep proposals) remain distinct modules with their own validation.
+The coordinator emits routing metadata, confidence-weighted candidate activations and typed inter-network messages. The global modulation variables are computational control signals, not neurotransmitter concentrations. It does **not** emit biological neural firing, implement a thalamocortical circuit, or prove that a named brain region's function has been reproduced. Existing computational systems (LIF substrate, population encoder, attention, working memory, action selection, prediction, episodic memory and sleep proposals) remain distinct modules with their own validation.
 
 Anatomical structures are taken from the versioned local atlas. The atlas is structural metadata; its existence is not evidence that the associated circuit is simulated. The whole human connectome is not present. Fly/zebrafish connectomics datasets and synthetic connectomes must not be represented as a human connectome.
 
