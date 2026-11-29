@@ -6,6 +6,8 @@ def test_brain_architecture_routes_visual_events_and_reports_limits():
     ids = {item.network_id for item in cycle.activations}
     assert {"sensory_visual", "thalamocortical", "attention_control"} <= ids
     assert any(message.source_network == "sensory_visual" and message.target_network == "thalamocortical" for message in cycle.messages)
+    next_cycle = brain.process(BrainEvent("vision", 2, 0.7, 12))
+    assert len(next_cycle.delivered_messages) == len(cycle.messages)
     snapshot = brain.snapshot()
     assert snapshot["status"] == "research_prototype"
     assert snapshot["biological_equivalence"] is False
@@ -18,6 +20,7 @@ def test_brain_architecture_is_bounded_and_handles_unknown_modality():
     snapshot = brain.snapshot()
     assert snapshot["activity_retained"] == 2
     assert snapshot["messages_retained"] <= snapshot["message_capacity"]
+    assert snapshot["pending_messages"] <= snapshot["message_capacity"]
     assert snapshot["event_counts_by_modality"]["unknown"] == 5
 
 def test_brain_event_validates_metadata():
