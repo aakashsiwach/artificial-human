@@ -298,3 +298,19 @@ def test_callable_speech_recognizer_uses_injected_provider_without_fabrication()
     empty_analysis = HeuristicAudioEncoder(recognizer=unavailable).analyse(_tone(), 16_000)
     assert empty_analysis.transcript.status == "unavailable"
     assert empty_analysis.transcript.text is None
+
+
+def test_semantic_categories_survive_temporal_video_tracking() -> None:
+    class Provider:
+        name = "video-detector"
+        version = "1"
+
+        def predict(self, rgb24, width, height):
+            return [{"label": "vehicle", "bbox": [0.1, 0.2, 0.4, 0.6], "confidence": 0.9}]
+
+    frames, _ = render_video(3, frames=6)
+    analysis = VideoAnalyser(vision=SemanticVisionEncoder(Provider())).analyse(frames)
+    assert analysis.tracks
+    assert all(track.category == "vehicle" for track in analysis.tracks)
+    assert any(event.kind == "appear" and event.detail == "vehicle" for event in analysis.events)
+    assert all(track.category == "vehicle" for track in analysis.as_dict()["tracks"])
