@@ -54,6 +54,11 @@ _ALLOWED_RECLASSIFICATIONS: frozenset[tuple[EvidenceCategory, EvidenceCategory]]
 )
 
 
+def can_reclassify(source: EvidenceCategory, target: EvidenceCategory) -> bool:
+    """Whether evidence may move from ``source`` to ``target`` (with a recorded reason)."""
+    return source == target or (source, target) in _ALLOWED_RECLASSIFICATIONS
+
+
 @dataclass(frozen=True, slots=True)
 class Transformation:
     """One step in a record's derivation history."""
