@@ -17,6 +17,7 @@ transcript. Speaker identification is not implemented by design.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -210,3 +211,34 @@ class HeuristicAudioEncoder:
             segments=tuple(segments), onsets_ms=onsets, frames_analysed=len(frames),
             transcript=self.recognizer.transcribe(samples, sample_rate_hz),
         )
+
+
+class CallableSpeechRecognizer:
+    """Adapter for an explicitly configured local or remote speech model.
+
+    The provider returns transcript text or None. No provider is called unless
+    the application injects it; the default recognizer remains unavailable.
+    """
+
+    def __init__(
+        self,
+        transcribe_fn: Callable[[list[float], int], str | None],
+        *,
+        name: str,
+        max_characters: int = 2_000,
+    ) -> None:
+        if not name.strip() or not 1 <= max_characters <= 20_000:
+            raise ValueError("recognizer name and transcript bound are required")
+        self.transcribe_fn = transcribe_fn
+        self.name = name
+        self.max_characters = max_characters
+
+    def transcribe(self, samples: list[float], sample_rate_hz: int) -> Transcript:
+        if not samples or isinstance(sample_rate_hz, bool) or sample_rate_hz < 1:
+            raise ValueError("speech recognition requires samples and a positive sample rate")
+        result = self.transcribe_fn(samples, sample_rate_hz)
+        if result is None or not result.strip():
+            return Transcript("unavailable", None, self.name)
+        if not isinstance(result, str) or len(result) > self.max_characters:
+            raise ValueError("speech provider returned an invalid or oversized transcript")
+        return Transcript("ok", result.strip(), self.name)
