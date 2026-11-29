@@ -58,7 +58,8 @@ class NetworkMessage:
     target_network: str
     timestamp: int
     confidence: float
-    delay_steps: int = 1
+    emitted_sequence: int
+    delivery_sequence: int
 
 @dataclass(frozen=True, slots=True)
 class BrainCycle:
@@ -67,6 +68,7 @@ class BrainCycle:
     modality: str
     activations: tuple[NetworkActivation, ...]
     messages: tuple[NetworkMessage, ...]
+    delivered_messages: tuple[NetworkMessage, ...]
     uncertainty: float
 
 # The atlas records anatomy; these are explicitly computational correspondences.
@@ -131,6 +133,8 @@ class BrainArchitecture:
         self._by_id = {network.id: network for network in self.networks}
         self._activity: deque[BrainCycle] = deque(maxlen=activity_capacity)
         self._messages: deque[NetworkMessage] = deque(maxlen=activity_capacity * 8)
+        self._pending_messages: deque[NetworkMessage] = deque(maxlen=activity_capacity * 8)
+        self._dropped_messages = 0
         self._counts: Counter[str] = Counter()
         self._sequence = 0
         self._lock = RLock()
@@ -150,30 +154,48 @@ class BrainArchitecture:
         if not activations:
             raise RuntimeError(f"no registered networks available for modality {event.modality!r}")
         active_ids = {item.network_id for item in activations}
-        messages = tuple(
-            NetworkMessage(
-                source_network=source,
-                target_network=target,
-                timestamp=event.timestamp,
-                confidence=round(
-                    min(
-                        next(item.strength for item in activations if item.network_id == source),
-                        next(item.strength for item in activations if item.network_id == target),
-                    ),
-                    6,
-                ),
-            )
-            for source, target in _NETWORK_EDGES
-            if source in active_ids and target in active_ids
-        )
         with self._lock:
             self._sequence += 1
+            delivered = tuple(
+                item for item in self._pending_messages
+                if item.delivery_sequence <= self._sequence
+            )
+            if delivered:
+                delivered_ids = {id(item) for item in delivered}
+                self._pending_messages = deque(
+                    (item for item in self._pending_messages if id(item) not in delivered_ids),
+                    maxlen=self._pending_messages.maxlen,
+                )
+            messages = tuple(
+                NetworkMessage(
+                    source_network=source,
+                    target_network=target,
+                    timestamp=event.timestamp,
+                    confidence=round(
+                        min(
+                            next(item.strength for item in activations if item.network_id == source),
+                            next(item.strength for item in activations if item.network_id == target),
+                        ),
+                        6,
+                    ),
+                    emitted_sequence=self._sequence,
+                    delivery_sequence=self._sequence + 1,
+                )
+                for source, target in _NETWORK_EDGES
+                if source in active_ids and target in active_ids
+            )
+            for message in messages:
+                if len(self._pending_messages) == self._pending_messages.maxlen:
+                    self._pending_messages.popleft()
+                    self._dropped_messages += 1
+                self._pending_messages.append(message)
             cycle = BrainCycle(
                 sequence=self._sequence,
                 timestamp=event.timestamp,
                 modality=event.modality,
                 activations=activations,
                 messages=messages,
+                delivered_messages=delivered,
                 uncertainty=round(1.0 - event.confidence, 6),
             )
             self._activity.append(cycle)
@@ -186,6 +208,8 @@ class BrainArchitecture:
         with self._lock:
             self._activity.clear()
             self._messages.clear()
+            self._pending_messages.clear()
+            self._dropped_messages = 0
             self._counts.clear()
             self._sequence = 0
 
@@ -214,6 +238,8 @@ class BrainArchitecture:
                 "activity_retained": len(self._activity),
                 "message_capacity": self._messages.maxlen,
                 "messages_retained": len(self._messages),
+                "pending_messages": len(self._pending_messages),
+                "dropped_messages": self._dropped_messages,
                 "event_counts_by_modality": dict(self._counts),
                 "last_cycle": None if recent is None else {
                     "sequence": recent.sequence,
@@ -230,9 +256,19 @@ class BrainArchitecture:
                             "target_network": item.target_network,
                             "timestamp": item.timestamp,
                             "confidence": item.confidence,
-                            "delay_steps": item.delay_steps,
+                            "emitted_sequence": item.emitted_sequence,
+                            "delivery_sequence": item.delivery_sequence,
                         }
                         for item in recent.messages
+                    ],
+                    "delivered_messages": [
+                        {
+                            "source_network": item.source_network,
+                            "target_network": item.target_network,
+                            "emitted_sequence": item.emitted_sequence,
+                            "delivery_sequence": item.delivery_sequence,
+                        }
+                        for item in recent.delivered_messages
                     ],
                 },
                 "limitations": [
