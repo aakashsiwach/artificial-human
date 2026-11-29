@@ -426,12 +426,21 @@
     accountSubmit.disabled = true;
     try {
       const endpoint = accountMode === "register" ? "/accounts/register" : "/accounts/login";
-      const response = await apiFetch(endpoint, {
+      let response = await apiFetch(endpoint, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({username, password})
       });
-      const payload = await responsePayload(response);
+      let payload = await responsePayload(response);
+      // Preserve the creator's existing environment-backed owner login.
+      if (accountMode === "login" && response.status === 401) {
+        response = await apiFetch("/auth/password", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({username, password})
+        });
+        payload = await responsePayload(response);
+      }
       if (!response.ok) throw new Error(payload.detail || "Account request failed (HTTP " + response.status + ").");
       passwordInput.value = "";
       await startAuthenticatedSession();
