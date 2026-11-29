@@ -205,7 +205,7 @@
       : missingRemoteKey ? "PROVIDER KEY REQUIRED" : "MODEL NOT CONFIGURED";
     showMessage(providerNote, providerReady ? "" : missingRemoteKey
       ? "The model endpoint is selected, but its private API key is missing. Add ARTIFICIAL_HUMAN_LLM_API_KEY in Render's Environment settings. Never enter provider keys here."
-      : "The API is connected, but no reasoning model is configured yet. Add an OpenAI-compatible provider on the private Render service to enable conversation.");
+      : "Connect your own OpenAI-compatible provider below. Your API key is encrypted on the server and is never shown again.");
     syncComposer();
   };
   const resizeComposer = () => {
