@@ -297,3 +297,7 @@ The project therefore implements *engineering analogues* of a few functional pro
 - How should temporal intent be detected beyond English keyword rules, and how often do the rules misfire on real queries?
 - At what memory scale does brute-force search need an ANN index, and how should deletion guarantees carry over to it?
 - How well does the tuned threshold transfer to new data and other embedding models? A larger, held-out, externally authored benchmark is needed.
+
+## Evidence typing, replay and forgetting (M7)
+
+Semantic facts carry `evidence` (`observed`, `user_provided`, `instructed`, `inferred`) and `review_state`. Inferred facts start `unreviewed`, never merge into observed facts, and are excluded from default retrieval until someone other than their source accepts them. The complementary learning system (fast decaying episodic store, slow learner, sleep replay) and its interference/replay/delayed-recall evaluation are documented in [COMPLEMENTARY_LEARNING.md](COMPLEMENTARY_LEARNING.md).

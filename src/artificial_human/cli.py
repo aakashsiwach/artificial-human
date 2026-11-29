@@ -208,6 +208,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run the procedural vision/audio/video/binding perception benchmark",
     )
     perception.add_argument("--output", type=Path, help="Write the JSON report to this path")
+    learning = commands.add_parser(
+        "learning-eval",
+        help="Run the complementary-learning sequential interference / replay benchmark",
+    )
+    learning.add_argument("--output", type=Path, help="Write the JSON report to this path")
 
     prenatal = commands.add_parser(
         "prenatal", help="Run the in-memory prenatal developmental simulation"
@@ -436,6 +441,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _circuit_eval(args)
     elif args.command == "perception-eval":
         return _perception_eval(args)
+    elif args.command == "learning-eval":
+        return _learning_eval(args)
+    return 0
+
+
+def _learning_eval(args: argparse.Namespace) -> int:
+    from artificial_human.learning.continual_benchmark import run_continual_benchmark
+
+    text = json.dumps(run_continual_benchmark(), indent=2)
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text + NEWLINE, encoding="utf-8")
+    else:
+        print(text)
     return 0
 
 

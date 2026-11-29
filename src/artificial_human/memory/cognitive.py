@@ -72,6 +72,19 @@ class SemanticFact:
     confidence: float
     strength: float
     access_count: int = 0
+    evidence: str = "observed"
+    review_state: str = "not_required"
+    reviewer: str | None = None
+
+    @property
+    def trusted(self) -> bool:
+        """Unreviewed or rejected inferences are never trusted ground truth."""
+        if self.review_state == "rejected":
+            return False
+        return self.evidence != "inferred" or self.review_state == "accepted"
+
+
+SEMANTIC_EVIDENCE = frozenset({"observed", "user_provided", "instructed", "inferred"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,9 +296,12 @@ class SemanticMemoryStore:
         concept: str,
         attributes: dict[str, str] | None = None,
         confidence: float = 0.5,
+        evidence: str = "observed",
     ) -> SemanticFact:
         if not all(value.strip() for value in (owner_id, consent_id, source_id, concept)):
             raise ValueError("semantic fact requires owner, consent, source and concept")
+        if evidence not in SEMANTIC_EVIDENCE:
+            raise ValueError(f"evidence must be one of {sorted(SEMANTIC_EVIDENCE)}")
         if isinstance(confidence, bool) or not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0:
             raise ValueError("semantic confidence must be in [0, 1]")
         attrs = tuple(sorted(
@@ -293,12 +309,15 @@ class SemanticMemoryStore:
             for key, value in (attributes or {}).items()
             if str(key).strip() and str(value).strip()
         ))
-        identity = (owner_id, consent_id, " ".join(concept.casefold().split()))
+        # Evidence is part of identity: an inference never merges into (and so
+        # never silently upgrades or overwrites) an observed fact.
+        identity = (owner_id, consent_id, " ".join(concept.casefold().split()), evidence)
         with self._lock:
             existing = next(
                 (
                     item for item in self._facts.values()
-                    if (item.owner_id, item.consent_id, " ".join(item.concept.casefold().split())) == identity
+                    if (item.owner_id, item.consent_id,
+                        " ".join(item.concept.casefold().split()), item.evidence) == identity
                 ),
                 None,
             )
@@ -331,12 +350,30 @@ class SemanticMemoryStore:
             fact = SemanticFact(
                 id=str(uuid4()), owner_id=owner_id, consent_id=consent_id,
                 concept=concept.strip(), attributes=attrs, source_ids=(source_id,),
-                confidence=confidence, strength=0.5,
+                confidence=confidence, strength=0.5, evidence=evidence,
+                review_state="unreviewed" if evidence == "inferred" else "not_required",
             )
             self._facts[fact.id] = fact
             return fact
 
-    def retrieve(self, owner_id: str, query: str, *, limit: int = 5) -> tuple[SemanticFact, ...]:
+    def review(self, owner_id: str, fact_id: str, *, reviewer: str, accept: bool) -> SemanticFact:
+        """Human review of an inferred fact; the reviewer must not be one of its sources."""
+        with self._lock:
+            item = self._facts.get(fact_id)
+            if item is None or item.owner_id != owner_id:
+                raise KeyError("semantic fact not found")
+            if item.evidence != "inferred":
+                raise ValueError("only inferred facts need review")
+            if not reviewer.strip() or reviewer in item.source_ids:
+                raise PermissionError("an inference must be reviewed by someone other than its source")
+            updated = replace(item, review_state="accepted" if accept else "rejected",
+                              reviewer=reviewer)
+            self._facts[fact_id] = updated
+            return updated
+
+    def retrieve(
+        self, owner_id: str, query: str, *, limit: int = 5, trusted_only: bool = True,
+    ) -> tuple[SemanticFact, ...]:
         if not 1 <= limit <= 100:
             raise ValueError("semantic retrieval limit must be in [1, 100]")
         query_tokens = _tokens(query)
@@ -345,7 +382,7 @@ class SemanticMemoryStore:
         with self._lock:
             ranked: list[tuple[float, str]] = []
             for item in self._facts.values():
-                if item.owner_id != owner_id:
+                if item.owner_id != owner_id or (trusted_only and not item.trusted):
                     continue
                 candidate_text = item.concept + " " + " ".join(
                     f"{key} {value}" for key, value in item.attributes
