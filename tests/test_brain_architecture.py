@@ -66,3 +66,26 @@ def test_organism_fuses_recent_modalities_and_exposes_missing_channels():
     ]
     organism.reset()
     assert organism.snapshot()["multisensory"]["retained_modalities"] == []
+
+
+def test_modulatory_exploration_drive_controls_bounded_policy_exploration():
+    from artificial_human.neural.action_selection import (
+        ActionSelectionCircuit,
+        ActionSpec,
+        SafeActionSpace,
+    )
+
+    policy = ActionSelectionCircuit(
+        SafeActionSpace((ActionSpec("left", "left"), ActionSpec("right", "right"))),
+        exploration_rate=0.0,
+        exploration_bonus=0.0,
+        seed=11,
+    )
+    choice = policy.select("state", exploration_drive=1.0)
+    assert choice.explored is True
+    try:
+        policy.select("state", exploration_drive=1.1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("exploration drive above one must be rejected")
