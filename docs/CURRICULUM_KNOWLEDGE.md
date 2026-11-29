@@ -54,3 +54,7 @@ semantic memory, or evidence of human-like understanding. Retrieval is a fast
 deterministic lookup baseline. Learning from experience, correcting
 misconceptions and retaining new knowledge require separate tested mechanisms
 and provenance rules.
+
+## Provenance-aware curriculum graph (M8)
+
+These seed items are imported into the typed, cited curriculum graph as `original_summary` concepts alongside the verified official CBSE Computer Applications (165) Class IX 2026-27 syllabus. See [CURRICULUM_GRAPH.md](CURRICULUM_GRAPH.md) for sources, coverage rules and the retrieval evaluation.

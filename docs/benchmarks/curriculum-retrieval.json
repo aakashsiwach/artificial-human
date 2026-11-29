@@ -1,0 +1,85 @@
+{
+  "benchmark": "curriculum-graph-retrieval",
+  "query_set": "curated regression set authored with the graph (not independent); one gold set was widened after the first run (theory of computation)",
+  "queries": 16,
+  "graph": {
+    "precision_at_1": 1.0,
+    "recall_at_5": 1.0,
+    "mrr": 1.0
+  },
+  "baseline_existing_per_corpus_search": {
+    "precision_at_1": 0.1875,
+    "recall_at_5": 0.4375,
+    "mrr": 0.3125
+  },
+  "result_sets_fully_cited": 1.0,
+  "top1_from_verified_official_source": 0.4375,
+  "audit": {
+    "nodes": 681,
+    "edges": 823,
+    "nodes_by_kind": {
+      "board": 1,
+      "concept": 122,
+      "course": 67,
+      "exercise": 62,
+      "outcome": 204,
+      "programme": 4,
+      "syllabus": 1,
+      "topic": 18,
+      "unit": 202
+    },
+    "nodes_by_best_verification": {
+      "original_summary": 643,
+      "verified_official": 38
+    },
+    "coverage_counts": {
+      "outline_only": 66,
+      "source_verified": 2
+    },
+    "claims_complete_coverage": false,
+    "unavailable_official_sources": [
+      {
+        "source_id": "cbse-083-xi-xii-2026-27",
+        "issuer": "CBSE",
+        "title": "Computer Science (083), Classes XI-XII, 2026-27",
+        "verification": "unavailable",
+        "url": "https://cbseacademic.nic.in/web_material/CurriculumMain27/SrSec/Computer_Science_SrSec_2026-27.pdf",
+        "academic_session": "2026-27",
+        "retrieved_on": "2026-11-29"
+      },
+      {
+        "source_id": "cbse-083-xi-xii-2025-26",
+        "issuer": "CBSE",
+        "title": "Computer Science (083), Classes XI-XII, 2025-26",
+        "verification": "unavailable",
+        "url": "https://www.cbseacademic.nic.in/web_material/CurriculumMain26/SrSec/Computer_Science_SrSec_2025-26.pdf",
+        "academic_session": "2025-26",
+        "retrieved_on": "2026-11-29"
+      },
+      {
+        "source_id": "isc-cs-xi",
+        "issuer": "Council for the Indian School Certificate Examinations (CISCE)",
+        "title": "ISC Computer Science, Class XI (revised)",
+        "verification": "unavailable",
+        "url": "https://cisce.org/wp-content/uploads/2023/05/35.-ISC-Computer-Science-XI-Revised.pdf",
+        "academic_session": null,
+        "retrieved_on": "2026-11-29"
+      },
+      {
+        "source_id": "icse-computer-applications-ix-x",
+        "issuer": "CISCE",
+        "title": "ICSE Computer Applications, Classes IX-X",
+        "verification": "unavailable",
+        "url": null,
+        "academic_session": null,
+        "retrieved_on": "2026-11-29"
+      }
+    ],
+    "unresolved_prerequisites": []
+  },
+  "limitations": [
+    "one official syllabus ingested (CBSE 165 Class IX 2026-27); CBSE 083, ICSE and ISC official documents were unavailable at the attempted URLs",
+    "seed corpora are original summaries, not official syllabi",
+    "lexical retrieval; the query set is curated, not independent"
+  ]
+}

@@ -213,6 +213,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run the complementary-learning sequential interference / replay benchmark",
     )
     learning.add_argument("--output", type=Path, help="Write the JSON report to this path")
+    curriculum_eval = commands.add_parser(
+        "curriculum-eval",
+        help="Build the provenance-aware curriculum graph, audit coverage and evaluate retrieval",
+    )
+    curriculum_eval.add_argument("--output", type=Path, help="Write the JSON report to this path")
 
     prenatal = commands.add_parser(
         "prenatal", help="Run the in-memory prenatal developmental simulation"
@@ -443,6 +448,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _perception_eval(args)
     elif args.command == "learning-eval":
         return _learning_eval(args)
+    elif args.command == "curriculum-eval":
+        return _curriculum_eval(args)
+    return 0
+
+
+def _curriculum_eval(args: argparse.Namespace) -> int:
+    from artificial_human.knowledge.curriculum_eval import run_curriculum_eval
+
+    text = json.dumps(run_curriculum_eval(), indent=2)
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text + NEWLINE, encoding="utf-8")
+    else:
+        print(text)
     return 0
 
 
