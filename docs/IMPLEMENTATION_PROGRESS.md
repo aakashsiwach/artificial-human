@@ -95,7 +95,7 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 
 ## Session 2026-11-29 (continued) — M8 curriculum knowledge graph
 
-**Status:** implemented and pushed to main. CI result is recorded below once verified.
+**Status:** on main (`6067de0`, `2a6b0e4`). CI **passed** for `2a6b0e4` ([run 46249828236](https://github.com/aakashsiwach/artificial-human/actions/runs/46249828236)).
 
 - **Files:** `src/artificial_human/knowledge/{curriculum_graph,curriculum_sources,curriculum_eval}.py`, `src/artificial_human/cli.py` (`curriculum-eval`), `.github/workflows/ci.yml`, `tests/test_curriculum_graph.py`, `docs/CURRICULUM_GRAPH.md`, `docs/CURRICULUM_KNOWLEDGE.md`, `docs/benchmarks/curriculum-retrieval.{md,json}`.
 - **Official source verified:** CBSE Computer Applications (165) Class IX 2026-27, retrieved 2026-11-29 from cbseacademic.nic.in, SHA-256 recorded; marks reconstructed from totals and flagged.
