@@ -113,7 +113,13 @@ from artificial_human.neural.homeostasis import (
 )
 
 __all__ = [
-    "BrainRegion", "FunctionalType", "StructuralType", "Neurotransmitter",\n    "PopulationEstimate", "NeuronProfile", "NeuronTaxonomy",\n    "REFERENCE_TOTAL_NEURONS", "REGIONAL_POPULATIONS",\n    "cortical_chemical_reference", "validate_profiles",\n    "ActionSpec", "SafeActionSpace", "ActionChoice", "ActionLearningUpdate",
+    "BrainRegion", "FunctionalType", "StructuralType", "Neurotransmitter",
+    "PopulationEstimate", "NeuronProfile", "NeuronTaxonomy",
+    "REFERENCE_TOTAL_NEURONS", "REGIONAL_POPULATIONS",
+    "CHEMICAL_POPULATION_ESTIMATES", "FUNCTIONAL_GROUP_DESCRIPTIONS",
+    "STRUCTURAL_TYPE_DESCRIPTIONS", "NEUROTRANSMITTER_DESCRIPTIONS",
+    "cortical_chemical_reference", "validate_profiles",
+    "ActionSpec", "SafeActionSpace", "ActionChoice", "ActionLearningUpdate",
     "ActionSelectionCircuit", "ActionSelectionEvaluation",
     "run_action_selection_comparison",
     "AdaptiveForwardController", "ForwardMotorCommand",
