@@ -51,11 +51,22 @@ class BrainEvent:
             raise ValueError("feature_count must be in [1, 64]")
 
 @dataclass(frozen=True, slots=True)
+class NetworkMessage:
+    """A bounded metadata message between computational network adapters."""
+
+    source_network: str
+    target_network: str
+    timestamp: int
+    confidence: float
+    delay_steps: int = 1
+
+@dataclass(frozen=True, slots=True)
 class BrainCycle:
     sequence: int
     timestamp: int
     modality: str
     activations: tuple[NetworkActivation, ...]
+    messages: tuple[NetworkMessage, ...]
     uncertainty: float
 
 # The atlas records anatomy; these are explicitly computational correspondences.
@@ -73,6 +84,20 @@ _NETWORKS: Final[tuple[NetworkDefinition, ...]] = (
     NetworkDefinition("language_social", "Language and social cognition", ("cortex",), "symbolic communication and social context", "optional language provider; not a brain model"),
     NetworkDefinition("autonomic_interoceptive", "Autonomic and interoceptive regulation", ("hypothalamus", "medulla", "pons"), "internal-state signal integration", "interoceptive event channel; no physiological control"),
     NetworkDefinition("sleep_consolidation", "Sleep and systems consolidation", ("hippocampal_formation", "cortex"), "replay and memory transformation proposals", "SleepSystem and episodic replay"),
+)
+
+_NETWORK_EDGES: Final[tuple[tuple[str, str], ...]] = (
+    ("sensory_visual", "thalamocortical"),
+    ("sensory_auditory", "thalamocortical"),
+    ("thalamocortical", "attention_control"),
+    ("attention_control", "executive_working_memory"),
+    ("executive_working_memory", "hippocampal_memory"),
+    ("attention_control", "language_social"),
+    ("thalamocortical", "cerebellar_prediction"),
+    ("cerebellar_prediction", "basal_ganglia_action"),
+    ("autonomic_interoceptive", "affective_valuation"),
+    ("brainstem_arousal", "executive_working_memory"),
+    ("hippocampal_memory", "sleep_consolidation"),
 )
 
 _MODALITY_NETWORKS: Final[dict[str, tuple[str, ...]]] = {
@@ -105,6 +130,7 @@ class BrainArchitecture:
         }
         self._by_id = {network.id: network for network in self.networks}
         self._activity: deque[BrainCycle] = deque(maxlen=activity_capacity)
+        self._messages: deque[NetworkMessage] = deque(maxlen=activity_capacity * 8)
         self._counts: Counter[str] = Counter()
         self._sequence = 0
         self._lock = RLock()
@@ -123,6 +149,23 @@ class BrainArchitecture:
         )
         if not activations:
             raise RuntimeError(f"no registered networks available for modality {event.modality!r}")
+        active_ids = {item.network_id for item in activations}
+        messages = tuple(
+            NetworkMessage(
+                source_network=source,
+                target_network=target,
+                timestamp=event.timestamp,
+                confidence=round(
+                    min(
+                        next(item.strength for item in activations if item.network_id == source),
+                        next(item.strength for item in activations if item.network_id == target),
+                    ),
+                    6,
+                ),
+            )
+            for source, target in _NETWORK_EDGES
+            if source in active_ids and target in active_ids
+        )
         with self._lock:
             self._sequence += 1
             cycle = BrainCycle(
@@ -130,9 +173,11 @@ class BrainArchitecture:
                 timestamp=event.timestamp,
                 modality=event.modality,
                 activations=activations,
+                messages=messages,
                 uncertainty=round(1.0 - event.confidence, 6),
             )
             self._activity.append(cycle)
+            self._messages.extend(messages)
             self._counts[event.modality.casefold()] += 1
             return cycle
 
@@ -140,6 +185,7 @@ class BrainArchitecture:
         """Clear bounded activity telemetry without changing network definitions."""
         with self._lock:
             self._activity.clear()
+            self._messages.clear()
             self._counts.clear()
             self._sequence = 0
 
@@ -166,6 +212,8 @@ class BrainArchitecture:
                 },
                 "activity_capacity": self._activity.maxlen,
                 "activity_retained": len(self._activity),
+                "message_capacity": self._messages.maxlen,
+                "messages_retained": len(self._messages),
                 "event_counts_by_modality": dict(self._counts),
                 "last_cycle": None if recent is None else {
                     "sequence": recent.sequence,
@@ -175,6 +223,16 @@ class BrainArchitecture:
                     "activations": [
                         {"network_id": item.network_id, "strength": item.strength, "reason": item.reason}
                         for item in recent.activations
+                    ],
+                    "messages": [
+                        {
+                            "source_network": item.source_network,
+                            "target_network": item.target_network,
+                            "timestamp": item.timestamp,
+                            "confidence": item.confidence,
+                            "delay_steps": item.delay_steps,
+                        }
+                        for item in recent.messages
                     ],
                 },
                 "limitations": [
