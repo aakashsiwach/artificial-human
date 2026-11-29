@@ -69,7 +69,8 @@ class SelfDirectedLearner:
 
     def __init__(
         self, *, capacity: int = 2_000, curiosity_threshold: float = 0.35,
-        learning_rate: float = 0.15, max_questions: int = 200,\n        max_associations: int = 50_000, max_terms_per_experience: int = 64,
+        learning_rate: float = 0.15, max_questions: int = 200,
+        max_associations: int = 50_000, max_terms_per_experience: int = 64,
     ) -> None:
         if capacity < 1 or max_questions < 1 or max_associations < 1 or max_terms_per_experience < 2:
             raise ValueError("capacities must be positive")
@@ -80,7 +81,9 @@ class SelfDirectedLearner:
         self.capacity = capacity
         self.curiosity_threshold = curiosity_threshold
         self.learning_rate = learning_rate
-        self.max_questions = max_questions\n        self.max_associations = max_associations\n        self.max_terms_per_experience = max_terms_per_experience
+        self.max_questions = max_questions
+        self.max_associations = max_associations
+        self.max_terms_per_experience = max_terms_per_experience
         self._experiences: deque[Experience] = deque(maxlen=capacity)
         self._associations: dict[tuple[str, str, str], LearnedAssociation] = {}
         self._questions: deque[CuriosityQuestion] = deque(maxlen=max_questions)
@@ -105,9 +108,18 @@ class SelfDirectedLearner:
             raise ValueError("confidence and salience must be in [0, 1]")
         error = self._prediction_error(event.expected_outcome, event.outcome)
         terms = _terms(event.stimulus + " " + event.action + " " + event.outcome)
+        if len(terms) > self.max_terms_per_experience:
+            raise ValueError("experience contains too many distinct terms")
         with self._lock:
             if any(item.id == event.id for item in self._experiences):
                 raise ValueError("experience id already observed")
+            if len(self._experiences) == self.capacity:
+                expired = self._experiences[0]
+                expired_terms = _terms(expired.stimulus + " " + expired.action + " " + expired.outcome)
+                for term in expired_terms:
+                    self._seen_terms[term] -= 1
+                    if self._seen_terms[term] <= 0:
+                        del self._seen_terms[term]
             novelty_terms = [term for term in terms if self._seen_terms[term] == 0]
             novelty = len(novelty_terms) / max(len(terms), 1)
             for term in terms:
@@ -131,6 +143,16 @@ class SelfDirectedLearner:
                         left, "co_observed_with", right, strength, count, mean_error
                     )
                     updated += 1
+            if len(self._associations) > self.max_associations:
+                weakest = min(
+                    self._associations,
+                    key=lambda item: (
+                        self._associations[item].strength,
+                        self._associations[item].observations,
+                        item,
+                    ),
+                )
+                del self._associations[weakest]
 
             questions: list[CuriosityQuestion] = []
             uncertainty = max(error, novelty, 1.0 - event.confidence)
@@ -173,7 +195,9 @@ class SelfDirectedLearner:
                 "experiences": len(self._experiences),
                 "learned_associations": len(self._associations),
                 "curiosity_questions": len(self._questions),
-                "capacity": self.capacity,\n                "max_associations": self.max_associations,
+                "capacity": self.capacity,
+                "max_associations": self.max_associations,
+                "max_associations": self.max_associations,
                 "mean_confidence": (
                     sum(item.confidence for item in self._experiences) / len(self._experiences)
                     if self._experiences else 0.0
