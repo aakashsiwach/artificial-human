@@ -105,3 +105,50 @@ def test_registered_users_cannot_use_owner_env_key_or_private_ssrf_urls(monkeypa
         resp = client.put("/settings/provider", headers={"Origin": "https://control.example"},
                           json={"base_url": bad_url, "model": "gpt-4o-mini", "api_key": "k"})
         assert resp.status_code == 400
+
+
+def test_user_can_connect_multiple_ai_providers_and_switch_default(monkeypatch, tmp_path) -> None:
+    configure_public_accounts(monkeypatch, tmp_path)
+    app = create_app(ArtificialOrganism(owner_id="creator", brain_provider=None))
+    client = TestClient(app, base_url="https://control.example")
+
+    reg = client.post("/accounts/register", headers={"Origin": "https://control.example"},
+                      json={"username": "multi_ai_user", "password": "a long enough user password"})
+    assert reg.status_code == 201
+
+    gem = client.post("/settings/providers", headers={"Origin": "https://control.example"}, json={
+        "label": "Gemini Flash",
+        "provider_kind": "gemini",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta",
+        "model": "gemini-2.5-flash",
+        "api_key": "gem-key",
+        "make_default": True,
+    })
+    assert gem.status_code == 201
+    claude = client.post("/settings/providers", headers={"Origin": "https://control.example"}, json={
+        "label": "Claude Sonnet",
+        "provider_kind": "anthropic",
+        "base_url": "https://api.anthropic.com/v1",
+        "model": "claude-sonnet-4-5",
+        "api_key": "ant-key",
+        "make_default": False,
+    })
+    assert claude.status_code == 201
+    providers = claude.json()["providers"]
+    assert len(providers) == 2
+    assert claude.json()["active_provider_id"] == gem.json()["provider"]["id"]
+
+    switched = client.put(
+        f"/settings/providers/{claude.json()['provider']['id']}/default",
+        headers={"Origin": "https://control.example"},
+    )
+    assert switched.status_code == 200
+    assert switched.json()["active_provider_id"] == claude.json()["provider"]["id"]
+    assert client.get("/brain/status").json()["model"] == "claude-sonnet-4-5"
+
+    removed = client.delete(
+        f"/settings/providers/{gem.json()['provider']['id']}",
+        headers={"Origin": "https://control.example"},
+    )
+    assert removed.status_code == 200
+    assert len(removed.json()["providers"]) == 1

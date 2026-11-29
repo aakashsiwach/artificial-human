@@ -249,6 +249,16 @@
       ctx.lineWidth = Math.max(1, Math.min(3.5, 0.8 + Math.abs(Number(edge.weight || 0)) * 1.6)) + (selected ? 1.5 : 0);
       ctx.stroke();
       projectedEdges.push({id: edge.id, start: from, end: to});
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      const arrowX = to.x - Math.cos(angle) * 12;
+      const arrowY = to.y - Math.sin(angle) * 12;
+      ctx.beginPath();
+      ctx.moveTo(arrowX, arrowY);
+      ctx.lineTo(arrowX - Math.cos(angle - 0.45) * 6, arrowY - Math.sin(angle - 0.45) * 6);
+      ctx.lineTo(arrowX - Math.cos(angle + 0.45) * 6, arrowY - Math.sin(angle + 0.45) * 6);
+      ctx.closePath();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fill();
       const source = neuronById.get(edge.source);
       const age = source ? spikeAge(source, network) : Infinity;
       if (age <= SPIKE_WINDOW_MS) {
@@ -266,6 +276,13 @@
       const firing = spikeAge(neuron, network) <= SPIKE_WINDOW_MS;
       const selected = neuron.id === selectedNeuron;
       const radius = selected ? 10 : firing ? 8 : 6;
+      if (firing) {
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, radius + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(154,229,200,.35)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
       ctx.beginPath();
       ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
       ctx.fillStyle = firing ? "#d8ffe9" : "#85cbb0";
@@ -567,6 +584,10 @@
     updateNeuralTrace(payload);
   });
   window.addEventListener("organism:overview", (event) => updateOverviewTrace(event.detail || {}));
+  window.addEventListener("organism:open-view", (event) => {
+    const view = event.detail?.view;
+    if (typeof view === "string" && view) selectView(view);
+  });
   window.addEventListener("organism:signed-out", () => {
     setSnapshot({});
     traceItems = [];

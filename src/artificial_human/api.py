@@ -246,6 +246,7 @@ class BrainRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     mode: BrainMode = "assistant"
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
+    provider_id: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class AuthenticationRequest(BaseModel):
@@ -260,6 +261,18 @@ class ProviderSettingsRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class ProviderConnectionRequest(BaseModel):
+    label: str = Field(default="", max_length=80)
+    provider_kind: Literal[
+        "openai_compatible", "openai", "gemini", "anthropic", "groq", "openrouter"
+    ] = "openai_compatible"
+    base_url: str = Field(min_length=8, max_length=500)
+    model: str = Field(min_length=1, max_length=200)
+    api_key: str = Field(default="", max_length=4096)
+    make_default: bool = True
+    model_config = {"extra": "forbid"}
+
+
 class PasskeyCredentialRequest(BaseModel):
     credential: dict[str, Any]
 
@@ -270,6 +283,7 @@ class BrainEvaluationRequest(BaseModel):
 
 
 MAX_USER_WORKSPACES = 64
+MAX_PROVIDER_CLIENTS = 128
 
 
 def _close_workspace_provider(workspace: ArtificialOrganism) -> None:
@@ -291,6 +305,9 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             for workspace in list(_app.state.user_workspaces.values()):
                 _close_workspace_provider(workspace)
             _app.state.user_workspaces.clear()
+            for client in list(_app.state.provider_clients.values()):
+                client.close()
+            _app.state.provider_clients.clear()
 
     public_deployment = os.getenv("ARTIFICIAL_HUMAN_PUBLIC_DEPLOYMENT", "").lower() in {
         "1", "true", "yes",
@@ -412,7 +429,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
 
         if authenticated_username and (not owner_name or authenticated_username.casefold() != owner_name):
             user_routes = (
-                request.url.path in {"/brain/respond", "/brain/status", "/settings/provider"}
+                request.url.path in {"/brain/respond", "/brain/status", "/settings/provider", "/settings/providers"}
+                or request.url.path.startswith("/settings/providers/")
                 or request.url.path.startswith("/brain/sessions/")
             )
             if not user_routes:
@@ -423,6 +441,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         }
         interactive_route = interactive_enabled and (
             (request.method in {"GET", "PUT"} and request.url.path == "/settings/provider")
+            or (request.method in {"GET", "POST"} and request.url.path == "/settings/providers")
+            or (request.method in {"PUT", "DELETE"} and request.url.path.startswith("/settings/providers/"))
             or (request.method == "GET" and request.url.path == "/brain/status")
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
@@ -454,6 +474,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     app.state.organism = runtime_organism
     app.state.account_store = account_store
     app.state.user_workspaces = OrderedDict()
+    app.state.local_providers = {}
+    app.state.provider_clients = OrderedDict()
 
     def get_organism() -> ArtificialOrganism:
         return app.state.organism
@@ -538,11 +560,243 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             max_age=7 * 24 * 60 * 60, **auth_cookie_options(request))
         return {"authenticated": True, "username": username}
 
+    def _provider_actor(request: Request) -> tuple[str, bool]:
+        username = getattr(request.state, "account_username", None)
+        owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "").strip().casefold()
+        if not username:
+            return (owner_name or get_organism().owner_id, True)
+        is_owner = bool(owner_name and username.casefold() == owner_name)
+        return (username.strip(), is_owner)
+
+    def _invalidate_user_providers(actor_key: str) -> None:
+        old_workspace = app.state.user_workspaces.pop(actor_key, None)
+        if old_workspace is not None:
+            _close_workspace_provider(old_workspace)
+        for cache_key in [item for item in app.state.provider_clients if item[0] == actor_key]:
+            client = app.state.provider_clients.pop(cache_key)
+            client.close()
+
+    def _list_actor_providers(request: Request) -> tuple[list[dict[str, Any]], str | None]:
+        actor, is_owner = _provider_actor(request)
+        items: list[dict[str, Any]] = []
+        if account_store is not None:
+            items.extend(account_store.list_providers(actor))
+        else:
+            for entry in app.state.local_providers.get(actor.casefold(), []):
+                items.append({
+                    "id": entry["id"],
+                    "label": entry["label"],
+                    "provider_kind": entry["provider_kind"],
+                    "base_url": entry["base_url"],
+                    "model": entry["model"],
+                    "configured": True,
+                    "api_key_saved": bool(entry["api_key"]),
+                    "is_default": bool(entry["is_default"]),
+                    "source": "session",
+                    "removable": True,
+                })
+        if is_owner:
+            env_status = get_organism().reasoning_status()
+            if env_status.get("configured"):
+                has_explicit_default = any(item["is_default"] for item in items)
+                items.append({
+                    "id": "env-default",
+                    "label": "Server Environment",
+                    "provider_kind": str(env_status.get("provider_kind") or "openai_compatible"),
+                    "base_url": env_status.get("base_url"),
+                    "model": env_status.get("model"),
+                    "configured": True,
+                    "api_key_saved": bool(env_status.get("authentication_configured")),
+                    "is_default": not has_explicit_default,
+                    "source": "environment",
+                    "removable": False,
+                })
+        active = next((item["id"] for item in items if item["is_default"]), items[0]["id"] if items else None)
+        return items, active
+
+    def _resolve_provider_override(request: Request, provider_id: str | None) -> OpenAICompatibleProvider | None:
+        actor, is_owner = _provider_actor(request)
+        if provider_id == "env-default":
+            if not is_owner:
+                raise HTTPException(status_code=403, detail="Only the owner can use the server environment provider.")
+            return None
+        creds: dict[str, Any] | None = None
+        if account_store is not None:
+            creds = account_store.get_provider_credentials(actor, provider_id)
+        else:
+            entries = app.state.local_providers.get(actor.casefold(), [])
+            if provider_id:
+                creds = next((entry for entry in entries if entry["id"] == provider_id), None)
+            else:
+                creds = next((entry for entry in entries if entry["is_default"]), entries[0] if entries else None)
+        if creds is None:
+            if provider_id is not None:
+                raise HTTPException(status_code=404, detail="Selected AI provider connection was not found.")
+            return None
+        cache_key = (actor.casefold(), str(creds["id"]))
+        clients: OrderedDict[tuple[str, str], OpenAICompatibleProvider] = app.state.provider_clients
+        if cache_key in clients:
+            clients.move_to_end(cache_key)
+            return clients[cache_key]
+        client = OpenAICompatibleProvider(
+            ProviderSettings(
+                base_url=str(creds["base_url"]),
+                model=str(creds["model"]),
+                api_key=str(creds["api_key"]),
+                provider_kind=str(creds.get("provider_kind") or "openai_compatible"),
+                allow_private_network=not public_deployment,
+            )
+        )
+        while len(clients) >= MAX_PROVIDER_CLIENTS:
+            _, evicted = clients.popitem(last=False)
+            evicted.close()
+        clients[cache_key] = client
+        return client
+
+    @app.get("/settings/providers")
+    def list_provider_connections(request: Request) -> dict[str, Any]:
+        providers, active_id = _list_actor_providers(request)
+        return {"providers": providers, "active_provider_id": active_id}
+
+    @app.post("/settings/providers", status_code=201)
+    def add_provider_connection(payload: ProviderConnectionRequest, request: Request) -> dict[str, Any]:
+        from uuid import uuid4
+
+        actor, _is_owner = _provider_actor(request)
+        allow_private = not public_deployment
+        if account_store is not None:
+            try:
+                created = account_store.add_provider(
+                    actor,
+                    label=payload.label,
+                    provider_kind=payload.provider_kind,
+                    base_url=payload.base_url,
+                    model=payload.model,
+                    api_key=payload.api_key,
+                    make_default=payload.make_default,
+                    allow_private_network=allow_private,
+                )
+            except AccountError as error:
+                raise HTTPException(status_code=400, detail=str(error)) from error
+        else:
+            base = payload.base_url.strip().rstrip("/")
+            selected_model = payload.model.strip()
+            selected_label = (payload.label.strip() or selected_model)[:80]
+            try:
+                validated = ProviderSettings(
+                    base_url=base,
+                    model=selected_model,
+                    api_key=payload.api_key,
+                    provider_kind=payload.provider_kind,
+                    allow_private_network=allow_private,
+                )
+            except ValueError as error:
+                raise HTTPException(status_code=400, detail=str(error)) from error
+            if not validated.configured:
+                raise HTTPException(status_code=400, detail="A valid provider API key is required for remote endpoints.")
+            entries = app.state.local_providers.setdefault(actor.casefold(), [])
+            if len(entries) >= 12:
+                raise HTTPException(status_code=400, detail="Maximum of 12 connected providers reached.")
+            should_default = bool(payload.make_default or not entries)
+            if should_default:
+                for entry in entries:
+                    entry["is_default"] = False
+            created_entry = {
+                "id": str(uuid4()),
+                "label": selected_label,
+                "provider_kind": payload.provider_kind,
+                "base_url": base,
+                "model": selected_model,
+                "api_key": payload.api_key,
+                "is_default": should_default,
+            }
+            entries.append(created_entry)
+            created = {
+                "id": created_entry["id"],
+                "label": selected_label,
+                "provider_kind": payload.provider_kind,
+                "base_url": base,
+                "model": selected_model,
+                "configured": True,
+                "api_key_saved": bool(payload.api_key),
+                "is_default": should_default,
+                "source": "session",
+                "removable": True,
+            }
+        _invalidate_user_providers(actor.casefold())
+        providers, active_id = _list_actor_providers(request)
+        return {"provider": created, "providers": providers, "active_provider_id": active_id}
+
+    @app.put("/settings/providers/{provider_id}/default")
+    def set_default_provider_connection(provider_id: str, request: Request) -> dict[str, Any]:
+        actor, _is_owner = _provider_actor(request)
+        if provider_id == "env-default":
+            raise HTTPException(status_code=400, detail="Server environment provider is used automatically when no custom default is active.")
+        if account_store is not None:
+            try:
+                updated = account_store.set_default_provider(actor, provider_id)
+            except AccountError as error:
+                raise HTTPException(status_code=404, detail=str(error)) from error
+        else:
+            entries = app.state.local_providers.get(actor.casefold(), [])
+            target = next((entry for entry in entries if entry["id"] == provider_id), None)
+            if target is None:
+                raise HTTPException(status_code=404, detail="Provider connection not found.")
+            for entry in entries:
+                entry["is_default"] = entry["id"] == provider_id
+            updated = {
+                "id": target["id"],
+                "label": target["label"],
+                "provider_kind": target["provider_kind"],
+                "base_url": target["base_url"],
+                "model": target["model"],
+                "configured": True,
+                "api_key_saved": bool(target["api_key"]),
+                "is_default": True,
+                "source": "session",
+                "removable": True,
+            }
+        _invalidate_user_providers(actor.casefold())
+        providers, active_id = _list_actor_providers(request)
+        return {"provider": updated, "providers": providers, "active_provider_id": active_id}
+
+    @app.delete("/settings/providers/{provider_id}")
+    def delete_provider_connection(provider_id: str, request: Request) -> dict[str, Any]:
+        actor, _is_owner = _provider_actor(request)
+        if provider_id in {"env-default", "legacy-default"}:
+            raise HTTPException(status_code=400, detail="This provider entry cannot be deleted directly.")
+        if account_store is not None:
+            deleted = account_store.delete_provider(actor, provider_id)
+        else:
+            entries = app.state.local_providers.get(actor.casefold(), [])
+            before = len(entries)
+            removed = next((entry for entry in entries if entry["id"] == provider_id), None)
+            app.state.local_providers[actor.casefold()] = [entry for entry in entries if entry["id"] != provider_id]
+            deleted = len(app.state.local_providers[actor.casefold()]) < before
+            if deleted and removed and removed.get("is_default") and app.state.local_providers[actor.casefold()]:
+                app.state.local_providers[actor.casefold()][-1]["is_default"] = True
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Provider connection not found.")
+        _invalidate_user_providers(actor.casefold())
+        providers, active_id = _list_actor_providers(request)
+        return {"deleted": True, "providers": providers, "active_provider_id": active_id}
+
     @app.get("/settings/provider")
     def get_provider_settings(request: Request) -> dict[str, Any]:
         username = getattr(request.state, "account_username", None)
         owner_name = os.getenv("ARTIFICIAL_HUMAN_AUTH_USERNAME", "").strip().casefold()
         if username and owner_name and username.casefold() == owner_name:
+            providers, active_id = _list_actor_providers(request)
+            active = next((item for item in providers if item["id"] == active_id), None)
+            if active is not None:
+                return {
+                    "configured": True,
+                    "provider": active["provider_kind"],
+                    "base_url": active["base_url"],
+                    "model": active["model"],
+                    "api_key_saved": active["api_key_saved"],
+                    "active_provider_id": active["id"],
+                }
             env_status = get_organism().reasoning_status()
             return {
                 "configured": bool(env_status.get("configured")),
@@ -576,9 +830,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             account_store.set_provider(username, base_url=payload.base_url, model=payload.model, api_key=payload.api_key)
         except (AccountError, ValueError) as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
-        old_workspace = app.state.user_workspaces.pop(username.casefold(), None)
-        if old_workspace is not None:
-            _close_workspace_provider(old_workspace)
+        _invalidate_user_providers(username.casefold())
         return {"configured": True, "provider": "openai-compatible", "model": payload.model, "api_key_saved": True}
 
     @app.get("/auth/session")
@@ -1028,7 +1280,19 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
 
     @app.get("/brain/status")
     def brain_status(request: Request) -> dict[str, object]:
-        return workspace_for(request).reasoning_status()
+        status = dict(workspace_for(request).reasoning_status())
+        providers, active_id = _list_actor_providers(request)
+        active = next((item for item in providers if item["id"] == active_id), None)
+        if active is not None:
+            status["configured"] = True
+            status["model"] = active["model"]
+            status["base_url"] = active["base_url"]
+            status["provider_kind"] = active["provider_kind"]
+            status["active_label"] = active["label"]
+            status["authentication_configured"] = active["api_key_saved"]
+        status["providers"] = providers
+        status["active_provider_id"] = active_id
+        return status
 
     @app.get("/brain/sessions/{session_id}")
     def get_brain_session(session_id: str, request: Request) -> dict[str, Any]:
@@ -1044,6 +1308,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     @app.post("/brain/respond")
     def brain_respond(payload: BrainRequest, request: Request) -> dict[str, Any]:
         organism_ref = workspace_for(request)
+        provider_override = _resolve_provider_override(request, payload.provider_id)
         try:
             # Long-term memory is retrieved inside the cognitive cycle by the
             # owner-scoped, consent-filtered hybrid search.
@@ -1053,6 +1318,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 profile=organism_ref.identity,
                 mode=payload.mode,
                 session_id=payload.session_id,
+                provider_override=provider_override,
             )
         except ProviderNotConfiguredError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error

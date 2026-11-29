@@ -21,6 +21,24 @@ from artificial_human.brain.providers.base import (
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "host.docker.internal"})
 
+SUPPORTED_PROVIDER_KINDS = frozenset({
+    "openai_compatible",
+    "openai",
+    "gemini",
+    "anthropic",
+    "groq",
+    "openrouter",
+})
+
+PROVIDER_DEFAULT_BASE_URLS: dict[str, str] = {
+    "openai": "https://api.openai.com/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta",
+    "anthropic": "https://api.anthropic.com/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "openai_compatible": "http://127.0.0.1:11434/v1",
+}
+
 
 def _is_disallowed_ip(host: str) -> bool:
     try:
@@ -48,8 +66,11 @@ class ProviderSettings:
     max_output_tokens: int = 1200
     reasoning_effort: str = "medium"
     allow_private_network: bool = True
+    provider_kind: str = "openai_compatible"
 
     def __post_init__(self) -> None:
+        if self.provider_kind not in SUPPORTED_PROVIDER_KINDS:
+            raise ValueError(f"Unsupported provider_kind: {self.provider_kind!r}")
         parsed = urlsplit(self.base_url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError("Provider base_url must be an absolute HTTP or HTTPS URL.")
@@ -71,10 +92,14 @@ class ProviderSettings:
 
     @classmethod
     def from_env(cls) -> ProviderSettings:
+        provider_kind = os.getenv("ARTIFICIAL_HUMAN_LLM_PROVIDER", "openai_compatible").strip().lower() or "openai_compatible"
+        if provider_kind not in SUPPORTED_PROVIDER_KINDS:
+            provider_kind = "openai_compatible"
+        default_url = PROVIDER_DEFAULT_BASE_URLS.get(provider_kind, "http://127.0.0.1:11434/v1")
         return cls(
             base_url=(
                 os.getenv("ARTIFICIAL_HUMAN_LLM_BASE_URL", "").strip()
-                or "http://127.0.0.1:11434/v1"
+                or default_url
             ).rstrip("/"),
             model=os.getenv("ARTIFICIAL_HUMAN_LLM_MODEL", "").strip(),
             api_key=os.getenv("ARTIFICIAL_HUMAN_LLM_API_KEY", ""),
@@ -87,6 +112,7 @@ class ProviderSettings:
             reasoning_effort=os.getenv(
                 "ARTIFICIAL_HUMAN_LLM_REASONING_EFFORT", "medium"
             ).strip().lower(),
+            provider_kind=provider_kind,
         )
 
     @property
@@ -101,8 +127,14 @@ class ProviderSettings:
         )
 
     def public_status(self) -> dict[str, object]:
+        provider_label = (
+            "openai-compatible"
+            if self.provider_kind == "openai_compatible"
+            else self.provider_kind
+        )
         return {
-            "provider": "openai-compatible",
+            "provider": provider_label,
+            "provider_kind": self.provider_kind,
             "configured": self.configured,
             "base_url": self.base_url,
             "model": self.model or None,
@@ -148,17 +180,6 @@ class OpenAICompatibleProvider:
         if not 0 <= temperature <= 2:
             raise ValueError("temperature must be between 0 and 2")
 
-        headers = {"Content-Type": "application/json"}
-        if self.settings.api_key:
-            headers["Authorization"] = f"Bearer {self.settings.api_key}"
-
-        payload = {
-            "model": self.settings.model,
-            "messages": [
-                {"role": item.role, "content": item.content} for item in messages
-            ],
-            "temperature": temperature,
-        }
         output_limit = max_tokens or self.settings.max_output_tokens
         parsed_base = urlsplit(self.settings.base_url)
         provider_host = parsed_base.hostname
@@ -179,21 +200,17 @@ class OpenAICompatibleProvider:
                 for info in infos
             ):
                 raise ProviderRequestError("Provider host resolved to a disallowed network address.")
-        if provider_host == "api.groq.com" and self.settings.model.startswith("openai/gpt-oss-"):
-            # Groq documents max_completion_tokens and reasoning_effort for GPT-OSS.
-            # Exclude raw reasoning from the API response; only the final answer is used.
-            payload["max_completion_tokens"] = output_limit
-            payload["reasoning_effort"] = self.settings.reasoning_effort
-            payload["include_reasoning"] = False
-        else:
-            payload["max_tokens"] = output_limit
+
+        endpoint_url, headers, payload, wire_format = self._build_request(
+            messages=messages,
+            temperature=temperature,
+            output_limit=output_limit,
+            provider_host=provider_host,
+        )
+
         def send_once() -> httpx.Response:
             try:
-                return self._client.post(
-                    f"{self.settings.base_url}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                )
+                return self._client.post(endpoint_url, headers=headers, json=payload)
             except httpx.TimeoutException as error:
                 raise ProviderRequestError("The reasoning provider timed out.") from error
             except httpx.RequestError as error:
@@ -215,23 +232,125 @@ class OpenAICompatibleProvider:
             raise ProviderRequestError(
                 f"The reasoning provider returned HTTP {response.status_code}."
             )
+        return self._parse_response(response, wire_format)
+
+    def _build_request(
+        self,
+        *,
+        messages: list[ChatMessage],
+        temperature: float,
+        output_limit: int,
+        provider_host: str | None,
+    ) -> tuple[str, dict[str, str], dict[str, object], str]:
+        base = self.settings.base_url.rstrip("/")
+        kind = self.settings.provider_kind
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+
+        # Native Anthropic Messages API
+        if kind == "anthropic" or (provider_host == "api.anthropic.com" and not base.endswith("/openai")):
+            if self.settings.api_key:
+                headers["x-api-key"] = self.settings.api_key
+            headers["anthropic-version"] = "2023-06-01"
+            system_parts = [item.content for item in messages if item.role == "system"]
+            chat_messages = [
+                {"role": "assistant" if item.role == "assistant" else "user", "content": item.content}
+                for item in messages
+                if item.role != "system"
+            ] or [{"role": "user", "content": ""}]
+            payload: dict[str, object] = {
+                "model": self.settings.model,
+                "max_tokens": output_limit,
+                "temperature": min(1.0, temperature),
+                "messages": chat_messages,
+            }
+            if system_parts:
+                payload["system"] = "\n\n".join(system_parts)
+            return f"{base}/messages", headers, payload, "anthropic"
+
+        # Native Google Gemini generateContent API (unless using Gemini's /openai compatibility base)
+        if (kind == "gemini" or provider_host == "generativelanguage.googleapis.com") and not base.endswith("/openai"):
+            if self.settings.api_key:
+                headers["x-goog-api-key"] = self.settings.api_key
+            system_parts = [item.content for item in messages if item.role == "system"]
+            contents = [
+                {
+                    "role": "model" if item.role == "assistant" else "user",
+                    "parts": [{"text": item.content}],
+                }
+                for item in messages
+                if item.role != "system"
+            ] or [{"role": "user", "parts": [{"text": ""}]}]
+            payload = {
+                "contents": contents,
+                "generationConfig": {
+                    "temperature": temperature,
+                    "maxOutputTokens": output_limit,
+                },
+            }
+            if system_parts:
+                payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
+            model_path = self.settings.model.removeprefix("models/")
+            return f"{base}/models/{model_path}:generateContent", headers, payload, "gemini"
+
+        # OpenAI / Groq / OpenRouter / Gemini-OpenAI / custom OpenAI-compatible
+        if self.settings.api_key:
+            headers["Authorization"] = f"Bearer {self.settings.api_key}"
+        payload = {
+            "model": self.settings.model,
+            "messages": [{"role": item.role, "content": item.content} for item in messages],
+            "temperature": temperature,
+        }
+        if provider_host == "api.groq.com" and self.settings.model.startswith("openai/gpt-oss-"):
+            # Groq documents max_completion_tokens and reasoning_effort for GPT-OSS.
+            # Exclude raw reasoning from the API response; only the final answer is used.
+            payload["max_completion_tokens"] = output_limit
+            payload["reasoning_effort"] = self.settings.reasoning_effort
+            payload["include_reasoning"] = False
+        else:
+            payload["max_tokens"] = output_limit
+        return f"{base}/chat/completions", headers, payload, "openai"
+
+    def _parse_response(self, response: httpx.Response, wire_format: str) -> Generation:
         try:
             result = response.json()
-            choice = result["choices"][0]
-            content = choice["message"]["content"]
+            if wire_format == "anthropic":
+                blocks = result["content"]
+                content = "".join(
+                    block.get("text", "")
+                    for block in blocks
+                    if isinstance(block, dict) and block.get("type") == "text"
+                )
+                usage = result.get("usage") or {}
+                prompt_tokens = usage.get("input_tokens")
+                completion_tokens = usage.get("output_tokens")
+                model_name = str(result.get("model") or self.settings.model)
+            elif wire_format == "gemini":
+                parts = result["candidates"][0]["content"]["parts"]
+                content = "".join(
+                    part.get("text", "")
+                    for part in parts
+                    if isinstance(part, dict)
+                )
+                usage = result.get("usageMetadata") or {}
+                prompt_tokens = usage.get("promptTokenCount")
+                completion_tokens = usage.get("candidatesTokenCount")
+                model_name = str(result.get("modelVersion") or self.settings.model)
+            else:
+                choice = result["choices"][0]
+                content = choice["message"]["content"]
+                usage = result.get("usage") or {}
+                prompt_tokens = usage.get("prompt_tokens")
+                completion_tokens = usage.get("completion_tokens")
+                model_name = str(result.get("model") or self.settings.model)
         except (ValueError, KeyError, IndexError, TypeError) as error:
             raise ProviderRequestError(
                 "The reasoning provider returned an invalid chat-completion response."
             ) from error
         if not isinstance(content, str) or not content.strip():
             raise ProviderRequestError("The reasoning provider returned an empty response.")
-
-        usage = result.get("usage") or {}
-        prompt_tokens = usage.get("prompt_tokens")
-        completion_tokens = usage.get("completion_tokens")
         return Generation(
             content=content.strip(),
-            model=str(result.get("model") or self.settings.model),
+            model=model_name,
             prompt_tokens=prompt_tokens if isinstance(prompt_tokens, int) else None,
             completion_tokens=(
                 completion_tokens if isinstance(completion_tokens, int) else None

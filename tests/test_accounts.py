@@ -43,3 +43,41 @@ def test_account_registration_validates_username_password_and_uniqueness(tmp_pat
     store.register("valid_user", "correct horse battery staple")
     with pytest.raises(AccountError):
         store.register("VALID_USER", "correct horse battery staple")
+
+
+def test_account_supports_multiple_encrypted_providers_and_default_switching(tmp_path) -> None:
+    store = AccountStore(tmp_path / "accounts.sqlite3", "encryption-secret-that-is-long-enough")
+    user = store.register("multi_user", "correct horse battery staple")
+    gem = store.add_provider(
+        user,
+        label="My Gemini",
+        provider_kind="gemini",
+        base_url="https://generativelanguage.googleapis.com/v1beta",
+        model="gemini-2.5-flash",
+        api_key="gem-secret",
+        make_default=True,
+    )
+    claude = store.add_provider(
+        user,
+        label="My Claude",
+        provider_kind="anthropic",
+        base_url="https://api.anthropic.com/v1",
+        model="claude-sonnet-4-5",
+        api_key="claude-secret",
+        make_default=False,
+    )
+    listed = store.list_providers(user)
+    assert len(listed) == 2
+    assert listed[0]["id"] == gem["id"]
+    assert listed[0]["is_default"] is True
+    assert "api_key" not in listed[0]
+
+    store.set_default_provider(user, claude["id"])
+    assert store.get_provider_credentials(user)["api_key"] == "claude-secret"
+    assert store.get_provider_credentials(user, gem["id"])["api_key"] == "gem-secret"
+
+    assert store.delete_provider(user, claude["id"]) is True
+    remaining = store.list_providers(user)
+    assert len(remaining) == 1
+    assert remaining[0]["id"] == gem["id"]
+    assert remaining[0]["is_default"] is True

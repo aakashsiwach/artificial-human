@@ -172,6 +172,7 @@ class BrainService:
         session_id: str | None = None,
         max_memories: int = 5,
         max_demonstrations: int = 3,
+        provider_override: ChatProvider | None = None,
     ) -> BrainResponse:
         if not query.strip():
             raise ValueError("A message is required")
@@ -358,7 +359,8 @@ class BrainService:
                 "current user message takes precedence):\n" + conversation_context
             )
         prompt_tokens_estimated = estimate_tokens(system_prompt + context)
-        generation = self.provider.generate(
+        active_provider = provider_override or self.provider
+        generation = active_provider.generate(
             [ChatMessage(role="system", content=system_prompt),
              ChatMessage(role="user", content=context)],
             temperature=0.25 if mode == "assistant" else 0.15,

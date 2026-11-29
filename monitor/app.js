@@ -16,38 +16,297 @@
   const statePill = byId("connection-state");
   const providerSettingsForm = byId("provider-settings-form");
   const providerSettingsState = byId("provider-settings-state");
-  const loadProviderSettings = async () => {
-    if (!activeSession || !providerSettingsForm) return;
-    const response = await apiFetch("/settings/provider");
-    const payload = await responsePayload(response);
-    if (!response.ok) return;
-    if (payload.configured) {
-      byId("provider-base-url").value = payload.base_url || "";
-      byId("provider-model").value = payload.model || "";
-      byId("provider-settings-state").textContent = "Provider configured. API key is stored encrypted and never displayed again.";
+  const providerKindSelect = byId("provider-kind");
+  const providerLabelInput = byId("provider-label");
+  const providerBaseUrlInput = byId("provider-base-url");
+  const providerModelInput = byId("provider-model");
+  const providerApiKeyInput = byId("provider-api-key");
+  const providerMakeDefaultInput = byId("provider-make-default");
+  const providerModelChips = byId("provider-model-chips");
+  const providerPresetsRoot = byId("provider-presets");
+  const connectedProvidersList = byId("connected-providers-list");
+  const connectedProvidersCount = byId("connected-providers-count");
+  const chatProviderSelect = byId("chat-provider-select");
+  const openProviderSettingsButton = byId("open-provider-settings");
+  const sidebarProviderPill = byId("sidebar-provider-pill");
+  const runtimePauseBtn = byId("runtime-pause-btn");
+  const runtimeResumeBtn = byId("runtime-resume-btn");
+  const runtimeAdminState = byId("runtime-admin-state");
+
+  const PROVIDER_PRESETS = {
+    gemini: {
+      name: "Google Gemini",
+      badge: "GEMINI",
+      badgeClass: "badge-gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      models: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]
+    },
+    anthropic: {
+      name: "Anthropic Claude",
+      badge: "CLAUDE",
+      badgeClass: "badge-anthropic",
+      baseUrl: "https://api.anthropic.com/v1",
+      models: ["claude-sonnet-4-5", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"]
+    },
+    openai: {
+      name: "OpenAI / ChatGPT",
+      badge: "CHATGPT",
+      badgeClass: "badge-openai",
+      baseUrl: "https://api.openai.com/v1",
+      models: ["gpt-4o-mini", "gpt-4.1", "gpt-4o"]
+    },
+    groq: {
+      name: "Groq",
+      badge: "GROQ",
+      badgeClass: "badge-groq",
+      baseUrl: "https://api.groq.com/openai/v1",
+      models: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"]
+    },
+    openrouter: {
+      name: "OpenRouter",
+      badge: "ROUTER",
+      badgeClass: "badge-openrouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      models: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.5-flash"]
+    },
+    openai_compatible: {
+      name: "Custom / Ollama",
+      badge: "CUSTOM",
+      badgeClass: "badge-custom",
+      baseUrl: "https://api.openai.com/v1",
+      models: ["gpt-4o-mini", "llama3.2"]
     }
   };
-  providerSettingsForm?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    providerSettingsState.textContent = "Saving…";
-    const payload = {
-      base_url: byId("provider-base-url").value.trim(),
-      model: byId("provider-model").value.trim(),
-      api_key: byId("provider-api-key").value
-    };
-    try {
-      const response = await apiFetch("/settings/provider", {
-        method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+
+  let connectedProviders = [];
+  let selectedProviderId = "";
+
+  const applyProviderPreset = (kind, forceValues = true) => {
+    const preset = PROVIDER_PRESETS[kind] || PROVIDER_PRESETS.openai_compatible;
+    if (providerKindSelect) providerKindSelect.value = kind;
+    providerPresetsRoot?.querySelectorAll(".provider-preset-card").forEach((card) => {
+      card.classList.toggle("is-selected", card.dataset.kind === kind);
+    });
+    if (forceValues) {
+      if (providerBaseUrlInput) providerBaseUrlInput.value = preset.baseUrl;
+      if (providerModelInput) providerModelInput.value = preset.models[0] || "";
+      if (providerLabelInput && !providerLabelInput.dataset.touched) {
+        providerLabelInput.value = preset.name;
+      }
+    }
+    if (providerModelChips) {
+      providerModelChips.replaceChildren(...preset.models.map((modelName) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "model-chip";
+        chip.textContent = modelName;
+        chip.addEventListener("click", () => {
+          if (providerModelInput) providerModelInput.value = modelName;
+        });
+        return chip;
+      }));
+    }
+  };
+
+  providerLabelInput?.addEventListener("input", () => {
+    providerLabelInput.dataset.touched = providerLabelInput.value.trim() ? "1" : "";
+  });
+  providerKindSelect?.addEventListener("change", () => applyProviderPreset(providerKindSelect.value, true));
+  providerPresetsRoot?.querySelectorAll(".provider-preset-card").forEach((card) => {
+    card.addEventListener("click", () => applyProviderPreset(card.dataset.kind || "openai_compatible", true));
+  });
+  openProviderSettingsButton?.addEventListener("click", () => {
+    window.dispatchEvent(new CustomEvent("organism:open-view", {detail: {view: "settings"}}));
+  });
+
+  const syncProviderSwitcher = (providers, activeId) => {
+    connectedProviders = Array.isArray(providers) ? providers : [];
+    if (connectedProvidersCount) {
+      connectedProvidersCount.textContent = connectedProviders.length + " CONNECTED";
+    }
+    if (!connectedProviders.some((item) => item.id === selectedProviderId)) {
+      selectedProviderId = activeId && connectedProviders.some((item) => item.id === activeId)
+        ? activeId
+        : (connectedProviders[0]?.id || "");
+    }
+    if (chatProviderSelect) {
+      if (connectedProviders.length > 0) {
+        chatProviderSelect.replaceChildren(...connectedProviders.map((item) => {
+          const opt = document.createElement("option");
+          opt.value = item.id;
+          const preset = PROVIDER_PRESETS[item.provider_kind] || PROVIDER_PRESETS.openai_compatible;
+          opt.textContent = `${item.label || item.model} (${preset.badge}: ${item.model})`;
+          return opt;
+        }));
+        chatProviderSelect.value = selectedProviderId;
+        chatProviderSelect.hidden = false;
+      } else {
+        chatProviderSelect.replaceChildren();
+        chatProviderSelect.hidden = true;
+      }
+    }
+    const activeItem = connectedProviders.find((item) => item.id === selectedProviderId)
+      || connectedProviders.find((item) => item.is_default)
+      || connectedProviders[0];
+    if (sidebarProviderPill) {
+      sidebarProviderPill.textContent = activeItem
+        ? `${(PROVIDER_PRESETS[activeItem.provider_kind]?.badge || "AI")} · ${activeItem.model}`
+        : (providerReady ? String(providerState.textContent || "MODEL READY") : "NO MODEL ACTIVE");
+    }
+    renderConnectedProviders();
+  };
+
+  function renderConnectedProviders() {
+    if (!connectedProvidersList) return;
+    if (!connectedProviders.length) {
+      connectedProvidersList.replaceChildren(
+        safeNode("p", "empty-state", "No providers connected yet. Choose Gemini, Claude, ChatGPT, or another provider on the left.")
+      );
+      return;
+    }
+    connectedProvidersList.replaceChildren(...connectedProviders.map((item) => {
+      const preset = PROVIDER_PRESETS[item.provider_kind] || PROVIDER_PRESETS.openai_compatible;
+      const card = safeNode("article", "connected-provider-card" + (item.is_default ? " is-default" : ""));
+      const top = safeNode("div", "connected-provider-top");
+      const title = safeNode("div", "connected-provider-title");
+      title.append(safeNode("span", "provider-badge " + preset.badgeClass, preset.badge), safeNode("b", "", item.label || item.model));
+      top.append(title);
+      if (item.is_default) top.append(safeNode("span", "default-pill", "DEFAULT"));
+      const meta = safeNode("div", "connected-provider-meta");
+      meta.append(
+        safeNode("span", "", item.model),
+        safeNode("span", "", item.base_url || ""),
+        safeNode("span", "", item.api_key_saved ? "Encrypted key saved" : "Local / env auth")
+      );
+      const actions = safeNode("div", "connected-provider-actions");
+      const useBtn = safeNode("button", "secondary-button compact-button", "Use in chat");
+      useBtn.type = "button";
+      useBtn.addEventListener("click", () => {
+        selectedProviderId = item.id;
+        syncProviderSwitcher(connectedProviders, item.id);
+        providerState.textContent = String(item.model || item.label);
+        window.dispatchEvent(new CustomEvent("organism:open-view", {detail: {view: "chat"}}));
       });
-      const result = await responsePayload(response);
-      if (!response.ok) throw new Error(result.detail || "Unable to save provider settings.");
-      byId("provider-api-key").value = "";
-      providerSettingsState.textContent = "Saved. Your API key is encrypted at rest and hidden from the browser after saving.";
-      await refresh(true);
-    } catch (error) {
-      providerSettingsState.textContent = error instanceof Error ? error.message : "Unable to save provider settings.";
+      actions.append(useBtn);
+      if (!item.is_default && item.id !== "env-default" && item.id !== "legacy-default") {
+        const defBtn = safeNode("button", "secondary-button compact-button", "Set default");
+        defBtn.type = "button";
+        defBtn.addEventListener("click", async () => {
+          defBtn.disabled = true;
+          try {
+            const resp = await apiFetch("/settings/providers/" + encodeURIComponent(item.id) + "/default", {method: "PUT"});
+            const res = await responsePayload(resp);
+            if (!resp.ok) throw new Error(res.detail || "Unable to update default provider.");
+            syncProviderSwitcher(res.providers || [], res.active_provider_id);
+            await loadProviderStatus();
+          } catch (err) {
+            showMessage(providerSettingsState, err instanceof Error ? err.message : "Failed to set default.");
+            defBtn.disabled = false;
+          }
+        });
+        actions.append(defBtn);
+      }
+      if (item.removable) {
+        const delBtn = safeNode("button", "secondary-button compact-button danger-button", "Disconnect");
+        delBtn.type = "button";
+        delBtn.addEventListener("click", async () => {
+          delBtn.disabled = true;
+          try {
+            const resp = await apiFetch("/settings/providers/" + encodeURIComponent(item.id), {method: "DELETE"});
+            const res = await responsePayload(resp);
+            if (!resp.ok) throw new Error(res.detail || "Unable to disconnect provider.");
+            syncProviderSwitcher(res.providers || [], res.active_provider_id);
+            await loadProviderStatus();
+          } catch (err) {
+            showMessage(providerSettingsState, err instanceof Error ? err.message : "Failed to disconnect.");
+            delBtn.disabled = false;
+          }
+        });
+        actions.append(delBtn);
+      }
+      card.append(top, meta, actions);
+      return card;
+    }));
+  }
+
+  chatProviderSelect?.addEventListener("change", () => {
+    selectedProviderId = chatProviderSelect.value;
+    const chosen = connectedProviders.find((item) => item.id === selectedProviderId);
+    if (chosen) {
+      providerState.textContent = String(chosen.model || chosen.label);
+      if (sidebarProviderPill) {
+        sidebarProviderPill.textContent = `${(PROVIDER_PRESETS[chosen.provider_kind]?.badge || "AI")} · ${chosen.model}`;
+      }
     }
   });
+
+  const loadProviderSettings = async () => {
+    if (!activeSession) return;
+    try {
+      const response = await apiFetch("/settings/providers");
+      if (response.ok) {
+        const payload = await responsePayload(response);
+        syncProviderSwitcher(payload.providers || [], payload.active_provider_id);
+        return;
+      }
+    } catch { /* fallback to legacy status */ }
+    const legacy = await apiFetch("/settings/provider");
+    const legacyPayload = await responsePayload(legacy);
+    if (legacy.ok && legacyPayload.configured) {
+      if (providerBaseUrlInput) providerBaseUrlInput.value = legacyPayload.base_url || "";
+      if (providerModelInput) providerModelInput.value = legacyPayload.model || "";
+      showMessage(providerSettingsState, "Provider configured. API key is stored encrypted and never displayed again.");
+    }
+  };
+
+  providerSettingsForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showMessage(providerSettingsState, "Connecting & encrypting API key…");
+    const kind = providerKindSelect?.value || "openai_compatible";
+    const payload = {
+      label: providerLabelInput?.value.trim() || "",
+      provider_kind: kind,
+      base_url: providerBaseUrlInput?.value.trim() || "",
+      model: providerModelInput?.value.trim() || "",
+      api_key: providerApiKeyInput?.value || "",
+      make_default: providerMakeDefaultInput ? providerMakeDefaultInput.checked : true
+    };
+    try {
+      const response = await apiFetch("/settings/providers", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+      });
+      const result = await responsePayload(response);
+      if (!response.ok) throw new Error(result.detail || "Unable to connect provider.");
+      if (providerApiKeyInput) providerApiKeyInput.value = "";
+      if (providerLabelInput) {
+        providerLabelInput.value = "";
+        providerLabelInput.dataset.touched = "";
+      }
+      showMessage(providerSettingsState, "Connected. API key encrypted at rest and never shown again.");
+      syncProviderSwitcher(result.providers || [], result.active_provider_id);
+      await loadProviderStatus();
+    } catch (error) {
+      showMessage(providerSettingsState, error instanceof Error ? error.message : "Unable to connect provider.");
+    }
+  });
+
+  const runRuntimeControl = async (action) => {
+    if (!runtimeAdminState) return;
+    runtimeAdminState.textContent = action === "pause" ? "Pausing runtime…" : "Resuming runtime…";
+    try {
+      const response = await apiFetch("/runtime/" + action, {method: "POST"});
+      const payload = await responsePayload(response);
+      if (!response.ok) throw new Error(payload.detail || "Runtime action failed (HTTP " + response.status + ").");
+      runtimeAdminState.textContent = "Runtime state: " + String(payload.state || action).toUpperCase() + " · tick " + String(payload.tick_count ?? "—");
+      await refresh(false);
+    } catch (error) {
+      runtimeAdminState.textContent = error instanceof Error ? error.message : "Unable to update runtime state.";
+    }
+  };
+  runtimePauseBtn?.addEventListener("click", () => runRuntimeControl("pause"));
+  runtimeResumeBtn?.addEventListener("click", () => runRuntimeControl("resume"));
+
+  applyProviderPreset("gemini", true);
 
   const refreshButton = byId("refresh-button");
   const logoutButton = byId("logout-button");
@@ -204,8 +463,13 @@
       ? String(status.model || "MODEL READY")
       : missingRemoteKey ? "PROVIDER KEY REQUIRED" : "MODEL NOT CONFIGURED";
     showMessage(providerNote, providerReady ? "" : missingRemoteKey
-      ? "The model endpoint is selected, but its private API key is missing. Add ARTIFICIAL_HUMAN_LLM_API_KEY in Render's Environment settings. Never enter provider keys here."
-      : "Connect your own OpenAI-compatible provider below. Your API key is encrypted on the server and is never shown again.");
+      ? "The model endpoint is selected, but its private API key is missing. Add ARTIFICIAL_HUMAN_LLM_API_KEY in Render's Environment settings, or connect your own key in Settings."
+      : "No AI provider connected yet. Open Settings → AI Providers to connect Gemini, Claude, ChatGPT, or another provider.");
+    if (Array.isArray(status?.providers)) {
+      syncProviderSwitcher(status.providers, status.active_provider_id);
+    } else if (sidebarProviderPill) {
+      sidebarProviderPill.textContent = providerReady ? String(status.model || "MODEL READY") : "NO MODEL ACTIVE";
+    }
     syncComposer();
   };
   const resizeComposer = () => {
@@ -460,10 +724,12 @@
     syncComposer();
     const typing = appendTyping();
     try {
+      const requestBody = {message, mode: "assistant", session_id: sessionId};
+      if (selectedProviderId) requestBody.provider_id = selectedProviderId;
       const response = await apiFetch("/brain/respond", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({message, mode: "assistant", session_id: sessionId})
+        body: JSON.stringify(requestBody)
       });
       const payload = await responsePayload(response);
       if (!response.ok) {

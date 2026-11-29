@@ -147,3 +147,81 @@ def test_provider_retries_once_on_429_and_raises_rate_limit_error(monkeypatch) -
         assert exc_info.value.retry_after_seconds == 4.0
     finally:
         limited_provider.close()
+
+
+def test_gemini_and_anthropic_native_adapters_format_requests_and_parse_responses() -> None:
+    captured: list[dict[str, object]] = []
+
+    def handle_gemini(request: httpx.Request) -> httpx.Response:
+        captured.append({
+            "url": str(request.url),
+            "key": request.headers.get("x-goog-api-key"),
+            "payload": json.loads(request.content),
+        })
+        return httpx.Response(
+            200,
+            json={
+                "modelVersion": "gemini-2.5-flash",
+                "candidates": [{"content": {"parts": [{"text": "Hello from Gemini."}]}}],
+                "usageMetadata": {"promptTokenCount": 12, "candidatesTokenCount": 5},
+            },
+        )
+
+    gemini = OpenAICompatibleProvider(
+        ProviderSettings(
+            base_url="https://generativelanguage.googleapis.com/v1beta",
+            model="gemini-2.5-flash",
+            api_key="gem-key",
+            provider_kind="gemini",
+        ),
+        transport=httpx.MockTransport(handle_gemini),
+    )
+    try:
+        gem_res = gemini.generate([
+            ChatMessage(role="system", content="System rules"),
+            ChatMessage(role="user", content="Hi"),
+        ])
+    finally:
+        gemini.close()
+    assert gem_res.content == "Hello from Gemini."
+    assert gem_res.prompt_tokens == 12
+    assert captured[0]["key"] == "gem-key"
+    assert "models/gemini-2.5-flash:generateContent" in str(captured[0]["url"])
+
+    def handle_anthropic(request: httpx.Request) -> httpx.Response:
+        captured.append({
+            "url": str(request.url),
+            "key": request.headers.get("x-api-key"),
+            "version": request.headers.get("anthropic-version"),
+            "payload": json.loads(request.content),
+        })
+        return httpx.Response(
+            200,
+            json={
+                "model": "claude-sonnet-4-5",
+                "content": [{"type": "text", "text": "Hello from Claude."}],
+                "usage": {"input_tokens": 14, "output_tokens": 6},
+            },
+        )
+
+    claude = OpenAICompatibleProvider(
+        ProviderSettings(
+            base_url="https://api.anthropic.com/v1",
+            model="claude-sonnet-4-5",
+            api_key="ant-key",
+            provider_kind="anthropic",
+        ),
+        transport=httpx.MockTransport(handle_anthropic),
+    )
+    try:
+        ant_res = claude.generate([
+            ChatMessage(role="system", content="System rules"),
+            ChatMessage(role="user", content="Hi"),
+        ])
+    finally:
+        claude.close()
+    assert ant_res.content == "Hello from Claude."
+    assert ant_res.completion_tokens == 6
+    assert captured[1]["key"] == "ant-key"
+    assert captured[1]["version"] == "2023-06-01"
+    assert str(captured[1]["url"]).endswith("/messages")
