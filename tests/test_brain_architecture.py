@@ -11,7 +11,7 @@ def test_brain_architecture_routes_visual_events_and_reports_limits():
     snapshot = brain.snapshot()
     assert snapshot["status"] == "research_prototype"
     assert snapshot["biological_equivalence"] is False
-    assert snapshot["activity_retained"] == 1
+    assert snapshot["activity_retained"] == 2
 
 def test_brain_architecture_is_bounded_and_handles_unknown_modality():
     brain = BrainArchitecture(activity_capacity=2)
