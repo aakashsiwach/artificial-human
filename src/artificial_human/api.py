@@ -126,6 +126,14 @@ class ContradictionRequest(BaseModel):
     note: str = Field(default="", max_length=2_000)
 
 
+class MemoryAssociationRequest(BaseModel):
+    other_memory_id: str = Field(min_length=1, max_length=64)
+    relation: Literal["related_to", "co_retrieved", "caused_by", "part_of", "learned_with"] = "related_to"
+    strength: float = Field(default=0.5, ge=0.0, le=1.0)
+    context_id: str = Field(default="global", min_length=1, max_length=128)
+    consent_id: str = Field(min_length=1, max_length=200)
+
+
 class MemorySearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4_000)
     top_k: int = Field(default=5, ge=1, le=100)
@@ -1255,6 +1263,41 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         organism_ref.schema_extraction.forget_memory(organism_ref.owner_id, memory_id)
         organism_ref.schema_extraction.forget_memory(organism_ref.owner_id, payload.other_memory_id)
         return _link_payload(link)
+
+    @app.post("/memories/{memory_id}/associations", status_code=201)
+    def create_memory_association(
+        memory_id: str, payload: MemoryAssociationRequest
+    ) -> dict[str, Any]:
+        organism_ref = get_organism()
+        try:
+            edge = organism_ref.memory.associate(
+                organism_ref.owner_id, memory_id, payload.other_memory_id,
+                relation=payload.relation, strength=payload.strength,
+                context_id=payload.context_id, consent_id=payload.consent_id,
+            )
+        except (MemoryNotFoundError, KeyError) as error:
+            raise HTTPException(status_code=404, detail="Memory not found or not visible") from error
+        except ConsentRequiredError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return asdict(edge)
+
+    @app.get("/memories/{memory_id}/associations")
+    def list_memory_associations(
+        memory_id: str, context_id: str | None = Query(default=None, max_length=128),
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> dict[str, Any]:
+        organism_ref = get_organism()
+        try:
+            organism_ref.memory.get(organism_ref.owner_id, memory_id)
+        except MemoryNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Memory not found") from error
+        edges = organism_ref.memory.associations(
+            organism_ref.owner_id, memory_id=memory_id,
+            context_id=context_id, limit=limit,
+        )
+        return {"memory_id": memory_id, "associations": [asdict(edge) for edge in edges]}
 
     @app.delete("/memories/{memory_id}")
     def delete_memory(memory_id: str) -> dict[str, bool]:
