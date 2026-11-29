@@ -357,6 +357,7 @@
     activeSession = true;
     loginPanel.hidden = true;
     dashboard.hidden = false;
+    document.body.classList.remove("public-view");
     logoutButton.hidden = false;
     setError("");
     setNotice("");
@@ -371,6 +372,7 @@
     providerReady = false;
     window.dispatchEvent(new CustomEvent("organism:signed-out"));
     dashboard.hidden = true;
+    document.body.classList.remove("public-view");
     loginPanel.hidden = true;
     logoutButton.hidden = true;
     syncComposer();
@@ -814,7 +816,7 @@
       const response = await apiFetch("/monitor/overview");
       const payload = await responsePayload(response);
       if (!response.ok) {
-        if (response.status === 401) {
+        if (response.status === 401 && activeSession) {
           showSignedOut("Your session expired. Sign in again.");
           return;
         }
@@ -853,7 +855,8 @@
   let neuralRetryDelay = 2000;
   let neuralRetryTimer = 0;
   const refreshNeural = async () => {
-    if (!activeSession || neuralRefreshInFlight || document.hidden || !neuralViewOpen()) return;
+    const publicViewer = document.body.classList.contains("public-view");
+    if ((!activeSession && !publicViewer) || neuralRefreshInFlight || document.hidden || !neuralViewOpen()) return;
     neuralRefreshInFlight = true;
     try {
       const response = await apiFetch("/monitor/neural");
