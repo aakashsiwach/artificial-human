@@ -3,14 +3,20 @@
 ## Goal
 Build an owner-authorized, source-grounded assistant representing documented professional and academic knowledge. It is not the person and must never impersonate the owner or invent human experiences.
 
-## Retrieval architecture
+## Cognitive-memory principle
 
-1. Canonical structured JSON / relational records are the source of truth for dates, numbers, skills, qualifications and project facts.
-2. Existing BM25 lexical search handles exact terms, names, technologies and phrases.
-3. Existing local FastEmbed/ONNX semantic index stores normalized float32 vectors. Keep embeddings local by default.
-4. Existing temporal memory model distinguishes when a fact was valid from when the system learned it.
-5. Typed relationships connect education, subjects, skills, projects, employers, roles and evidence sources.
-6. Existing weighted Reciprocal Rank Fusion combines lexical, semantic and temporal retrieval. Do not add a separate vector database until benchmarks justify it.
+The profile file is a bootstrap stimulus used to teach the organism. It is not the brain's runtime memory and must not be reopened to answer questions. Once assimilated, the organism recalls from its own consent-scoped memory substrate.
+
+This is a computational model inspired by selected memory functions, not a biological brain. Do not claim consciousness, sentience, or equivalence to human neural tissue.
+
+## Retrieval and learning architecture
+
+1. Assimilate coherent facts into typed episodic and semantic memories. Education, employment, projects and certifications are represented as biographical episodes; identity, skills and stable concepts as semantic knowledge.
+2. Memory records carry provenance, validity, learned-at time, epistemic status and stable fact identity.
+3. Local embeddings are derived associative cues, not the memory itself. Lexical and temporal signals remain available when embeddings are disabled.
+4. Memory links preserve superseded versions and explicit contradictions. Updates must not silently erase history.
+5. Recall runs against the organism memory interface using contextual hybrid retrieval; source files are not a recall backend.
+6. A future persistence layer must preserve the same memory contract and consent semantics across restarts. Storage format is an implementation detail, not the cognitive model.
 
 ## Fast retrieval rules
 
@@ -40,8 +46,9 @@ Build an owner-authorized, source-grounded assistant representing documented pro
 
 - [x] Import source-attributed professional profile facts into a public-safe structured record.
 - [ ] Add schema validation and typed importer.
-- [ ] Convert coherent fact groups into consent-aware memory records.
-- [ ] Add incremental local embedding and hybrid retrieval tests.
+- [x] Convert coherent fact groups into consent-aware episodic and semantic memories with incremental assimilation.
+- [x] Route assimilated memories through the existing incremental local embedding and hybrid retrieval pipeline.
+- [ ] Add integration tests against a configured local embedding model and retrieval evaluation.
 - [ ] Add citations and conflict-aware answer assembly.
 - [ ] Add encrypted private-profile storage.
 - [ ] Add owner-authenticated API routes and Control Room UI.
