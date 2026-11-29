@@ -334,68 +334,39 @@
     return age <= 180 ? Math.max(0, 1 - age / 180) : 0;
   }
 
-  function drawScene(now, deltaMs = 16) {
+  function drawScene(now) {
     if (!canvas || !ctx) return;
-    const rotationRate = brainMode === "flatline" ? 0 : brainMode === "processing" ? 0.00019 : 0.000085;
-    if (autoRotate && !drag) yaw += deltaMs * rotationRate;
     ctx.clearRect(0, 0, pixelWidth, pixelHeight);
-    const glow = ctx.createRadialGradient(pixelWidth * 0.51, pixelHeight * 0.47, 12, pixelWidth * 0.51, pixelHeight * 0.47, Math.min(pixelWidth, pixelHeight) * 0.62);
-    glow.addColorStop(0, "rgba(93,144,145,.15)");
-    glow.addColorStop(0.62, "rgba(53,92,107,.045)");
-    glow.addColorStop(1, "rgba(6,14,24,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, pixelWidth, pixelHeight);
-
-    const triangles = [];
-    meshes.forEach((mesh) => {
-      mesh.triangles.forEach((tri) => {
-        const a = rotatePoint(mesh.vertices[tri[0]]);
-        const b = rotatePoint(mesh.vertices[tri[1]]);
-        const c = rotatePoint(mesh.vertices[tri[2]]);
-        const pa = projectRotated(a);
-        const pb = projectRotated(b);
-        const pc = projectRotated(c);
-        const depth = (a[2] + b[2] + c[2]) / 3;
-        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-        const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-        const nx = uy * vz - uz * vy;
-        const ny = uz * vx - ux * vz;
-        const nz = ux * vy - uy * vx;
-        const length = Math.hypot(nx, ny, nz) || 1;
-        const diffuse = Math.max(0, (nx * -0.28 + ny * 0.66 + Math.abs(nz) * 0.70) / length);
-        const rim = 1 - Math.abs(nz) / length;
-        const material = tri[3];
-        const modeTint = MODE_TINT[brainMode] || MODE_TINT.thinking;
-        const tint = material === "stem" ? modeTint.map((v) => v * 0.85)
-          : material === "cerebellum" ? modeTint.map((v, i) => v * (i === 2 ? 1.05 : 0.9)) : modeTint;
-        const relief = (mesh.vertices[tri[0]][3] + mesh.vertices[tri[1]][3] + mesh.vertices[tri[2]][3]) / 3;
-        const light = 0.55 + 0.45 * diffuse + relief * 4;
-        const back = depth < 0 ? 0.55 : 1;
-        const vitality = brainMode === "flatline" ? 0.45 : brainMode === "connecting" || brainMode === "waking" ? 0.7 : 1;
-        const alpha = (0.035 + 0.20 * rim * rim + 0.05 * diffuse) * back * vitality;
-        const rgb = tint.map((v) => Math.round(Math.min(255, v * light)));
-        triangles.push({depth, pa, pb, pc,
-          fill:"rgba(" + rgb.join(",") + "," + alpha.toFixed(3) + ")",
-          edge:"rgba(" + rgb.join(",") + "," + ((0.035 + 0.16 * rim) * back).toFixed(3) + ")"});
-      });
+    const neurons = neuronData(), synapses = synapseData(), active = synapses.filter((edge) => edge.active !== false);
+    const positions = new Map(), neuronById = new Map(neurons.map((item) => [item.id, item]));
+    const width = pixelWidth, height = pixelHeight, network = networkData();
+    neurons.forEach((neuron) => {
+      const source = nodePosition(neuron.id);
+      positions.set(neuron.id,{x:width*(0.12+((source[0]+0.85)/1.7)*0.76),y:height*(0.16+((0.52-source[1])/1.12)*0.68)});
     });
-    triangles.sort((a, b) => a.depth - b.depth);
-    triangles.forEach((tri) => {
-      ctx.beginPath();
-      ctx.moveTo(tri.pa.x, tri.pa.y);
-      ctx.lineTo(tri.pb.x, tri.pb.y);
-      ctx.lineTo(tri.pc.x, tri.pc.y);
-      ctx.closePath();
-      ctx.fillStyle = tri.fill;
-      ctx.fill();
-      ctx.strokeStyle = tri.edge;
-      ctx.lineWidth = 0.5;
-      ctx.stroke();
+    active.forEach((edge) => {
+      const from=positions.get(edge.source),to=positions.get(edge.target);
+      if(!from||!to)return;
+      ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);
+      ctx.strokeStyle=edge.polarity==="inhibitory"?"rgba(218,174,116,.62)":"rgba(126,207,176,.58)";
+      ctx.lineWidth=Math.max(1,Math.min(3.5,0.8+Math.abs(Number(edge.weight||0))*1.6));ctx.stroke();
+      const source=neuronById.get(edge.source);
+      if(source&&recentSpike(source,network)>0){
+        const age=Math.max(0,Number(network?.time_ms||0)-Number(source.last_spike_time_ms||0));
+        const t=Math.min(1,age/180),x=from.x+(to.x-from.x)*t,y=from.y+(to.y-from.y)*t;
+        ctx.beginPath();ctx.arc(x,y,3.3,0,Math.PI*2);ctx.fillStyle="#effff6";ctx.fill();
+      }
     });
-    drawPulses(now);
-    drawConnections(now);
-    drawNeurons();
-    drawAnatomyLabels();
+    neurons.forEach((neuron)=>{
+      const point=positions.get(neuron.id);if(!point)return;
+      const firing=recentSpike(neuron,network)>0,selected=neuron.id===selectedNeuron;
+      ctx.beginPath();ctx.arc(point.x,point.y,selected?10:firing?8:6,0,Math.PI*2);
+      ctx.fillStyle=firing?"#d8ffe9":"#85cbb0";ctx.fill();
+      ctx.strokeStyle=selected?"#f4d89d":"rgba(220,255,239,.7)";ctx.lineWidth=selected?2.5:1;ctx.stroke();
+      ctx.font="11px ui-monospace, monospace";ctx.fillStyle="#b9c8d3";ctx.textAlign="center";
+      ctx.fillText(neuron.id.replaceAll("_"," "),point.x,point.y+23);
+    });
+    if(!neurons.length){ctx.fillStyle="#8497a8";ctx.font="13px ui-monospace, monospace";ctx.textAlign="center";ctx.fillText("Sign in to load the live neural network",width/2,height/2);}
   }
 
   function drawPulses(now) {
@@ -587,10 +558,18 @@
     ctx.restore();
   }
 
+  function updateNetworkSummary() {
+    const neurons=neuronData(),edges=synapseData().filter((edge)=>edge.active!==false),ids=new Set();
+    edges.forEach((edge)=>{ids.add(edge.source);ids.add(edge.target);});
+    const connected=neurons.filter((neuron)=>ids.has(neuron.id)).length,summary=byId("network-summary");
+    if(summary)summary.textContent=neurons.length?neurons.length+" neurons · "+connected+" connected · "+(neurons.length-connected)+" isolated · "+edges.length+" active synapses":"Waiting for authenticated live network data";
+  }
+
   function updateSelectedNeuron() {
     const list = byId("neuron-list");
     if (!list) return;
     const neurons = neuronData();
+    updateNetworkSummary();
     if (!neurons.some((n) => n.id === selectedNeuron)) selectedNeuron = neurons[0]?.id || "integration";
     const selected = neurons.find((n) => n.id === selectedNeuron);
     const panel = byId("selected-neuron");
@@ -824,7 +803,7 @@
       const desiredHost = signedIn ? dashboardHost : publicHost;
       if (desiredHost && brainVisual.parentElement !== desiredHost) desiredHost.appendChild(brainVisual);
     }
-    if (signedIn) selectView("brain");
+    if (signedIn) selectView("chat");
     resizeCanvas();
     syncRenderLoop();
   }

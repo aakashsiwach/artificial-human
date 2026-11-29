@@ -734,3 +734,23 @@ body[data-brain-mode="flatline"] .live-dot{animation:none}
   border-radius: .55rem;
 }
 .identity-enrollment-item span { overflow-wrap: anywhere; }
+
+/* Minimal chat-first Control Room */
+.public-home{min-height:calc(100vh - 90px);place-items:center}.public-chat-prompt{text-align:center;max-width:520px;padding:32px;color:var(--muted)}
+.public-chat-prompt p{font:10px var(--mono);letter-spacing:1.4px;text-transform:uppercase;color:var(--accent)}.public-chat-prompt h1{font-size:clamp(25px,4vw,38px);margin:0 auto 12px}.public-chat-prompt span{font-size:13px}
+.dashboard{max-width:900px;margin:0 auto;min-height:calc(100vh - 100px);display:flex;flex-direction:column}.view-tabs{margin:8px auto 14px}.view-tab{padding:10px 18px}
+.chat-view{display:flex;flex:1;min-height:calc(100vh - 150px)}.chat-workspace{position:relative;display:flex;flex-direction:column;flex:1;min-height:0}
+.chat-panel{display:flex;flex-direction:column;flex:1;min-height:calc(100vh - 190px);padding:18px 0;background:transparent;border:0;box-shadow:none}.chat-heading{padding:0 18px}.chat-heading h3{font-size:16px}
+.chat-panel .chat-log{flex:1;min-height:260px;max-height:none;border:0;background:transparent;padding:20px 18px;overflow:auto}.chat-panel .chat-empty{max-width:620px;margin:34px auto;text-align:center;color:#a9bac9;font-size:15px}
+.chat-panel .chat-form{position:sticky;bottom:0;margin:0 auto;width:min(100%,820px);padding:12px;background:#111d2b;border:1px solid #304258;border-radius:18px;box-shadow:0 12px 35px #0005}
+.chat-panel .chat-form textarea{min-height:42px;max-height:160px;resize:vertical;background:transparent;border:0;outline:0;padding:10px 8px;font-size:14px}.chat-panel .chat-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.chat-action-buttons{display:flex;gap:7px;align-items:center}.chat-session-note{font-size:10px;color:#8294a8}.chat-message{max-width:760px;margin:0 auto 18px;padding:14px 16px;border-radius:14px}
+.chat-message.user{background:#172638;border:1px solid #2a4057}.chat-message.assistant{background:transparent;border:1px solid #203448}
+.camera-panel{position:fixed;right:24px;top:90px;z-index:20;width:min(320px,calc(100vw - 32px));padding:12px;background:#0d1724;border:1px solid #38516a;box-shadow:0 18px 55px #0009}.camera-panel .camera-note{font-size:10px}.camera-panel .camera-stage{min-height:150px;max-height:190px}.camera-panel .camera-actions{display:flex;flex-wrap:wrap;gap:6px}
+.camera-panel .identity-enrollment{margin-top:10px}.identity-enrollment summary{cursor:pointer;color:#b7c9d6;font-size:11px;padding:8px 0}.identity-enrollment-body{padding-top:10px}#mic-toggle.is-listening{border-color:#86d8b4;color:#b8f2d7;box-shadow:0 0 0 2px #86d8b422}
+.network-summary{font:12px var(--mono);color:#a8c7b9;text-align:center;margin:6px auto 18px}
+#brain-view .workbench-heading,#brain-view #vitals,#brain-view .workbench-toolbar,#brain-view .brain-canvas-hint,#brain-view #cycle-rail,#brain-view .mind-side,#brain-view .mind-ask,#brain-view .region-board-section,#brain-view .brain-science-note,#brain-view .brain-research-links,#brain-view .brain-view-footer{display:none!important}
+#brain-view .brain-visual-host{width:100%;min-height:0;display:block}#brain-view .neural-workbench{width:100%;max-width:920px;margin:0 auto}#brain-view .workbench-grid{display:block}
+#brain-view .brain-stage-card{padding:8px;background:transparent;border:0;box-shadow:none}#brain-view .brain-canvas-wrap{height:min(62vh,560px);min-height:360px;border:1px solid #203449;border-radius:14px;background:radial-gradient(ellipse at center,#15283a 0,#0a121e 68%)}
+#brain-view #brain-canvas{width:100%;height:100%;cursor:default}#brain-view .brain-legend{justify-content:center}#brain-view .inspector-drawer{margin-top:18px}#brain-view .inspector-drawer summary{cursor:pointer}
+@media(max-width:640px){.shell{padding:0 12px}.topbar{height:62px}.brand strong{font-size:10px}.top-actions{gap:5px}.chat-panel{min-height:calc(100vh - 145px)}.chat-panel .chat-form{padding:9px}.chat-action-buttons{width:100%;justify-content:flex-end}.camera-panel{right:10px;top:70px}}
