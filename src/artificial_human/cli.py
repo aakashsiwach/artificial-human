@@ -27,6 +27,8 @@ from artificial_human.memory.system import LongTermMemory
 from artificial_human.memory.search import SearchFilters
 from artificial_human.organism import ArtificialOrganism
 
+NEWLINE = chr(10)
+
 
 def _simulate(ticks: int = 10) -> None:
     organism = ArtificialOrganism(database_path=":memory:", embedding_provider=None)
@@ -201,6 +203,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Compare a connectome-derived LIF circuit with shuffled/random/ablation controls",
     )
     circuit.add_argument("--output", type=Path, help="Write the JSON report to this path")
+    perception = commands.add_parser(
+        "perception-eval",
+        help="Run the procedural vision/audio/video/binding perception benchmark",
+    )
+    perception.add_argument("--output", type=Path, help="Write the JSON report to this path")
 
     prenatal = commands.add_parser(
         "prenatal", help="Run the in-memory prenatal developmental simulation"
@@ -427,6 +434,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _activity_eval(args)
     elif args.command == "circuit-eval":
         return _circuit_eval(args)
+    elif args.command == "perception-eval":
+        return _perception_eval(args)
+    return 0
+
+
+def _perception_eval(args: argparse.Namespace) -> int:
+    from artificial_human.perception.benchmark import run_perception_benchmark
+
+    text = json.dumps(run_perception_benchmark(), indent=2)
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text + NEWLINE, encoding="utf-8")
+    else:
+        print(text)
     return 0
 
 
