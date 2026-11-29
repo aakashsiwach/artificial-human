@@ -516,7 +516,10 @@ class OrganismLoop:
             # step so delayed synaptic events can reach downstream populations.
             # This is a fixed, bounded integration window rather than an
             # adaptive or unbounded simulation loop.
-            propagation_steps = self.neural_development.advance_simulation(10)
+            propagation_steps = self.neural_development.advance_simulation(
+                10,
+                plasticity_gate=min(1.0, max(0.0, self.modulation.snapshot()["learning_gate"] * event.confidence)),
+            )
             spikes = outcome.spikes + tuple(
                 neuron
                 for step in propagation_steps
