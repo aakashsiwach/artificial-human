@@ -164,3 +164,42 @@ def simulated_activity_from_connectome(
         ),),
     )
     return recording, {f"roi-{neuron_id}": neuron_id for neuron_id in ids}
+
+
+def fixture_annotations(specimen: Any) -> dict[str, Any]:
+    """Synthetic identity annotations with assumed transmitter predictions.
+
+    The interneuron is assigned GABA and other typed cells acetylcholine; the
+    untyped cell ``h`` has no annotation. These are fixture assumptions labelled
+    as synthetic, not predictions from a real classifier.
+    """
+    from artificial_human.connectomics.identity import (
+        IdentityAnnotation,
+        TransmitterPrediction,
+        fixture_ontology,
+    )
+    from artificial_human.connectomics.models import NeuronKey
+    from artificial_human.connectomics.provenance import EvidenceCategory
+
+    ontology = fixture_ontology()
+    annotations: dict[str, Any] = {}
+    for neuron in tiny_synthetic_connectome(version=specimen.dataset_version)["neurons"]:
+        if neuron["cell_type"] is None:
+            continue
+        transmitter = "gaba" if neuron["cell_type"] == "interneuron" else "acetylcholine"
+        other = "acetylcholine" if transmitter == "gaba" else "gaba"
+        annotations[neuron["id"]] = IdentityAnnotation(
+            neuron=NeuronKey(specimen, neuron["id"]),
+            cell_type=neuron["cell_type"],
+            ontology=ontology,
+            source="fixture-assumption",
+            evidence=EvidenceCategory.SYNTHETIC,
+            confidence=1.0,
+            region=neuron["region"],
+            transmitter=TransmitterPrediction({transmitter: 0.9, other: 0.1},
+                                              model="fixture-assumption", model_version="1"),
+        )
+    return annotations
+
+
+FIXTURE_SIGN_MAP_NAME = "fixture-cholinergic-excitatory-gabaergic-inhibitory"

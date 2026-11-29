@@ -196,6 +196,11 @@ def build_parser() -> argparse.ArgumentParser:
     activity.add_argument("--output", type=Path, help="Write the JSON report to this path")
     activity.add_argument("--context", type=_positive_int, default=4)
     activity.add_argument("--horizon", type=_positive_int, default=8)
+    circuit = commands.add_parser(
+        "circuit-eval",
+        help="Compare a connectome-derived LIF circuit with shuffled/random/ablation controls",
+    )
+    circuit.add_argument("--output", type=Path, help="Write the JSON report to this path")
 
     prenatal = commands.add_parser(
         "prenatal", help="Run the in-memory prenatal developmental simulation"
@@ -420,6 +425,53 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _connectome(args)
     elif args.command == "activity-eval":
         return _activity_eval(args)
+    elif args.command == "circuit-eval":
+        return _circuit_eval(args)
+    return 0
+
+
+def _circuit_eval(args: argparse.Namespace) -> int:
+    from artificial_human.connectomics import InMemoryConnectomeStore
+    from artificial_human.connectomics.circuit import (
+        evaluate_circuit_controls,
+        sign_from_annotations,
+    )
+    from artificial_human.connectomics.fixtures import (
+        FIXTURE_SIGN_MAP_NAME,
+        fixture_annotations,
+        tiny_synthetic_connectome,
+    )
+    from artificial_human.connectomics.identity import SignMap
+    from artificial_human.connectomics.proofreading import ProofreadingLedger
+
+    document = tiny_synthetic_connectome()
+    store = InMemoryConnectomeStore()
+    store.import_manifest(document, actor="cli")
+    specimen = store.specimens()[0]
+    annotations = fixture_annotations(specimen)
+    ledger = ProofreadingLedger.from_store(store, specimen, annotations.values())
+    sign_map = SignMap(FIXTURE_SIGN_MAP_NAME,
+                       {"acetylcholine": "excitatory", "gaba": "inhibitory"})
+    report = evaluate_circuit_controls(
+        ledger.graph(),
+        sign_source=sign_from_annotations(annotations, sign_map),
+        source_version=f"{document['checksum']}|ledger-v{ledger.version}",
+        lesions=("c", "d", "e"),
+    )
+    report["sign_map"] = {"name": sign_map.name, "signs": dict(sign_map.signs)}
+    report["limitations"] = [
+        "hand-designed synthetic 8-neuron graph built with an input->hub path",
+        "weight_per_contact calibrated on the connectome variant only (smallest value in "
+        "12..60 at which every hub neuron fires at maximum drive); controls reuse it",
+        "transmitter identities are fixture assumptions, not classifier output",
+        "simulated dynamics; no biological equivalence is claimed",
+    ]
+    text = json.dumps(report, indent=2)
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
     return 0
 
 

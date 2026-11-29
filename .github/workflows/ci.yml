@@ -46,6 +46,8 @@ jobs:
         run: python scripts/evaluate_organism.py --output benchmark-output/organism-evaluation.json
       - name: Connectome activity forecasting baselines (offline, fixed seeds, simulated data)
         run: artificial-human activity-eval --output benchmark-output/connectome-activity-forecasting.json
+      - name: Connectome circuit controls (offline, deterministic, simulated)
+        run: artificial-human circuit-eval --output benchmark-output/connectome-circuit-transfer.json
       - name: Upload offline benchmark reports
         uses: actions/upload-artifact@v4
         with:
