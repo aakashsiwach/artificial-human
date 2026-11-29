@@ -299,15 +299,7 @@
     return projectRotated(rotatePoint(point));
   }
 
-  function shade(hex, amount) {
-    const n = parseInt(hex.slice(1), 16);
-    const r = Math.max(0, Math.min(255, (n >> 16) + amount));
-    const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amount));
-    const b = Math.max(0, Math.min(255, (n & 255) + amount));
-    return "rgb(" + r + "," + g + "," + b + ")";
-  }
-
-  function networkData() {
+    function networkData() {
     return currentPayload?.organism?.continuous_runtime?.organism?.neural?.network || null;
   }
 
@@ -369,42 +361,7 @@
     if(!neurons.length){ctx.fillStyle="#8497a8";ctx.font="13px ui-monospace, monospace";ctx.textAlign="center";ctx.fillText("Sign in to load the live neural network",width/2,height/2);}
   }
 
-  function drawPulses(now) {
-    pulses = pulses.filter((pulse) => now - pulse.start < pulse.duration);
-    const base = Math.min(pixelWidth, pixelHeight);
-    pulses.forEach((pulse) => {
-      const t = (now - pulse.start) / pulse.duration;
-      const p = project(pulse.position);
-      const colour = pulse.colour;
-      if (pulse.kind === "ripple") {
-        const radius = base * (0.04 + pulse.reach * t);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(" + colour + "," + (0.55 * (1 - t)).toFixed(3) + ")";
-        ctx.lineWidth = 2.2 * (1 - t) + 0.4;
-        ctx.stroke();
-      } else {
-        const radius = base * 0.11 * (0.6 + 0.4 * Math.sin(Math.PI * t));
-        const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-        glow.addColorStop(0, "rgba(" + colour + "," + (0.55 * (1 - t * 0.6)).toFixed(3) + ")");
-        glow.addColorStop(1, "rgba(" + colour + ",0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-        ctx.fill();
-        if (pulse.from) {
-          const q = project(pulse.from);
-          const u = Math.min(1, t * 1.8);
-          ctx.beginPath();
-          ctx.arc(q.x + (p.x - q.x) * u, q.y + (p.y - q.y) * u, 3.2, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(" + colour + "," + (1 - t).toFixed(3) + ")";
-          ctx.fill();
-        }
-      }
-    });
-  }
-
-  function addPulse(detail) {
+    function addPulse(detail) {
     const now = performance.now();
     if (pulses.length > 24) pulses.shift();
     const kind = detail?.kind;
@@ -424,141 +381,7 @@
   }
 
 
-  function drawConnections(now) {
-    projectedEdges = [];
-    if (!showConnections || !currentPayload) return;
-    const network = networkData();
-    if (!network) return;
-    const neurons = new Map(neuronData().map((n) => [n.id, n]));
-    synapseData().forEach((edge, index) => {
-      if (edge.active === false) return;
-      const start = project(nodePosition(edge.source));
-      const end = project(nodePosition(edge.target));
-      const a = neurons.get(edge.source);
-      const b = neurons.get(edge.target);
-      const activity = Math.max(recentSpike(a, network), recentSpike(b, network));
-      const maxWeight = Math.max(1, Number(edge.initial_weight || 0), Number(edge.weight || 0), 180);
-      const width = 0.65 + Math.min(2.0, Number(edge.weight || 0) / maxWeight * 1.7);
-      const colour = edge.polarity === "inhibitory" ? "#b09acb" : "#74cdb0";
-      const curve = {
-        x: (start.x + end.x) / 2,
-        y: (start.y + end.y) / 2 - 16 * Math.min(1, start.scale + end.scale) / 2
-      };
-      projectedEdges.push({id:edge.id,edge,start,end,curve});
-      const selected = edge.id === selectedSynapse;
-      ctx.beginPath();
-      ctx.moveTo(start.x, start.y);
-      ctx.quadraticCurveTo(curve.x, curve.y, end.x, end.y);
-      ctx.strokeStyle = selected ? "#f0c87d" : colour;
-      ctx.globalAlpha = selected ? 0.96 : 0.12 + 0.24 * (Number(edge.weight || 0) / maxWeight) + 0.52 * activity;
-      ctx.lineWidth = width + activity * 1.6 + (selected ? 1.6 : 0);
-      ctx.setLineDash(edge.polarity === "inhibitory" ? [4,4] : []);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      if (Math.abs(Number(edge.weight_delta || 0)) > 0.0001) {
-        ctx.beginPath();
-        ctx.arc(curve.x, curve.y, 1.5 + Math.min(3, Math.abs(Number(edge.weight_delta)) * 0.15), 0, Math.PI * 2);
-        ctx.fillStyle = "#e6bd78";
-        ctx.globalAlpha = 0.74;
-        ctx.fill();
-      }
-      if (activity > 0.08) {
-        const t = ((now / 950 + index * 0.17) % 1);
-        const u = 1 - t;
-        const x = u*u*start.x + 2*u*t*curve.x + t*t*end.x;
-        const y = u*u*start.y + 2*u*t*curve.y + t*t*end.y;
-        ctx.beginPath();
-        ctx.arc(x, y, 2 + activity * 2.0, 0, Math.PI * 2);
-        ctx.fillStyle = colour;
-        ctx.globalAlpha = activity;
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    });
-  }
-
-  function drawNeurons() {
-    projectedNodes = [];
-    if (!showNeurons) return;
-    const network = networkData();
-    const neurons = neuronData();
-    if (!network || neurons.length === 0) {
-      projectedNodes = [];
-      Object.values(nodePositions).forEach((position) => {
-        const p = project(position);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(160,190,196,.22)";
-        ctx.strokeStyle = "rgba(205,225,228,.45)";
-        ctx.lineWidth = 0.8;
-        ctx.fill();
-        ctx.stroke();
-      });
-      return;
-    }
-    projectedNodes = neurons.map((neuron) => {
-      const p = project(nodePosition(neuron.id));
-      const activity = recentSpike(neuron, network);
-      const potential = Number(neuron.membrane_potential_mV ?? -70);
-      const depolarization = Math.max(0, Math.min(1, (potential + 70) / 25));
-      const spikes = Number(neuron.spike_count || 0);
-      const radius = 4 + depolarization * 2.4 + activity * 3;
-      const selected = neuron.id === selectedNeuron;
-      if (activity > 0.02 || selected) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, radius * (2.1 + activity), 0, Math.PI * 2);
-        ctx.fillStyle = activity > 0 ? "rgba(111,216,183," + (0.05 + activity * 0.20) + ")" : "rgba(191,207,217,.05)";
-        ctx.fill();
-      }
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, radius + (selected ? 1.5 : 0), 0, Math.PI * 2);
-      ctx.fillStyle = activity > 0.02 ? "#a3f0ce" : depolarization > 0.25 ? "#d9b77c" : spikes > 0 ? "#87aeb0" : "#7b8990";
-      ctx.strokeStyle = selected ? "#f0d09a" : "rgba(226,238,237,.72)";
-      ctx.lineWidth = selected ? 1.7 : 0.9;
-      ctx.fill();
-      ctx.stroke();
-      if (selected) {
-        ctx.font = "600 10px ui-monospace, monospace";
-        ctx.fillStyle = "#e9f0ec";
-        ctx.fillText(neuron.id.replaceAll("_", " "), p.x + 10, p.y - 10);
-      }
-      return {id:neuron.id,x:p.x,y:p.y,r:radius+8,activity,neuron};
-    });
-  }
-
-  function drawAnatomyLabels() {
-    const landmarks = [
-      ["FRONTAL", [0.60, 0.26, 0.02]],
-      ["PARIETAL", [0.08, 0.60, 0.02]],
-      ["OCCIPITAL", [-0.66, 0.18, 0.02]],
-      ["TEMPORAL", [-0.12, -0.10, 0.54]],
-      ["CEREBELLUM", [-0.62, -0.46, 0.36]],
-      ["BRAINSTEM", [-0.20, -0.80, 0.06]]
-    ];
-    ctx.save();
-    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ctx.textBaseline = "middle";
-    landmarks.forEach(([label, point]) => {
-      const projected = project(point);
-      const facing = Math.max(0.25, Math.min(1, 0.6 + projected.z));
-      const width = ctx.measureText(label).width + 12;
-      ctx.globalAlpha = facing;
-      ctx.fillStyle = "rgba(8,18,26,.72)";
-      ctx.strokeStyle = "rgba(120,190,175,.35)";
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(projected.x - width / 2, projected.y - 9, width, 18, 9);
-      else ctx.rect(projected.x - width / 2, projected.y - 9, width, 18);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "rgba(214,234,228,.92)";
-      ctx.fillText(label, projected.x - width / 2 + 6, projected.y + 0.5);
-    });
-    ctx.globalAlpha = 1;
-    ctx.restore();
-  }
-
-  function updateNetworkSummary() {
+        function updateNetworkSummary() {
     const neurons=neuronData(),edges=synapseData().filter((edge)=>edge.active!==false),ids=new Set();
     edges.forEach((edge)=>{ids.add(edge.source);ids.add(edge.target);});
     const connected=neurons.filter((neuron)=>ids.has(neuron.id)).length,summary=byId("network-summary");
