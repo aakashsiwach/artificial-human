@@ -2,6 +2,18 @@
 from .models import BrainConnection, BrainStructure as S, EvidenceLevel as E, StructureKind as K, VentricularFlow
 
 STRUCTURES = (
+S("nervous_system","Nervous system",K.DIVISION,None,"neural_tube","Integrated anatomical system comprising central and peripheral nervous systems."),
+S("central_nervous_system","Central nervous system (CNS)",K.DIVISION,"nervous_system","neural_tube","Brain and spinal cord; central integration and conduction structures."),
+S("peripheral_nervous_system","Peripheral nervous system (PNS)",K.DIVISION,"nervous_system","neural_crest_and_placodes","Neural structures outside the brain and spinal cord, including nerves, ganglia and peripheral sensory endings."),
+S("somatic_nervous_system","Somatic nervous system",K.REGION,"peripheral_nervous_system","neural_crest_and_placodes","Peripheral sensory and motor pathways serving body wall, limbs and skeletal muscle."),
+S("autonomic_nervous_system","Autonomic nervous system",K.REGION,"peripheral_nervous_system","neural_crest_and_placodes","Visceral motor system regulating smooth muscle, cardiac muscle and glands."),
+S("sympathetic_division","Sympathetic division",K.REGION,"autonomic_nervous_system","neural_crest_and_placodes","Thoracolumbar autonomic outflow and associated ganglia."),
+S("parasympathetic_division","Parasympathetic division",K.REGION,"autonomic_nervous_system","neural_crest_and_placodes","Craniosacral autonomic outflow and associated ganglia."),
+S("enteric_nervous_system","Enteric nervous system",K.REGION,"autonomic_nervous_system","neural_crest","Intrinsic neural networks of the gastrointestinal tract; interacts bidirectionally with autonomic pathways."),
+S("cranial_nerves_group","Cranial nerves",K.REGION,"peripheral_nervous_system","neural_placodes_and_neural_tube","Twelve paired cranial nerves; individual nerves and their courses require detailed records."),
+S("spinal_nerves_group","Spinal nerves",K.REGION,"peripheral_nervous_system","neural_crest_and_neural_tube","Thirty-one pairs of spinal nerves formed from dorsal and ventral roots."),
+S("peripheral_ganglia","Peripheral ganglia",K.REGION,"peripheral_nervous_system","neural_crest","Sensory and autonomic neuronal cell-body collections outside the CNS."),
+
 S("brain","Human brain",K.DIVISION,"central_nervous_system","neural_tube","Central nervous system organ within the cranium."),
 S("forebrain","Forebrain (prosencephalon)",K.DIVISION,"brain","prosencephalon","Primary embryological forebrain division."),
 S("telencephalon","Telencephalon",K.DIVISION,"forebrain","prosencephalon","Gives rise to cerebral hemispheres and associated telencephalic structures."),
