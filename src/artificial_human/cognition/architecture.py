@@ -14,7 +14,7 @@ from artificial_human.cognition.episodic_replay import (
 from artificial_human.cognition.executive import ExecutiveControlSystem, ExecutiveState
 from artificial_human.cognition.perception import Percept, PerceptionSystem
 from artificial_human.cognition.prediction import PredictionAssessment, PredictionSystem
-from artificial_human.cognition.relational_memory import RelationalMemoryNetwork
+from artificial_human.cognition.relational_memory import AssociatedMemory, RelationalMemoryNetwork
 from artificial_human.cognition.working_memory import (
     WorkingMemory,
     new_working_memory_entry,
@@ -348,10 +348,50 @@ class CognitiveArchitecture:
                 "neural_matches_added": neural_matches_added,
             },
         }
-        associated = self.relational_memory.activate(
+        # Persist co-retrieval associations in the same consent-scoped memory
+        # substrate. The in-process relational network remains a fast working
+        # graph; this durable graph provides one-hop recall after restart.
+        repository = self.learning.repository
+        direct_records = {item.memory.id: item.memory for item in retrieved}
+        for index, first_id in enumerate(direct_memory_ids):
+            first_record = direct_records[first_id]
+            for second_id in direct_memory_ids[index + 1:]:
+                second_record = direct_records[second_id]
+                if first_record.consent_id != second_record.consent_id:
+                    continue
+                if (first_id, second_id) in contradictions or (second_id, first_id) in contradictions:
+                    continue
+                repository.associate(
+                    owner_id, first_id, second_id, relation="co_retrieved",
+                    strength=0.08, context_id=association_context_id,
+                    consent_id=first_record.consent_id,
+                )
+        persistent_activations: dict[str, float] = {}
+        for direct_id in direct_memory_ids:
+            for edge in repository.associations(
+                owner_id, memory_id=direct_id,
+                context_id=association_context_id, limit=100,
+            ):
+                other_id = (
+                    edge.to_memory_id if edge.from_memory_id == direct_id
+                    else edge.from_memory_id
+                )
+                if other_id not in direct_ids:
+                    persistent_activations[other_id] = max(
+                        persistent_activations.get(other_id, 0.0), edge.strength
+                    )
+        associated = list(self.relational_memory.activate(
             direct_memory_ids,
             context_id=association_context_id,
             contradictions=contradictions,
+        ))
+        associated_ids = {item.memory_id for item in associated}
+        associated.extend(
+            AssociatedMemory(memory_id=memory_id, strength=strength)
+            for memory_id, strength in sorted(
+                persistent_activations.items(), key=lambda item: (-item[1], item[0])
+            )
+            if memory_id not in associated_ids
         )
         direct_episodic_ids = [
             item.memory.id for item in retrieved if item.memory.kind is MemoryKind.EPISODIC
