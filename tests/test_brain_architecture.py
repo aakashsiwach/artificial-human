@@ -48,3 +48,21 @@ def test_organism_tick_uses_brain_network_coordinator():
     assert organism.snapshot()["brainstem"]["sleep_pressure"] == 0.0
     assert organism.snapshot()["brain_support"]["energy"] == 1.0
     assert organism.snapshot()["hippocampal_memory"]["count"] == 0
+
+
+def test_organism_fuses_recent_modalities_and_exposes_missing_channels():
+    from artificial_human.neural.organism_loop import Modality, OrganismLoop, SensoryEvent
+
+    organism = OrganismLoop()
+    organism.tick(SensoryEvent(Modality.VISION, (0.2, 0.1), 0, 0.95))
+    result = organism.tick(
+        SensoryEvent(Modality.PROPRIOCEPTION, (0.21, 0.0), 1, 0.9)
+    )
+    assert set(result["multisensory"]["modalities"]) == {"vision", "proprioception"}
+    assert result["multisensory"]["common_cause_probability"] > 0.0
+    assert "audition" in result["multisensory"]["missing_modalities"]
+    assert organism.snapshot()["multisensory"]["retained_modalities"] == [
+        "proprioception", "vision"
+    ]
+    organism.reset()
+    assert organism.snapshot()["multisensory"]["retained_modalities"] == []
