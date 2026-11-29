@@ -104,6 +104,8 @@ def test_dataset_validation_requires_provenance_and_reports_species() -> None:
     assert connectome["nodes"] == 3
     metrics = NeuralDatasetValidator.compare_activity((0.0, 1.0), (0.0, 1.0))
     assert metrics["pearson_correlation"] == pytest.approx(1.0)
+    long_metrics = NeuralDatasetValidator.compare_activity(tuple(range(100)), tuple(range(100)))
+    assert long_metrics["mean_absolute_error"] == 0.0
     topology = NeuralDatasetValidator.compare_connectomes(
         (ConnectomeEdge("a", "b"), ConnectomeEdge("b", "c")),
         (ConnectomeEdge("a", "b"),),
