@@ -82,13 +82,16 @@ class VisualObject:
     category: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "object_id": self.object_id, "bbox": [round(v, 4) for v in self.bbox],
             "centroid": [round(v, 4) for v in self.centroid],
             "area_fraction": round(self.area_fraction, 5), "colour": self.colour,
             "shape": self.shape, "saliency": round(self.saliency, 5),
-            "confidence": round(self.confidence, 4), "category": self.category,
+            "confidence": round(self.confidence, 4),
         }
+        if self.category is not None:
+            result["category"] = self.category
+        return result
 
 
 @dataclass(frozen=True, slots=True)
