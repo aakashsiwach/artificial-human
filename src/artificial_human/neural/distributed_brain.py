@@ -10,7 +10,7 @@ from collections import deque
 from dataclasses import dataclass
 from enum import StrEnum
 import math
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 
 def _unit(value: float, name: str) -> float:
@@ -91,7 +91,7 @@ class RecurrentCortex:
                 for old, value in zip(self.inhibition[area], next_activity[area], strict=True)
             ]
             self.activity[area] = next_activity[area]
-        for source, target in zip(self.AREAS, self.AREAS[1:]):
+        for source, target in zip(self.AREAS, self.AREAS[1:], strict=False):
             self._pending.append((target, tuple(next_activity[source])))
         self.steps += 1
         result = {area: tuple(values) for area, values in self.activity.items()}
