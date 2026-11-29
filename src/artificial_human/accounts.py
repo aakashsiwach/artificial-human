@@ -68,6 +68,10 @@ class AccountStore:
             raise AccountError("That username is already registered.") from error
         return name
 
+    def is_registered(self, username: str) -> bool:
+        with self._connect() as db:
+            return db.execute("SELECT 1 FROM accounts WHERE username=? COLLATE NOCASE", (username,)).fetchone() is not None
+
     def authenticate(self, username: str, password: str) -> str | None:
         name = username.strip()
         with self._connect() as db:
