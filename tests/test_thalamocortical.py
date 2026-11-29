@@ -9,6 +9,8 @@ def test_thalamocortical_circuit_runs_bounded_recurrent_activity() -> None:
     second = circuit.process((0.2, 0.1), gain=0.5)
 
     assert first.step == 8
+    assert first.relay_spikes >= 1
+    assert first.cortical_spikes >= 1
     assert second.step == 16
     assert circuit.cycles == 2
     assert circuit.total_spikes >= len(first.spikes) + len(second.spikes)
