@@ -69,9 +69,9 @@ class SelfDirectedLearner:
 
     def __init__(
         self, *, capacity: int = 2_000, curiosity_threshold: float = 0.35,
-        learning_rate: float = 0.15, max_questions: int = 200,
+        learning_rate: float = 0.15, max_questions: int = 200,\n        max_associations: int = 50_000, max_terms_per_experience: int = 64,
     ) -> None:
-        if capacity < 1 or max_questions < 1:
+        if capacity < 1 or max_questions < 1 or max_associations < 1 or max_terms_per_experience < 2:
             raise ValueError("capacities must be positive")
         if not 0.0 < curiosity_threshold <= 1.0:
             raise ValueError("curiosity_threshold must be in (0, 1]")
@@ -80,7 +80,7 @@ class SelfDirectedLearner:
         self.capacity = capacity
         self.curiosity_threshold = curiosity_threshold
         self.learning_rate = learning_rate
-        self.max_questions = max_questions
+        self.max_questions = max_questions\n        self.max_associations = max_associations\n        self.max_terms_per_experience = max_terms_per_experience
         self._experiences: deque[Experience] = deque(maxlen=capacity)
         self._associations: dict[tuple[str, str, str], LearnedAssociation] = {}
         self._questions: deque[CuriosityQuestion] = deque(maxlen=max_questions)
@@ -123,7 +123,7 @@ class SelfDirectedLearner:
                     key = (left, "co_observed_with", right)
                     prior = self._associations.get(key)
                     old = prior.strength if prior else 0.0
-                    target = event.confidence * (1.0 - 0.5 * error)
+                    target = event.confidence * (1.0 - 0.5 * error) * (0.5 + 0.5 * event.salience)
                     strength = min(1.0, max(0.0, old + self.learning_rate * (target - old)))
                     count = (prior.observations if prior else 0) + 1
                     mean_error = ((prior.prediction_error * (count - 1) if prior else 0.0) + error) / count
@@ -173,7 +173,7 @@ class SelfDirectedLearner:
                 "experiences": len(self._experiences),
                 "learned_associations": len(self._associations),
                 "curiosity_questions": len(self._questions),
-                "capacity": self.capacity,
+                "capacity": self.capacity,\n                "max_associations": self.max_associations,
                 "mean_confidence": (
                     sum(item.confidence for item in self._experiences) / len(self._experiences)
                     if self._experiences else 0.0
