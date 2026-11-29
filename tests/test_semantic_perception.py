@@ -12,7 +12,8 @@ from artificial_human.perception import (
     RateLimited,
     VideoAnalyser,
 )
-from artificial_human.perception.audio import Transcript
+from artificial_human.perception.audio import CallableSpeechRecognizer, Transcript
+from artificial_human.perception.vision import SemanticVisionEncoder
 from artificial_human.perception.benchmark import (
     DEV_SEEDS,
     evaluate_audio,
@@ -255,3 +256,45 @@ def test_benchmark_baselines_and_ablation_on_dev_seeds() -> None:
     noisy = evaluate_audio(seeds[:3], background_noise=0.05)
     assert noisy["frame_label_accuracy"] < audio["frame_label_accuracy"]  # known failure mode
     assert evaluate_video(seeds[:2])["exact_cut_accuracy"] == 1.0
+
+
+def test_pluggable_semantic_vision_provider_adds_predicted_object_categories() -> None:
+    class Provider:
+        name = "test-detector"
+        version = "1"
+
+        def predict(self, rgb24, width, height):
+            return [{"label": "cup", "bbox": [0.05, 0.3, 0.35, 0.8], "confidence": 0.93}]
+
+    scene = SemanticVisionEncoder(Provider()).analyse(_scene(), 64, 48)
+    assert len(scene.objects) == 1
+    assert scene.objects[0].category == "cup"
+    assert scene.objects[0].confidence == pytest.approx(0.93)
+    assert scene.evidence == "predicted"
+    assert "cup" in scene.describe()
+
+
+def test_semantic_vision_provider_output_is_bounded_and_validated() -> None:
+    class InvalidProvider:
+        name = "invalid"
+        version = "1"
+
+        def predict(self, rgb24, width, height):
+            return [{"label": "object", "bbox": [0.8, 0.2, 0.1, 0.9], "confidence": 0.9}]
+
+    with pytest.raises(ValueError, match="bbox"):
+        SemanticVisionEncoder(InvalidProvider()).analyse(_scene(), 64, 48)
+
+
+def test_callable_speech_recognizer_uses_injected_provider_without_fabrication() -> None:
+    recognizer = CallableSpeechRecognizer(
+        lambda samples, sample_rate: "recognized words",
+        name="test-asr",
+    )
+    analysis = HeuristicAudioEncoder(recognizer=recognizer).analyse(_tone(), 16_000)
+    assert analysis.transcript == Transcript("ok", "recognized words", "test-asr")
+
+    unavailable = CallableSpeechRecognizer(lambda samples, rate: None, name="empty-asr")
+    empty_analysis = HeuristicAudioEncoder(recognizer=unavailable).analyse(_tone(), 16_000)
+    assert empty_analysis.transcript.status == "unavailable"
+    assert empty_analysis.transcript.text is None
