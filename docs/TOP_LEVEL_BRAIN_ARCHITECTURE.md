@@ -22,10 +22,10 @@ Anatomical structures are taken from the versioned local atlas. The atlas is str
 
 ## Next implementation work within this architecture
 
-1. Replace metadata-only routing with explicit, typed inter-network message contracts and bounded queues.
+1. Turn typed inter-network messages into bounded, delayed queues with explicit delivery, backpressure, cancellation and recurrent-cycle semantics.
 2. Connect modality-specific sensory encoders to their corresponding pathways while preserving permission, provenance, uncertainty and raw-media privacy boundaries.
 3. Add recurrent thalamocortical and cortico-cortical subnetworks with measurable delay, excitation/inhibition, ablation and stability tests.
-4. Add evidence-graded neuromodulatory state variables and connect them to plasticity, attention, action valuation and sleep scheduling; do not label these as dopamine/serotonin biology without validated mechanisms.
+4. Extend the bounded modulation controller into plasticity and sleep scheduling, and evaluate its gains against fixed-gain and no-modulation baselines; do not label these as dopamine/serotonin biology without validated mechanisms.
 5. Connect hippocampal pattern separation/completion, replay and cortical semantic consolidation with interference and delayed-recall evaluations.
 6. Expand motor, cerebellar and basal-ganglia pathways using closed-loop simulated tasks and held-out dynamics.
 7. Add brainstem/autonomic and interoceptive computational models; no physical actuation or medical inference.
