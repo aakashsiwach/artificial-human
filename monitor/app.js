@@ -426,15 +426,27 @@
     accountSubmit.disabled = true;
     try {
       const endpoint = accountMode === "register" ? "/accounts/register" : "/accounts/login";
-      let response = await apiFetch(endpoint, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({username, password})
-      });
-      let payload = await responsePayload(response);
-      // Preserve the creator's existing environment-backed owner login.
-      if (accountMode === "login" && response.status === 401) {
+      let response;
+      let payload;
+      if (accountMode === "login") {
+        // Preserve the creator's existing environment-backed owner login.
         response = await apiFetch("/auth/password", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({username, password})
+        });
+        payload = await responsePayload(response);
+        // Fall back to a registered personal account only when owner auth rejects.
+        if (response.status === 401) {
+          response = await apiFetch("/accounts/login", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({username, password})
+          });
+          payload = await responsePayload(response);
+        }
+      } else {
+        response = await apiFetch(endpoint, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({username, password})
