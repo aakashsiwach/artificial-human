@@ -51,3 +51,39 @@ def test_research_is_learned_as_semantic_memory_and_import_is_idempotent(tmp_pat
     assert second.assimilated == 0
     assert second.unchanged == 1
     assert len(organism.memory.iter_visible("research-owner")) == 1
+
+
+
+def test_each_claim_is_a_separate_retrievable_memory(tmp_path):
+    path = tmp_path / "claims.json"
+    path.write_text(json.dumps({
+        "schema_version": "1.0.0",
+        "collection_id": "atomic-claims",
+        "sources": [{
+            "id": "paper",
+            "title": "Closed-loop neural systems",
+            "publisher": "Research publisher",
+            "url": "https://example.org/paper",
+            "topics": ["closed_loop", "reproducibility"],
+            "claims": [
+                "Inputs require controlled temporal structure.",
+                "The API describes deterministic ordering and synchronization guarantees."
+            ],
+            "evidence_status": "primary_preprint_abstract",
+            "limitations": ["Abstract only; full methods not reviewed."]
+        }]
+    }), encoding="utf-8")
+    organism = ArtificialOrganism(owner_id="atomic-owner")
+    consent = organism.memory.grant_consent("atomic-owner", "personal_memory")
+
+    first = assimilate_research(organism, path, consent_id=consent.id)
+    records = organism.memory.iter_visible("atomic-owner")
+    assert first.assimilated == 2
+    assert len(records) == 2
+    assert {item.metadata["research_claim_id"] for item in records}
+    assert all(item.metadata["evidence_status"] == "primary_preprint_abstract" for item in records)
+
+    second = assimilate_research(organism, path, consent_id=consent.id)
+    assert second.assimilated == 0
+    assert second.unchanged == 2
+    assert len(organism.memory.iter_visible("atomic-owner")) == 2
