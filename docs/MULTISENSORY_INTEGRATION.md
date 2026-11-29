@@ -57,3 +57,27 @@ References:
 ## Limitations and follow-up
 
 The scalar task does not yet solve high-dimensional perceptual state estimation, cross-modal feature calibration, spatial reference-frame transforms, online learning of common-cause priors, or robust handling of multiple simultaneous objects. Those remain separate research and implementation work. No biological completion claim is made.
+
+## Local media adapter (first implementation slice)
+
+`artificial_human.neural.local_media.LocalMediaAdapter` accepts caller-supplied
+local media buffers and converts them into the existing permission-gated sensory
+pipeline:
+
+- **Images/camera frames:** bounded RGB24 bytes are converted to a 4×4 luminance
+  grid plus horizontal/vertical contrast features.
+- **Audio:** bounded signed PCM16 mono is downsampled to at most 256 normalized
+  amplitude features. This is not speech recognition or semantic audio
+  understanding.
+- **Video:** a bounded, strictly timestamp-ordered sequence of image frames is
+  encoded as separate visual percepts.
+
+Every modality is default-deny and requires an explicit, time-bounded grant.
+Revocation purges session-retained percepts. Only numeric population codes are
+retained; raw media buffers are not stored by the adapter. The adapter does not
+open devices, access a browser camera, transmit media, or write files. A future
+browser/device bridge must request permission in the client, process frames
+locally, enforce frame-rate/backpressure limits, and pass only bounded buffers
+to this adapter. These percepts are not yet automatically routed into the
+continuous organism loop; integration and task-level visual/audio evaluations
+remain open.
