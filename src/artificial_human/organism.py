@@ -50,11 +50,12 @@ class ArtificialOrganism:
         self.owner_id: str = (
             owner_id or os.getenv("ARTIFICIAL_HUMAN_OWNER_ID") or "local-owner"
         )
-        # SQLite is opt-in for backwards compatibility and local development.
-        # Deployments must mount a durable private volume and set DB_PATH.
+        # The live organism is volatile unless durable storage is explicitly
+        # enabled. A supplied path alone must never silently create disk state.
+        public_deployment = os.getenv("ARTIFICIAL_HUMAN_PUBLIC_DEPLOYMENT", "").strip().lower() in {"1", "true", "yes"}
         backend = os.getenv("ARTIFICIAL_HUMAN_MEMORY_BACKEND", "memory").strip().lower()
-        if database_path is not None:
-            backend = "sqlite"
+        if public_deployment:
+            backend = "memory"
         if backend not in {"memory", "sqlite"}:
             raise ValueError("ARTIFICIAL_HUMAN_MEMORY_BACKEND must be 'memory' or 'sqlite'")
         self.volatile_runtime = backend != "sqlite"
