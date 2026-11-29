@@ -6,9 +6,9 @@ filesystem mutation, or physical actuator is used by this module.
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from enum import StrEnum
 from artificial_human.neural.population import (
     PopulationCode,
