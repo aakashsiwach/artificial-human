@@ -99,7 +99,7 @@ class ThalamocorticalCircuit:
         if isinstance(gain, bool) or not isinstance(gain, (int, float)) or not math.isfinite(gain) or not 0.0 <= gain <= 1.0:
             raise ValueError("gain must be finite and in [0, 1]")
         magnitude = sum(abs(float(v)) for v in features) / len(features)
-        drive = 180.0 * gain * (0.5 + 0.5 * min(1.0, magnitude))
+        drive = 260.0 * gain * (0.5 + 0.5 * min(1.0, magnitude))
         spikes: list[str] = []
         for index in range(self.propagation_steps):
             step = self.simulation.step({"thalamic_relay": drive} if index == 0 else None)
