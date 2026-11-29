@@ -212,8 +212,9 @@ def majority_count_baseline(train: Sequence[int], test: Sequence[int]) -> float:
     return round(sum(len(render_scene(s)[1]) == majority for s in test) / len(test), 4)
 
 
-def evaluate_audio(seeds: Sequence[int], *, background_noise: float = 0.0) -> dict[str, Any]:
-    encoder = HeuristicAudioEncoder()
+def evaluate_audio(seeds: Sequence[int], *, background_noise: float = 0.0,
+                   encoder: HeuristicAudioEncoder | None = None) -> dict[str, Any]:
+    encoder = encoder or HeuristicAudioEncoder()
     frames_ok = frames_total = majority_ok = 0
     pitch_errors: list[float] = []
     onset_tp = onset_fp = onset_fn = 0

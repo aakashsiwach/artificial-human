@@ -130,17 +130,24 @@ class HeuristicAudioEncoder:
     name = "frame-periodicity-segmenter"
     version = "1"
 
-    def __init__(self, recognizer: SpeechRecognizer | None = None) -> None:
+    def __init__(self, recognizer: SpeechRecognizer | None = None, *,
+                 noise_floor_factor: float | None = None) -> None:
+        # ``noise_floor_factor`` (opt-in): silence threshold becomes
+        # max(SILENCE_RMS, min(factor x 10th-percentile frame RMS, 0.05)).
+        if noise_floor_factor is not None and not noise_floor_factor > 0:
+            raise ValueError("noise_floor_factor must be positive")
         self.recognizer = recognizer or UnavailableSpeechRecognizer()
+        self.noise_floor_factor = noise_floor_factor
 
     @staticmethod
-    def _frame(samples: list[float], start: int, size: int, rate: int) -> AudioFrame:
+    def _frame(samples: list[float], start: int, size: int, rate: int,
+               silence_rms: float = SILENCE_RMS) -> AudioFrame:
         chunk = samples[start:start + size]
         rms = math.sqrt(sum(v * v for v in chunk) / len(chunk))
         crossings = sum(1 for a, b in zip(chunk, chunk[1:], strict=False) if (a < 0) != (b < 0))
         zcr = crossings / max(1, len(chunk) - 1)
         periodicity, pitch = 0.0, None
-        if rms >= SILENCE_RMS and zcr > 0:
+        if rms >= silence_rms and zcr > 0:
             guess = max(2, round(2 / zcr))  # samples per period for a sinusoid
             energy = sum(v * v for v in chunk) or 1e-12
             best = (0.0, guess)
@@ -151,7 +158,7 @@ class HeuristicAudioEncoder:
                     best = (norm, lag)
             periodicity = max(0.0, min(1.0, best[0]))
             pitch = rate / best[1] if periodicity >= TONAL_PERIODICITY else None
-        label = "silence" if rms < SILENCE_RMS else "tonal" if pitch is not None else "noise"
+        label = "silence" if rms < silence_rms else "tonal" if pitch is not None else "noise"
         return AudioFrame(start * 1000 / rate, rms, zcr, periodicity, pitch, label)
 
     def analyse(self, pcm16le: bytes, sample_rate_hz: int) -> AudioAnalysis:
@@ -161,8 +168,16 @@ class HeuristicAudioEncoder:
         size = max(8, sample_rate_hz * FRAME_MS // 1000)
         total_frames = max(1, len(samples) // size)
         stride = max(1, math.ceil(total_frames / MAX_ANALYSED_FRAMES))
-        frames = [self._frame(samples, index * size, size, sample_rate_hz)
-                  for index in range(0, total_frames, stride)]
+        starts = range(0, total_frames, stride)
+        threshold = SILENCE_RMS
+        if self.noise_floor_factor is not None:
+            energies = sorted(
+                math.sqrt(sum(v * v for v in samples[i * size:(i + 1) * size]) / size)
+                for i in starts)
+            floor = energies[len(energies) // 10]
+            threshold = max(SILENCE_RMS, min(self.noise_floor_factor * floor, 0.05))
+        frames = [self._frame(samples, index * size, size, sample_rate_hz, threshold)
+                  for index in starts]
         step_ms = FRAME_MS * stride
         segments: list[AudioSegment] = []
         run: list[AudioFrame] = []

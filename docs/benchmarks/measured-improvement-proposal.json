@@ -1,0 +1,90 @@
+{
+  "gap": {
+    "observed": 0.6467,
+    "target": 0.95,
+    "is_gap": true
+  },
+  "evidence": {
+    "dev_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ],
+    "heldout_seeds": [
+      2000,
+      2029
+    ],
+    "background_noise": 0.02,
+    "dev": {
+      "None": {
+        "noisy_frame_accuracy": 0.6467,
+        "noisy_onset_f1": 0.5366,
+        "clean_frame_accuracy": 1.0
+      },
+      "1.5": {
+        "noisy_frame_accuracy": 1.0,
+        "noisy_onset_f1": 1.0,
+        "clean_frame_accuracy": 1.0
+      },
+      "2.0": {
+        "noisy_frame_accuracy": 1.0,
+        "noisy_onset_f1": 1.0,
+        "clean_frame_accuracy": 1.0
+      },
+      "3.0": {
+        "noisy_frame_accuracy": 1.0,
+        "noisy_onset_f1": 1.0,
+        "clean_frame_accuracy": 1.0
+      }
+    },
+    "chosen": 1.5,
+    "heldout_baseline": {
+      "noisy_frame_accuracy": 0.6513,
+      "noisy_onset_f1": 0.45,
+      "clean_frame_accuracy": 1.0
+    },
+    "heldout_candidate": {
+      "noisy_frame_accuracy": 1.0,
+      "noisy_onset_f1": 1.0,
+      "clean_frame_accuracy": 1.0
+    }
+  },
+  "evidence_digest": "1bdb3446f85567c72d49ae8a6b8bb956e86dcab0059ac32b04da78f51a276ea5",
+  "improved_on_heldout": true,
+  "proposal": {
+    "identifier": "dcc5462e0377085f10cd0328",
+    "status": "awaiting_human_review",
+    "patch_digest": "8d4b1f78ff31af2aaf3b79d7fe654d99a9c34b3ce8c82a7f60bf6ec8d829e985",
+    "file_paths": [
+      "src/artificial_human/perception/audio.py",
+      "tests/test_adaptive_noise_floor_regression.py"
+    ],
+    "checks": [
+      "ruff check .",
+      "mypy src",
+      "pytest -q"
+    ],
+    "base_revision": "40e182cb0ed6800a82e1532c7af2424dc0bc51fc",
+    "rollback": [
+      "Discard the isolated temporary worktree; never copy candidate files into the live source tree.",
+      "Return to immutable base revision 40e182cb0ed6800a82e1532c7af2424dc0bc51fc.",
+      "Retain the proposal and failed-check evidence for audit; no merge or deployment was performed."
+    ],
+    "diff": "diff --git a/src/artificial_human/perception/audio.py b/src/artificial_human/perception/audio.py\n--- a/src/artificial_human/perception/audio.py\n+++ b/src/artificial_human/perception/audio.py\n@@ -131,7 +131,7 @@\n     version = \"1\"\n \n     def __init__(self, recognizer: SpeechRecognizer | None = None, *,\n-                 noise_floor_factor: float | None = None) -> None:\n+                 noise_floor_factor: float | None = 1.5) -> None:\n         # ``noise_floor_factor`` (opt-in): silence threshold becomes\n         # max(SILENCE_RMS, min(factor x 10th-percentile frame RMS, 0.05)).\n         if noise_floor_factor is not None and not noise_floor_factor > 0:\ndiff --git a/tests/test_adaptive_noise_floor_regression.py b/tests/test_adaptive_noise_floor_regression.py\nnew file mode 100644\n--- /dev/null\n+++ b/tests/test_adaptive_noise_floor_regression.py\n@@ -0,0 +1,10 @@\n+from artificial_human.perception.audio import HeuristicAudioEncoder\n+from artificial_human.perception.benchmark import evaluate_audio\n+\n+\n+def test_default_encoder_handles_background_noise() -> None:\n+    noisy = evaluate_audio(range(2000, 2005), background_noise=0.02)\n+    clean = evaluate_audio(range(2000, 2005))\n+    assert noisy[\"frame_label_accuracy\"] >= 0.95\n+    assert clean[\"frame_label_accuracy\"] >= 0.95\n+    assert HeuristicAudioEncoder().noise_floor_factor is not None\n",
+    "applied": false,
+    "live_source_sha256_unchanged": "00a847764987fef9279651dd6f106f7de070827ca13bd770d1204f7d825352b6"
+  },
+  "decision": "proposal prepared for human review; not applied"
+}
