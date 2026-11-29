@@ -49,7 +49,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python scripts/benchmark_neural_simulation.py --steps 20000 --output benchmark-output/neural-simulation-baseline.json
       - name: Organism evaluation (offline, fixed-seed baselines and ablations)
-        if: github.event_name != 'pull_request' && matrix.python-version == '3.13'
+        if: github.event_name != 'pull_request'
         run: python scripts/evaluate_organism.py --output benchmark-output/organism-evaluation.json
       - name: Connectome activity forecasting baselines (offline, fixed seeds, simulated data)
         if: github.event_name != 'pull_request'
@@ -58,7 +58,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: artificial-human circuit-eval --output benchmark-output/connectome-circuit-transfer.json
       - name: Semantic perception benchmark (offline, procedural stimuli)
-        if: github.event_name != 'pull_request' && matrix.python-version == '3.13'
+        if: github.event_name != 'pull_request'
         run: artificial-human perception-eval --output benchmark-output/semantic-perception.json
       - name: Complementary learning benchmark (offline, deterministic, synthetic)
         if: github.event_name != 'pull_request'
@@ -67,7 +67,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: artificial-human curriculum-eval --output benchmark-output/curriculum-retrieval.json
       - name: Integrated perceptual learning and measured improvement proposal (offline)
-        if: github.event_name != 'pull_request' && matrix.python-version == '3.13'
+        if: github.event_name != 'pull_request'
         run: |
           artificial-human integration-eval --output benchmark-output/integrated-perceptual-learning.json
           artificial-human improvement-proposal --base-revision "$GITHUB_SHA" --output benchmark-output/measured-improvement-proposal.json
