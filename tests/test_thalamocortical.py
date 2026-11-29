@@ -54,3 +54,13 @@ def test_cortical_ablation_comparison_reports_matched_controls() -> None:
     assert reports["disconnected"]["relay_spikes"] > 0
     assert reports["disconnected"]["cortical_spikes"] == 0
     assert all(item["simulation_steps"] == 20 * 8 for item in reports.values())
+
+
+def test_cortical_scaling_benchmark_reports_resource_and_workload_metrics() -> None:
+    from artificial_human.neural.thalamocortical import run_cortical_scaling_benchmark
+
+    reports = run_cortical_scaling_benchmark(cycle_counts=(2, 4))
+    assert [item["cycles"] for item in reports] == [2, 4]
+    assert all(item["simulation_steps"] == item["cycles"] * 8 for item in reports)
+    assert all(item["neurons"] == 6 and item["synapses"] == 8 for item in reports)
+    assert all(item["elapsed_ms"] >= 0 and item["peak_traced_bytes"] > 0 for item in reports)
