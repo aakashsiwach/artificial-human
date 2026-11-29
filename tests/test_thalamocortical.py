@@ -36,3 +36,20 @@ def test_thalamocortical_circuit_rejects_invalid_inputs_and_resets() -> None:
     assert snapshot["total_spikes"] == 0
     assert snapshot["last_cycle"] is None
     assert snapshot["simulation"]["step_index"] == 0
+
+
+def test_cortical_ablation_comparison_reports_matched_controls() -> None:
+    from artificial_human.neural.thalamocortical import run_cortical_ablation_comparison
+
+    reports = {
+        item["condition"]: item
+        for item in run_cortical_ablation_comparison(cycles=20)
+    }
+    assert set(reports) == {
+        "full", "recurrent_disabled", "inhibition_disabled", "disconnected"
+    }
+    assert reports["full"]["neuron_count"] == reports["disconnected"]["neuron_count"]
+    assert reports["full"]["synapse_count"] > reports["disconnected"]["synapse_count"]
+    assert reports["full"]["relay_spikes"] > 0
+    assert reports["disconnected"]["total_spikes"] == 0
+    assert all(item["simulation_steps"] == 20 * 8 for item in reports.values())
