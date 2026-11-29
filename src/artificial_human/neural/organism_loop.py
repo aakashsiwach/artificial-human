@@ -42,7 +42,7 @@ from artificial_human.neural.episodic import EpisodicNeuralCircuit
 from artificial_human.neural.integration import MultisensoryIntegrator, SensoryEstimate
 from artificial_human.neural.sensory import SensoryModality
 from artificial_human.neural.thalamocortical import ThalamocorticalCircuit
-from artificial_human.neural.distributed_brain import DistributedBrain
+from artificial_human.neural.distributed_brain import DistributedBrain, SleepStage
 from artificial_human.cognition.episodic_replay import EpisodicEvent, EpisodicReplayMemory
 
 
@@ -810,6 +810,10 @@ class OrganismLoop:
 
     def resume(self) -> None:
         self.paused = False
+
+    def advance_sleep_stage(self, stage: SleepStage) -> dict[str, object]:
+        """Advance the explicit stage-dependent consolidation model."""
+        return self.distributed_brain.sleep_cycle(stage)
 
     def reset(self) -> None:
         self.memory.episodes.clear()
