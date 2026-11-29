@@ -255,7 +255,7 @@ class CerebellarLearningLoop:
         vector = _vector(features, maximum=64)
         if not 0 <= action_index < len(self.weights):
             raise ValueError("unknown action index")
-        return sum(w*x for w, x in zip(self.weights[action_index], (vector+[0.0]*64)[:len(self.weights[action_index])], strict=True))
+        return sum(w*x for w, x in zip(self.weights[action_index], (vector + (0.0,) * 64)[:len(self.weights[action_index])], strict=True))
 
     def observe(self, action_index: int, features: Sequence[float], target: float, *, rate: float = 0.08) -> dict[str, float]:
         vector = _vector(features, maximum=64)
