@@ -33,6 +33,9 @@ await page.route("**/api/**", async (route) => {
   if (path === "/auth/session") {
     return route.fulfill({ json: { authenticated: false, username: null, passkey_registered: false } });
   }
+  if (path === "/auth/password" && request.method() === "POST") {
+    return route.fulfill({ json: { authenticated: true, username: "browser-test" } });
+  }
   if (path.startsWith("/brain/sessions/")) {
     return route.fulfill({ json: { session_found: false, turns: [] } });
   }
@@ -76,9 +79,11 @@ try {
 
   // Sign in through the public UI before exercising the authenticated composer.
   await page.locator("#public-sign-in").click();
+  await page.locator("#login-panel").waitFor({ state: "visible" });
   await page.locator("#login-username").fill("browser-test");
   await page.locator("#login-password").fill("test-password");
-  await page.locator("#account-submit").click();
+  await page.locator("#login-form button[type='submit']").click();
+  await page.waitForFunction(() => !document.querySelector("#dashboard").hidden);
 
   // ChatGPT-style composer: Enter sends, the reply renders in the log.
   await page.locator("#chat-input").waitFor({ state: "visible" });
