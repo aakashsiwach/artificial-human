@@ -55,16 +55,27 @@ The execution brief asks for SQLite persistence "where explicitly configured". T
 
 ## Session 2026-11-29 (continued) — M4 identity and proofreading
 
-**Status:** implemented and pushed to main. CI result is recorded below once verified.
+**Status:** on main (`9842ad4`, `4fabf33`). CI **passed** for `4fabf33` ([run 46245217712](https://github.com/aakashsiwach/artificial-human/actions/runs/46245217712)).
 
 - **Files:** `src/artificial_human/connectomics/{identity,proofreading}.py`, `provenance.py` (`can_reclassify`), `tests/test_connectome_proofreading.py`, `docs/CONNECTOME_IDENTITY_PROOFREADING.md`.
 - **Details:** versioned cell-type ontology with required `unknown`/`other`; validated transmitter distributions (always predicted); sign only via a named `SignMap`; append-only ledger with author ≠ reviewer, multi-review disputes and independent adjudication, stale-edit refusal, dependency-checked reversal, version snapshots, evidence promotion that never upgrades synthetic data, and a separate segmentation-edit log.
 - **Tests:** 16 new tests.
 - **Limitations:** fixture data only; actor names are not authenticated identities; no voxel data; split/merge annotation policies are explicit choices.
 
+## Session 2026-11-29 (continued) — M5 connectome-informed circuits
+
+**Status:** implemented and pushed to main. CI result is recorded below once verified.
+
+- **Files:** `src/artificial_human/connectomics/circuit.py`, `fixtures.py` (`fixture_annotations`), `src/artificial_human/cli.py` (`circuit-eval`), `.github/workflows/ci.yml`, `tests/test_connectome_circuit.py`, `docs/CONNECTOME_CIRCUITS.md`, `docs/benchmarks/connectome-circuit-transfer.{md,json}`.
+- **Details:** versioned graph→LIF parameterisation profile with listed assumptions; signs from Phase 4 identity annotations via a named sign map; circuits built from a proofreading-ledger snapshot record the manifest checksum and ledger version; seven control variants plus lesions; deterministic input→hub transfer task on the existing `NeuralSimulation` kernel.
+- **Tests:** 19 new tests.
+- **Result:** connectome gain 0.92 vs median shuffled 0.48 (2/10 ≥), median random 0.33 (1/10 ≥), fixed-weight 0.91, no-inhibition 0.96, sign-flip 0, lesion c 0. Topology matters (partly by fixture design); contact counts and inhibition barely matter at this size.
+- **Calibration:** weight per contact (36) is the smallest grid value at which all hub cells fire in the connectome variant; the criterion was set before the control comparison.
+- **Limitations:** synthetic graph; fixture-assumed transmitters; shared LIF parameters; no fitted parameters or held-out stimuli yet.
+
 ## Next concrete tasks
 
 1. Confirm the Render deployed SHA (needs the Render workspace selection).
 2. M3 follow-up: stimulus-conditioned baseline (validation-only selection); bounded licence-verified ZAPBench subset.
-3. M5: graph→LIF parameterisation profile from a ledger snapshot, with shuffled/disconnected/fixed-weight controls.
+3. M5 follow-up: fit per-cell-type parameters on a training stimulus set and evaluate on held-out stimuli against the same controls.
 4. Choose and licence-review a small real extract (FlyWire/MaleCNS via neuPrint) for the first `observed`/`predicted` import.
