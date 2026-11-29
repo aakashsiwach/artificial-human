@@ -128,8 +128,8 @@ jobs:
               "selected-neuron", "neuron-list", "selected-synapse", "synapse-list",
               "brain-runtime-state", "brain-tick",
               # Developing and Other views
-              "developing-view", "other-view", "active-module-grid",
-              "partial-module-grid", "dormant-module-grid", "code-stream",
+              "developing-view", "other-view", "active-module-grid", "systems-grid",
+              "code-stream", "refresh-button",
           }
           missing = sorted(required - set(parser.ids))
           duplicates = sorted({item for item in parser.ids if parser.ids.count(item) > 1})

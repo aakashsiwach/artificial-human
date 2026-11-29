@@ -12,20 +12,14 @@ def _client(tmp_path):
     return TestClient(create_app(organism))
 
 
-def test_monitor_overview_returns_only_aggregate_development_state(tmp_path) -> None:
+def test_monitor_overview_returns_only_live_aggregate_state(tmp_path) -> None:
     client = _client(tmp_path)
 
-    response = client.get("/monitor/overview?days=280&seed=7")
+    response = client.get("/monitor/overview")
 
     assert response.status_code == 200
     payload = response.json()
-    prenatal = payload["development"]["prenatal"]
-    assert prenatal["age_days"] == 280
-    assert prenatal["gestational_week"] == 40
-    assert prenatal["population_count"] == 7
-    assert prenatal["projection_count"] == 10
-    assert len(prenatal["populations"]) == 7
-    assert len(prenatal["projections"]) == 10
+    assert "development" not in payload
     assert "owner_id" not in payload["organism"]
     assert "private prompt" not in response.text
     assert "memory content" not in response.text

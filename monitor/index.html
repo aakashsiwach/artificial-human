@@ -43,7 +43,7 @@
     <nav class="view-tabs signed-in-only" role="tablist" aria-label="Workspace views" aria-orientation="vertical">
       <button class="view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="chat-view" data-view="chat"><svg><use href="#i-chat"/></svg><span>Chat</span></button>
       <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="brain-view" data-view="brain" tabindex="-1"><svg><use href="#i-network"/></svg><span>Neural network</span></button>
-      <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="developing-view" data-view="developing" tabindex="-1"><svg><use href="#i-flask"/></svg><span>Developing</span></button>
+      <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="developing-view" data-view="developing" tabindex="-1"><svg><use href="#i-flask"/></svg><span>Active systems</span></button>
       <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="other-view" data-view="other" tabindex="-1"><svg><use href="#i-tools"/></svg><span>Other</span></button>
     </nav>
     <div class="sidebar-spacer"></div>
@@ -155,53 +155,23 @@
         </div>
       </section>
 
-      <section id="developing-view" class="view-panel page developing-view" role="tabpanel" aria-label="Developing systems" hidden>
+      <section id="developing-view" class="view-panel page developing-view" role="tabpanel" aria-label="Active brain systems" hidden>
         <div class="page-heading">
-          <div><p class="eyebrow">INTERNAL DEVELOPMENT · SOURCE-VERIFIED STATUS</p><h1>What is alive in code</h1><p class="page-intro">Implemented mechanisms show active signals from observed runtime state. Limited capabilities are marked partial. Unbuilt systems stay muted and inactive.</p></div>
+          <div><p class="eyebrow">LIVE ORGANISM · SOURCE-VERIFIED</p><h1>Active brain systems</h1><p class="page-intro">Mechanisms that run in the live organism loop right now, with read-only counters from the runtime.</p></div>
           <div class="heading-badges">
-            <div class="status-counts"><span><i class="live-dot"></i><b id="active-count">0</b> ACTIVE</span><span><i class="partial-dot"></i><b id="partial-count">0</b> PARTIAL</span><span><i class="dead-dot"></i><b id="dormant-count">0</b> DORMANT</span></div>
+            <div class="status-counts"><span><i class="live-dot"></i><b id="active-count">0</b> ACTIVE</span></div>
             <button id="refresh-button" class="secondary-button" type="button" disabled><svg><use href="#i-refresh"/></svg><span>Refresh</span></button>
           </div>
         </div>
         <section class="panel" aria-labelledby="activity-title">
           <div class="panel-heading"><div><p class="eyebrow">CONTINUOUS ORGANISM · READ-ONLY TRACE</p><h2 id="activity-title">Runtime activity</h2></div><span class="trace-state"><i></i> OBSERVED STATE</span></div>
           <div id="code-stream" class="code-stream" aria-live="off"><div class="trace-empty">Waiting for an authenticated runtime snapshot…</div></div>
-          <p class="panel-footnote">Lines reflect measured runtime counters and module state. They do not show source files changing or generated code executing.</p>
+          <p class="panel-footnote">Lines reflect measured runtime counters. They do not show source files changing or generated code executing.</p>
         </section>
-        <div class="module-board">
-          <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">IMPLEMENTED IN THE ACTIVE LOOP</p><h2>Active systems</h2></div><span class="module-state-label active-label">RUNNING CODE PATHS</span></div><div id="active-module-grid" class="module-grid"></div></section>
-          <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">LIMITED OR OWNER-REVIEWED</p><h2>Partial systems</h2></div><span class="module-state-label partial-label">INCOMPLETE</span></div><div id="partial-module-grid" class="module-grid"></div></section>
-          <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">NOT IMPLEMENTED OR NOT CONNECTED</p><h2>Dormant systems</h2></div><span class="module-state-label dormant-label">INACTIVE · NOT BUILT</span></div><div id="dormant-module-grid" class="module-grid"></div></section>
-        </div>
-        <div class="section-heading"><div><p class="eyebrow">DEVELOPMENT MODEL</p><h2>Developmental substrate snapshot</h2></div><p id="last-updated" class="muted">Waiting for first snapshot</p></div>
-        <section class="panel timeline-panel">
-          <div class="timeline-copy">
-            <label for="simulation-day">Gestational day <output id="simulation-day-value" for="simulation-day">280 / 280 days</output></label>
-            <p>This selects a deterministic model snapshot. It does not advance or save development automatically.</p>
-          </div>
-          <input id="simulation-day" type="range" min="0" max="280" step="1" value="280" aria-label="Developmental day from 0 to 280">
-        </section>
-        <div class="metrics-grid">
-          <article class="metric-card"><span class="metric-label">DEVELOPMENT PHASE</span><strong id="phase-value" class="metric-value">—</strong><span id="day-value" class="metric-caption">—</span></article>
-          <article class="metric-card"><span class="metric-label">POPULATIONS</span><strong id="population-value" class="metric-value">—</strong><span class="metric-caption">Abstract neural populations</span></article>
-          <article class="metric-card"><span class="metric-label">CONNECTIONS</span><strong id="projection-value" class="metric-value">—</strong><span class="metric-caption">Stable directed projections</span></article>
-          <article class="metric-card"><span class="metric-label">PLASTICITY UPDATES</span><strong id="updates-value" class="metric-value">—</strong><span id="exposures-value" class="metric-caption">—</span></article>
-        </div>
-        <div class="content-grid">
-          <section class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">NEURAL SUBSTRATE</p><h3>Population maturity</h3></div><span class="subtle-tag">7 ABSTRACT POPULATIONS</span></div>
-            <div id="population-list" class="bar-list"><p class="empty-state">Waiting for the authenticated session.</p></div>
-          </section>
-          <section class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">CIRCUIT PLASTICITY</p><h3>Projection strengths</h3></div><span id="mean-strength" class="subtle-tag">MEAN —</span></div>
-            <div id="projection-list" class="bar-list"></div>
-          </section>
-        </div>
-        <section class="panel">
-          <div class="panel-heading"><div><p class="eyebrow">COGNITIVE ARCHITECTURE</p><h3>Subsystem readiness</h3></div><span class="subtle-tag">READ-ONLY STATUS</span></div>
-          <div id="systems-grid" class="systems-grid"></div>
-        </section>
-        <p class="model-note"><strong>Scientific boundary:</strong> The prenatal view is a deterministic engineering abstraction, not a biological fetal-brain simulator. Maturity and connection values are model parameters, not clinical or biological measurements.</p>
+        <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">IMPLEMENTED IN THE ACTIVE LOOP</p><h2>Running mechanisms</h2></div><span class="module-state-label active-label">RUNNING CODE PATHS</span></div><div id="active-module-grid" class="module-grid"></div></section>
+        <div class="section-heading"><div><p class="eyebrow">COGNITIVE ARCHITECTURE</p><h2>Live subsystem state</h2></div><p id="last-updated" class="muted">Waiting for first snapshot</p></div>
+        <section class="panel"><div id="systems-grid" class="systems-grid"></div></section>
+        <p class="model-note"><strong>Scientific boundary:</strong> “Active” means the code participates in the running loop. It does not imply biological fidelity, human-like cognition or consciousness. Partial and unbuilt capabilities are tracked in <a href="https://github.com/aakashsiwach/artificial-human/blob/main/docs/CONTROL_ROOM_UI.md" target="_blank" rel="noopener noreferrer">the Control Room status contract</a>.</p>
       </section>
 
       <section id="other-view" class="view-panel page other-view" role="tabpanel" aria-label="Developer tools" hidden>

@@ -4,7 +4,7 @@
 
 The Control Room is an operator-facing window into Artificial Human's implemented code. It is not the organism itself and is not a place where a language model invents subsystem status. Status labels are maintained from the verified repository implementation and must be revised with code/documentation changes.
 
-The layout follows the familiar chat-assistant pattern (a left sidebar and a central conversation). Signed out, the page shows a welcome screen, a locked composer and an owner sign-in button. Signed in, the sidebar offers **New chat**, **Chat**, **Neural network**, **Developing** and **Other**, plus the connection state and **Sign out**. On narrow screens the sidebar becomes a slide-in drawer.
+The layout follows the familiar chat-assistant pattern (a left sidebar and a central conversation). Signed out, the page shows a welcome screen, a locked composer and an owner sign-in button. Signed in, the sidebar offers **New chat**, **Chat**, **Neural network**, **Active systems** and **Other**, plus the connection state and **Sign out**. On narrow screens the sidebar becomes a slide-in drawer.
 
 ## Navigation
 
@@ -29,17 +29,19 @@ The view draws the live source-defined 12-unit LIF network from the authenticate
 
 Inputs are laid out on the left, integration/association/sequence/inhibitory units in the middle and prediction/motor on the right. These positions are display choices only. Recent spikes brighten nodes and send a dot along outgoing synapses; excitatory and inhibitory synapses use different colours. Clicking a node or synapse (or using the lists below the canvas) opens an inspector with the exact runtime values.
 
-The browser polls `/monitor/neural` about once a second only while the Neural network or Developing view is open and the tab is visible. The larger `/monitor/overview` is fetched on sign-in or manual refresh. Neither route submits events or modifies the organism.
+The browser polls `/monitor/neural` about once a second only while the Neural network or Active systems view is open and the tab is visible. The larger `/monitor/overview` is fetched on sign-in or manual refresh; if the backend is asleep or unreachable the browser retries with backoff (5 s doubling to 60 s) and shows a reconnecting notice. Neither route submits events or modifies the organism.
 
 **No cortical lobe, hippocampus, cerebellum, brainstem, hypothalamus, or insula is claimed to be implemented as a biological or region-specific circuit.** The earlier anatomy-inspired 3D surface, rotation controls and region board were removed because they were not rendered by the live view and implied more than the code implements.
 
-### Developing
+### Active systems
 
-The Developing tab contains:
+The Active systems tab (DOM id `developing-view`) contains only what runs in the live organism:
 
 1. A read-only runtime activity stream populated from authenticated runtime snapshots.
-2. Source-verified module cards separated into **Active**, **Partial**, and **Dormant** groups.
-3. The existing developmental model slider, population/projection snapshot, cognitive-system status, and scientific limitation note.
+2. Source-verified cards for the **Active** mechanisms listed below.
+3. Live cognitive-subsystem state from `/monitor/overview` and a scientific limitation note.
+
+The prenatal/gestational-day simulator snapshot was removed from the Control Room and from `/monitor/overview`; the prenatal research module itself remains in the source and its own documentation. The **Partial** and **Dormant** lists below remain the authoritative status record but are no longer rendered as cards.
 
 The moving code trace is a visual feed of observed runtime counters. It does not stream source changes, write code, execute generated code, or imply autonomous code evolution.
 

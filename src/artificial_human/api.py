@@ -38,7 +38,6 @@ from artificial_human.brain.providers.base import (
 from artificial_human.brain.service import BrainMode
 from artificial_human.cognition.schema_extraction import SchemaProposal
 from artificial_human.core.models import MemoryKind
-from artificial_human.development.prenatal import GESTATION_DAYS, PrenatalBrain
 from artificial_human.identity.profile import IdentityProfile
 from artificial_human.memory.index import IndexOutcome
 from artificial_human.memory.repository import (
@@ -707,27 +706,15 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
     @app.get("/monitor/overview")
-    def monitor_overview(
-        days: int = Query(default=GESTATION_DAYS, ge=0, le=GESTATION_DAYS),
-        seed: int = Query(default=7, ge=0, le=2_147_483_647),
-    ) -> dict[str, Any]:
-        """Read-only operational snapshot; never returns prompts or memory content."""
+    def monitor_overview() -> dict[str, Any]:
+        """Read-only operational snapshot of the live organism; never returns prompts or memory content."""
         organism_ref = get_organism()
         organism_status = organism_ref.status()
         organism_status.pop("owner_id", None)
-        prenatal = PrenatalBrain(seed=seed)
-        prenatal.advance(days)
         return {
             "observed_at": datetime.now().astimezone().isoformat(),
             "organism": organism_status,
             "cognitive_systems": organism_ref.cognitive_brain.architecture.status(),
-            "development": {
-                "prenatal": prenatal.snapshot().as_dict(),
-                "note": (
-                    "Deterministic engineering snapshot, not a biological fetal-brain model. "
-                    "No exposure history or stimulus content is returned."
-                ),
-            },
         }
 
     @app.get("/monitor/neural")

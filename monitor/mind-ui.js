@@ -25,28 +25,6 @@
       ["Prediction and feedback", "A software world model receives observed outcome and prediction error.", "organism_loop.py"],
       ["Learned action selection", "A fixed allowlist selects actions in the simulated body.", "action_selection.py"],
       ["Internal scheduling and resource limits", "Backpressure, tick budgets, health and bounded traces are enforced.", "runtime.py"]
-    ],
-    partial: [
-      ["Owner-scoped long-term memory", "Consent-aware volatile personal memory is separate from the organism's synthetic episodic memory.", "LIMITED SOFTWARE MODEL"],
-      ["Hippocampal-inspired engram", "A sparse episodic circuit exists; it is not a full hippocampal formation or human autobiographical memory.", "PARTIAL MAPPING"],
-      ["Cerebellar-inspired adaptive control", "A forward controller and prediction-error adaptation exist, not a modeled cerebellum.", "PARTIAL MAPPING"],
-      ["Visual pathway", "A synthetic visual modality and LIF input channel exist; no camera frames enter the neural network.", "SYNTHETIC INPUT ONLY"],
-      ["Auditory pathway", "A synthetic auditory modality and LIF input channel exist; no microphone or audio encoder is connected.", "SYNTHETIC INPUT ONLY"],
-      ["Text language interface", "An optional replaceable model adapter handles language requests; it is not the brain.", "OPTIONAL PROVIDER"],
-      ["Safe self-development", "Proposal authoring and isolated checks are opt-in and require human review.", "OWNER REVIEW REQUIRED"],
-      ["2D sensor-mapped navigation", "A bounded single-static-obstacle evaluation simulator is separate from the continuous organism loop.", "EXPERIMENTAL · NOT INTEGRATED"]
-    ],
-    dormant: [
-      ["Live visual perception", "No camera stream is encoded into the organism.", "NOT CONNECTED"],
-      ["Live auditory perception", "No microphone or continuous audio encoder is connected.", "NOT BUILT"],
-      ["Physical touch and vestibular sensing", "Current signals are synthetic fixtures, not physical devices.", "NOT CONNECTED"],
-      ["Affective and emotional appraisal", "No integrated affective-state circuit is implemented.", "NOT BUILT"],
-      ["Intrinsic needs and motivation", "No autonomous biological-style drive system is implemented.", "NOT BUILT"],
-      ["Hypothalamus / brainstem circuits", "No dedicated neural circuit for these structures is implemented.", "NOT BUILT"],
-      ["Physical embodiment and motor control", "The body and navigation environments are simulated; no actuator is connected.", "SIMULATION ONLY"],
-      ["Speech and voice generation", "Browser speech synthesis can read replies aloud; no organism voice model exists.", "NOT BUILT"],
-      ["Autonomous source-code rewriting", "The organism cannot silently alter, adopt, merge or deploy its source.", "DISABLED BY DESIGN"],
-      ["Whole-brain emulation or consciousness", "No complete human-brain model or evidence of subjective experience exists.", "NOT IMPLEMENTED"]
     ]
   };
   const el = (tag, className, text) => {

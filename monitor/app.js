@@ -16,8 +16,6 @@
   const statePill = byId("connection-state");
   const refreshButton = byId("refresh-button");
   const logoutButton = byId("logout-button");
-  const simulationDay = byId("simulation-day");
-  const simulationDayValue = byId("simulation-day-value");
   const providerState = byId("provider-state");
   const providerNote = byId("chat-provider-note");
   const chatLog = byId("chat-log");
@@ -106,18 +104,6 @@
   };
 
   // ------------------------------------------------------------ dashboard data
-  const appendBar = (parent, label, value, meta, tone) => {
-    const row = safeNode("div", tone === "blue" ? "proj-row" : "pop-row");
-    row.append(safeNode("span", tone === "blue" ? "proj-name" : "pop-name", label));
-    const track = safeNode("div", "bar-track");
-    const fill = safeNode("div", "bar-fill");
-    fill.style.width = Math.max(0, Math.min(100, value * 100)) + "%";
-    track.append(fill);
-    row.append(track);
-    row.append(safeNode("span", tone === "blue" ? "proj-value" : "bar-value", (value * 100).toFixed(1) + "%"));
-    if (meta) row.append(safeNode("span", "pop-meta", meta));
-    parent.append(row);
-  };
   const appendTile = (parent, name, state) => {
     const tile = safeNode("article", "system-tile");
     tile.append(safeNode("div", "system-name", name));
@@ -127,35 +113,13 @@
   };
 
   const render = (payload) => {
-    const snap = payload?.development?.prenatal;
-    if (!snap || !Array.isArray(snap.populations) || !Array.isArray(snap.projections)) {
+    if (!payload || typeof payload.organism !== "object") {
       throw new Error("The API responded, but its monitoring snapshot has an unexpected shape.");
     }
-    byId("phase-value").textContent = pretty(snap.phase);
-    byId("day-value").textContent = "DAY " + snap.age_days + " · WEEK " + snap.gestational_week + " / 40";
-    byId("population-value").textContent = snap.population_count;
-    byId("projection-value").textContent = snap.projection_count;
-    byId("updates-value").textContent = Number(snap.total_plasticity_updates || 0).toLocaleString();
-    byId("exposures-value").textContent = Number(snap.accepted_exposures || 0) + " accepted simulated cues";
-    byId("mean-strength").textContent = "MEAN " + (Number(snap.mean_projection_strength || 0) * 100).toFixed(2) + "%";
-
-    const populations = byId("population-list");
-    populations.replaceChildren();
-    snap.populations.forEach((item) => {
-      appendBar(populations, pretty(item.identifier), Number(item.maturity || 0),
-        "activity " + (Number(item.activity || 0) * 100).toFixed(1) + "% · " + item.capacity_units + " abstract units");
-    });
-    const projections = byId("projection-list");
-    projections.replaceChildren();
-    snap.projections.forEach((item) => {
-      appendBar(projections, pretty(item.source) + " → " + pretty(item.target), Number(item.strength || 0),
-        Number(item.update_count || 0).toLocaleString() + " updates", "blue");
-    });
-
     const systems = byId("systems-grid");
     systems.replaceChildren();
     Object.entries(payload.cognitive_systems || {}).forEach(([name, state]) => appendTile(systems, pretty(name), pretty(state)));
-    const dynamics = payload.organism?.neural_dynamics;
+    const dynamics = payload.organism.neural_dynamics;
     if (dynamics && Array.isArray(dynamics.populations)) {
       appendTile(systems, "recurrent activity",
         Number(dynamics.inputs_processed || 0).toLocaleString() + " inputs · "
@@ -171,17 +135,15 @@
         tile.append(track, safeNode("div", "system-state", (activity * 100).toFixed(1) + "%"));
       });
     }
-    const associations = payload.organism?.associative_memory;
+    const associations = payload.organism.associative_memory;
     if (associations) {
       appendTile(systems, "associative memory",
         Number(associations.association_count || 0).toLocaleString() + " links · "
           + Number(associations.coactivations || 0).toLocaleString() + " co-activations");
     }
-    const runtime = payload.organism?.runtime || {};
+    const runtime = payload.organism.runtime || {};
     [
-      ["identity source", runtime.identity_source || "unknown"],
       ["storage mode", runtime.storage_mode || "unknown"],
-      ["external database", runtime.external_database_connected === false ? "not connected" : "status unavailable"],
       ["restart retention", runtime.personal_experience_persists_restart === false ? "volatile · resets on restart" : "status unavailable"]
     ].forEach(([name, state]) => appendTile(systems, name, pretty(state)));
     byId("last-updated").textContent = "UPDATED " + new Date(payload.observed_at || Date.now()).toLocaleString();
@@ -759,12 +721,15 @@
 
   // ------------------------------------------------------------- refresh
   let refreshInFlight = false;
+  let retryTimer = 0;
+  let retryDelay = 5000;
   const refresh = async (includeProviderStatus = false) => {
     if (!activeSession || refreshInFlight) return;
+    window.clearTimeout(retryTimer);
     refreshInFlight = true;
     refreshButton.disabled = true;
     try {
-      const response = await apiFetch("/monitor/overview?days=" + encodeURIComponent(simulationDay.value) + "&seed=7");
+      const response = await apiFetch("/monitor/overview");
       const payload = await responsePayload(response);
       if (!response.ok) {
         if (response.status === 401) {
@@ -775,9 +740,15 @@
       }
       render(payload);
       setNotice("");
+      retryDelay = 5000;
     } catch (error) {
-      setConnection("failed", " CONNECTION ISSUE");
-      setNotice(error instanceof Error ? error.message : "Unable to reach the monitor API.");
+      // The free backend sleeps when idle and needs about a minute to wake up.
+      // Retry with backoff instead of leaving the dashboard empty.
+      setConnection("failed", " RECONNECTING");
+      const reason = error instanceof Error ? error.message : "Unable to reach the monitor API.";
+      setNotice(reason + " Retrying in " + Math.round(retryDelay / 1000) + "s…");
+      retryTimer = window.setTimeout(() => refresh(true), retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 60000);
     } finally {
       // Chat must not depend on the dashboard snapshot succeeding.
       if (includeProviderStatus && activeSession) await loadProviderStatus();
@@ -789,10 +760,6 @@
     }
   };
   refreshButton.addEventListener("click", () => refresh(true));
-  simulationDay.addEventListener("change", () => { if (activeSession) refresh(); });
-  simulationDay.addEventListener("input", () => {
-    simulationDayValue.textContent = simulationDay.value + " / 280 days";
-  });
 
   // Poll the compact read-only LIF snapshot only while a view that shows it is
   // open, so the free backend is not woken by an idle chat tab.
