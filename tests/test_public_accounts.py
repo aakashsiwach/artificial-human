@@ -35,7 +35,7 @@ def test_public_neural_telemetry_and_signup_are_available_without_owner_login(mo
     assert signup.json()["username"] == "new_user"
     assert client.get("/auth/session").json()["authenticated"] is True
     assert client.get("/settings/provider").json()["configured"] is False
-    assert client.get("/memories").status_code == 403
+    assert client.get("/memories").status_code == 404
 
 
 def test_each_registered_user_has_an_isolated_workspace_and_provider_settings(monkeypatch, tmp_path) -> None:
