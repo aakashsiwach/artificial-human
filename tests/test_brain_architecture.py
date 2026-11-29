@@ -35,5 +35,7 @@ def test_organism_tick_uses_brain_network_coordinator():
     result = organism.tick(SensoryEvent(Modality.VISION, (0.1, 0.2), 0, 0.9))
     assert "sensory_visual" in result["brain_networks"]
     assert organism.snapshot()["brain_architecture"]["activity_retained"] == 1
+    assert 0.1 <= organism.snapshot()["modulation"]["learning_gate"] <= 1.0
     organism.reset()
     assert organism.snapshot()["brain_architecture"]["activity_retained"] == 0
+    assert organism.snapshot()["modulation"]["learning_gate"] == 0.5
