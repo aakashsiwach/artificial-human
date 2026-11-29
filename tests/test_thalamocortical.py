@@ -51,5 +51,6 @@ def test_cortical_ablation_comparison_reports_matched_controls() -> None:
     assert reports["full"]["neuron_count"] == reports["disconnected"]["neuron_count"]
     assert reports["full"]["synapse_count"] > reports["disconnected"]["synapse_count"]
     assert reports["full"]["relay_spikes"] > 0
-    assert reports["disconnected"]["total_spikes"] == 0
+    assert reports["disconnected"]["relay_spikes"] > 0
+    assert reports["disconnected"]["cortical_spikes"] == 0
     assert all(item["simulation_steps"] == 20 * 8 for item in reports.values())
