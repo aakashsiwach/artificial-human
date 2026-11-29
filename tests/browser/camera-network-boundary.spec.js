@@ -105,6 +105,18 @@ try {
 
   await page.locator("#camera-stop").click();
   assert.equal(await page.locator("#camera-state").innerText(), "CAMERA OFF");
+
+  await page.locator("#camera-start").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#camera-state")?.textContent?.includes("CAMERA ACTIVE")
+  );
+  await page.locator("#logout-button").click();
+  await page.waitForFunction(() =>
+    document.querySelector("#camera-state")?.textContent === "CAMERA OFF"
+  );
+  assert.equal(await page.locator("#camera-preview").isVisible(), false,
+    "sign-out must stop the camera and remove the preview");
+
   console.log("Camera network-boundary browser test passed.");
 } finally {
   await context.close();
