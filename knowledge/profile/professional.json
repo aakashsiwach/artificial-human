@@ -291,27 +291,6 @@
     "portfolio": "https://aakashsiwach.github.io/",
     "author": "https://innostax.com/author/aakash/"
   },
-  "career_preferences": {
-    "desired_roles": [
-      "Software Engineer",
-      "AI/ML Engineer",
-      "Python Software Developer"
-    ],
-    "employment": [
-      "Permanent",
-      "Full-time"
-    ],
-    "locations": [
-      "Remote",
-      "Delhi NCR",
-      "Noida",
-      "Gurugram"
-    ],
-    "shift": "Day",
-    "preferred_annual_salary_inr": 2300000,
-    "source": "Naukri profile",
-    "privacy": "private_profile_data; exclude from public embeddings"
-  },
   "source_conflicts": [
     {
       "field": "BCA institution",
