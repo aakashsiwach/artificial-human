@@ -18,7 +18,7 @@ from artificial_human.core.events import EventBus
 from artificial_human.identity.constitution import core_identity_profile
 from artificial_human.identity.repository import IdentityRepository
 from artificial_human.immune.engine import ImmuneSystem
-from artificial_human.learning import LearningSystem
+from artificial_human.learning import AdaptiveEvolution, LearningSystem
 from artificial_human.memory.embeddings import EmbeddingProvider, embedding_provider_from_env
 from artificial_human.memory.cognitive import InMemoryCognitiveMemory
 from artificial_human.memory.volatile_repository import InMemoryMemoryRepository
@@ -75,6 +75,8 @@ class ArtificialOrganism:
         else:
             self.embedding_provider = embedding_provider
         self.learning = LearningSystem(self.memory)
+        # Bounded adaptive skill feedback; candidate code is never executed here.
+        self.adaptive_evolution = AdaptiveEvolution()
         self.long_term_memory = LongTermMemory(
             self.memory, self.embedding_provider, search_config or SearchConfig.from_env()
         )
