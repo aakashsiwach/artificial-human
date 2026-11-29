@@ -13,6 +13,7 @@
 - Per-cycle network routing is returned in the organism tick result and included in its snapshot.
 - Typed inter-network messages travel through a bounded, one-cycle-delayed queue with explicit delivery sequencing and dropped-message accounting under backpressure.
 - A smoothed, bounded global modulation controller tracks reward-prediction error, surprise, uncertainty and salience; its learning gate modulates action-policy updates and its attention gain modulates sensory salience.
+- Brainstem-inspired arousal/vigilance/sleep-pressure state and a finite support-budget controller (energy, oxygen, perfusion and buffering) are updated in every organism cycle and exposed in snapshots. These are explicit simulation abstractions, not physiological models.
 
 ## Important interpretation
 
@@ -28,8 +29,8 @@ Anatomical structures are taken from the versioned local atlas. The atlas is str
 4. Extend the bounded modulation controller into plasticity and sleep scheduling, and evaluate its gains against fixed-gain and no-modulation baselines; do not label these as dopamine/serotonin biology without validated mechanisms.
 5. Connect hippocampal pattern separation/completion, replay and cortical semantic consolidation with interference and delayed-recall evaluations.
 6. Expand motor, cerebellar and basal-ganglia pathways using closed-loop simulated tasks and held-out dynamics.
-7. Add brainstem/autonomic and interoceptive computational models; no physical actuation or medical inference.
-8. Add explicit glial, vascular and metabolic support abstractions with resource constraints and measurable coupling.
+7. Expand brainstem/autonomic and interoceptive computational models with circadian and sleep-stage experiments; no physical actuation or medical inference.
+8. Validate glial/vascular/metabolic support abstractions against explicit resource-constrained baselines and measurable coupling.
 9. Validate against connectomics/activity datasets only where licenses, data provenance, species, scale and task definitions support the comparison.
 10. Keep every claim tied to a baseline, ablation, confidence interval where applicable, and documented failure mode.
 
