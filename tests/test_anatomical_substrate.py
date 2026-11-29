@@ -42,3 +42,15 @@ def test_fourth_ventricle_outlets_are_represented():
     assert "fourth_ventricle" in VENTRICULAR_FLOW.sequence
     assert get_structure("foramen_magendie").parent_id == "fourth_ventricle"
     assert get_structure("foramina_luschka").parent_id == "fourth_ventricle"
+
+def test_nervous_system_root_and_cns_pns_hierarchy():
+    assert get_structure("nervous_system").parent_id is None
+    assert get_structure("central_nervous_system").parent_id == "nervous_system"
+    assert get_structure("peripheral_nervous_system").parent_id == "nervous_system"
+    assert get_structure("brain").parent_id == "central_nervous_system"
+    assert get_structure("spinal_cord").parent_id == "central_nervous_system"
+    assert get_structure("forebrain").parent_id == "brain"
+    assert get_structure("midbrain").parent_id == "brain"
+    assert get_structure("hindbrain").parent_id == "brain"
+    assert get_structure("sympathetic_division").parent_id == "autonomic_nervous_system"
+    assert get_structure("parasympathetic_division").parent_id == "autonomic_nervous_system"
