@@ -854,7 +854,13 @@
       );
       if (voiceMode && payload.answer && window.speechSynthesis) {
         window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(new SpeechSynthesisUtterance(payload.answer));
+        const utterance = new SpeechSynthesisUtterance(payload.answer);
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const preferred = voices.find((v) =>
+          /\b(daniel|alex|ryan|guy|david|matthew|male)\b/i.test(v.name) && /^en/i.test(v.lang || "")
+        ) || voices.find((v) => /^en/i.test(v.lang || ""));
+        if (preferred) utterance.voice = preferred;
+        window.speechSynthesis.speak(utterance);
       }
       if (payload.model) providerState.textContent = String(payload.model);
     } catch (error) {
@@ -883,6 +889,41 @@
     }
   });
 
+  const reportSensorHealthUnavailable = async (modality, reason, permissionDenied = false) => {
+    if (!activeSession) return;
+    try {
+      await apiFetch("/perception/health", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          modality,
+          available: false,
+          permission_denied: Boolean(permissionDenied),
+          reason: String(reason || "sensor unavailable").slice(0, 280),
+          source: "browser_sensor_health",
+        }),
+      });
+    } catch { /* remain silent when mocked/offline */ }
+  };
+
+  const syncSpeechTranscript = async (transcript, confidence = 0.9) => {
+    if (!activeSession || !transcript) return;
+    try {
+      const consentId = await ensureSensoryConsent();
+      await apiFetch("/perception/transcript", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          transcript: transcript.slice(0, 1900),
+          acoustic_features: [0.35, 0.65, 0.25],
+          confidence: Number(Math.max(0.1, Math.min(1, confidence || 0.9)).toFixed(3)),
+          consent_id: consentId,
+          source: "browser_speech_recognition",
+        }),
+      });
+    } catch { /* remain silent when mocked/offline */ }
+  };
+
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SpeechRecognition) {
     speechRecognition = new SpeechRecognition();
@@ -892,17 +933,28 @@
     const setListening = (listening) => {
       micToggle.classList.toggle("is-listening", listening);
       micToggle.setAttribute("aria-pressed", String(listening));
-      micToggle.title = listening ? "Listening… click to stop" : "Speak to Artificial Human";
+      micToggle.title = listening ? "Listening… click to stop" : "Speak to Sky";
     };
-    speechRecognition.onstart = () => { voiceMode = true; setListening(true); };
+    speechRecognition.onstart = () => {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      voiceMode = true;
+      setListening(true);
+    };
     speechRecognition.onresult = (event) => {
       chatInput.value = Array.from(event.results).map((result) => result[0]?.transcript || "").join(" ").trim();
       resizeComposer();
       syncComposer();
       const last = event.results[event.results.length - 1];
-      if (last?.isFinal && chatInput.value.trim()) chatForm.requestSubmit();
+      if (last?.isFinal && chatInput.value.trim()) {
+        void syncSpeechTranscript(chatInput.value.trim(), last[0]?.confidence);
+        chatForm.requestSubmit();
+      }
     };
-    speechRecognition.onerror = () => { voiceMode = false; };
+    speechRecognition.onerror = (event) => {
+      voiceMode = false;
+      const errCode = event?.error || "microphone_error";
+      void reportSensorHealthUnavailable("audition", errCode, errCode === "not-allowed");
+    };
     speechRecognition.onend = () => setListening(false);
     micToggle.addEventListener("click", () => {
       if (!activeSession || !providerReady) return;
@@ -1446,16 +1498,30 @@
     } catch { /* remain silent offline/mocked */ }
   };
 
+  let lastSyncedVisionMeans = null;
+
+  const meansDelta = (a, b) => {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !a.length) return 1;
+    let total = 0;
+    for (let i = 0; i < a.length; i += 1) total += Math.abs(a[i] - b[i]);
+    return total / a.length;
+  };
+
   const evaluateLocalCameraMatch = () => {
     if (!cameraStream || !cameraVideo.videoWidth) return;
     const extracted = extractLocalVisionVectors(cameraVideo);
     if (!extracted) return;
+    const delta = meansDelta(extracted.means, lastSyncedVisionMeans);
     let saved = null;
     try {
       saved = JSON.parse(localStorage.getItem(LOCAL_VISION_PROFILE_KEY) || "null");
     } catch { saved = null; }
     if (!saved || !Array.isArray(saved.descriptor)) {
       if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "CLICK REMEMBER FACE";
+      if (!lastSyncedVisionMeans || delta >= 0.08) {
+        lastSyncedVisionMeans = extracted.means;
+        syncNumericVisionPerception(extracted.means, "browser_local_person_present_unverified");
+      }
       return;
     }
     const sim = cosineSim(extracted.descriptor, saved.descriptor);
@@ -1463,10 +1529,15 @@
     if (sim >= 0.85) {
       cameraState.textContent = "CAMERA ACTIVE · RECOGNIZED";
       if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "RECOGNIZED · " + (saved.label || "OWNER") + " (" + pct + "%)";
+      lastSyncedVisionMeans = extracted.means;
       syncNumericVisionPerception(extracted.means, "browser_local_owner_recognized");
     } else {
       cameraState.textContent = "CAMERA ACTIVE · LOCAL ONLY";
       if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "CHECKING · " + pct + "%";
+      if (!lastSyncedVisionMeans || delta >= 0.08) {
+        lastSyncedVisionMeans = extracted.means;
+        syncNumericVisionPerception(extracted.means, "browser_local_unknown_person");
+      }
     }
   };
 
@@ -1544,7 +1615,9 @@
       updateIdentityEnrollEnabled();
     } catch (error) {
       stopCamera();
-      setCameraError(error instanceof Error ? error.message : "Camera permission was denied or unavailable.");
+      const message = error instanceof Error ? error.message : "Camera permission was denied or unavailable.";
+      setCameraError(message);
+      void reportSensorHealthUnavailable("vision", message, /denied|notallowed/i.test(message));
     } finally {
       cameraStart.disabled = Boolean(cameraStream);
     }

@@ -49,6 +49,7 @@ from artificial_human.brain.providers.base import (
     ProviderRequestError,
 )
 from artificial_human.brain.service import BrainMode
+from artificial_human.cognition.curiosity import SocialDialoguePolicy
 from artificial_human.cognition.schema_extraction import SchemaProposal
 from artificial_human.core.models import MemoryKind
 from artificial_human.memory.personal_identity import PersonalMemoryCategory
@@ -60,6 +61,7 @@ from artificial_human.development.self_development import (
     SafeSelfDevelopment,
 )
 from artificial_human.identity.constitution import (
+    ENTITY_SELF_MODEL,
     FOUNDER_NAME,
     OWNER_PASSKEY_CREDENTIAL,
     constitution_summary,
@@ -279,6 +281,8 @@ class SpeechTranscriptRequest(BaseModel):
     confidence: float = Field(default=0.9, ge=0.0, le=1.0)
     consent_id: str = Field(min_length=1, max_length=200)
     source: str = Field(default="local_speech_recognizer", min_length=1, max_length=200)
+    speaker_id: str | None = Field(default=None, max_length=120)
+    voice_consent_id: str | None = Field(default=None, max_length=200)
 
     @field_validator("acoustic_features")
     @classmethod
@@ -512,6 +516,21 @@ class PersonalMemoryCorrectionRequest(BaseModel):
     source: str = Field(default="explicit_user_correction", min_length=1, max_length=200)
 
 
+class SensorHealthReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    modality: Literal["vision", "audition", "environment"]
+    available: bool = False
+    permission_denied: bool = False
+    reason: str = Field(default="sensor unavailable", max_length=300)
+    source: str = Field(default="browser_sensor_health", max_length=120)
+
+
+class CuriosityAnswerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_id: str = Field(min_length=1, max_length=120)
+    answer_text: str = Field(min_length=1, max_length=4_000)
+
+
 class LearningProposalRequest(BaseModel):
     mode: Literal["measured_gap", "provider_gap"] = "measured_gap"
     base_revision: str | None = Field(default=None, min_length=40, max_length=40)
@@ -685,6 +704,12 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                     "/memory/personal",
                     "/memory/personal/consent",
                     "/memory/personal/recall",
+                    "/perception/status",
+                    "/perception/features",
+                    "/perception/transcript",
+                    "/perception/health",
+                    "/cognition/curiosity",
+                    "/cognition/curiosity/answer",
                 }
                 or request.url.path.startswith("/settings/providers/")
                 or request.url.path.startswith("/integrations/")
@@ -720,6 +745,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "GET" and request.url.path == "/perception/status")
             or (request.method == "POST" and request.url.path == "/perception/features")
             or (request.method == "POST" and request.url.path == "/perception/transcript")
+            or (request.method == "POST" and request.url.path == "/perception/health")
             or (request.method == "POST" and request.url.path == "/runtime/recover")
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
             or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
@@ -1808,13 +1834,34 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             }
             for rec in personal_hits
         ]
+        known_terms = tuple(organism_ref.semantic_graph.coverage_stats().get("topics", []))
+        organism_ref.curiosity_engine.observe_text(payload.message, known_terms=known_terms)
+        perception_summary = organism_ref.multimodal_hub.cognitive_context_summary()
+        curiosity_prompt = organism_ref.curiosity_engine.next_question_if_appropriate(
+            user_available=True,
+            mark_asked=True,
+        )
+        personal_dicts = [rec.as_dict() for rec in personal_hits]
+        social_dialogue = SocialDialoguePolicy.analyze_turn(
+            query=payload.message,
+            actor=actor,
+            is_creator_owner=is_owner,
+            personal_memories=personal_dicts,
+            perception_summary=perception_summary,
+            curiosity_candidate=curiosity_prompt,
+        )
         session_context: dict[str, Any] = {
             "authenticated_actor": actor,
             "is_creator_owner": is_owner,
             "constitutional_creator": FOUNDER_NAME if is_owner else None,
+            "sky_identity": dict(ENTITY_SELF_MODEL),
             "identity_enrollments": identity_enrollments[:3],
             "recent_camera_perception": getattr(organism_ref, "last_vision_state", None),
-            "personal_memories": [rec.as_dict() for rec in personal_hits],
+            "recent_audition_perception": getattr(organism_ref, "last_audition_state", None),
+            "multimodal_perception": perception_summary,
+            "social_dialogue": social_dialogue,
+            "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
+            "personal_memories": personal_dicts,
             "personal_memory_citations": personal_citations,
         }
         try:
@@ -1865,6 +1912,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "conversation_saved": bool(saved_personal_turns),
             "personal_memory_saved": len(saved_personal_turns),
             "personal_memory_citations": personal_citations,
+            "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
+            "perception_health": perception_summary["health"],
         }
 
 
@@ -2871,10 +2920,19 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "note": "Pull Request created for owner review. GitHub notifies requested reviewers by email; merge manually after CI passes.",
         }
 
+    def _require_sensory_consent(organism_ref: ArtificialOrganism, actor: str, consent_id: str) -> None:
+        try:
+            organism_ref.memory._consent(organism_ref.owner_id, consent_id, "sensory_perception")
+            return
+        except ConsentRequiredError as error:
+            if organism_ref.personal_memory.active_consent_id(actor, consent_id) is None:
+                raise HTTPException(status_code=403, detail=str(error)) from error
+
     @app.get("/perception/status")
-    def get_perception_status() -> dict[str, Any]:
-        organism_ref = get_organism()
+    def get_perception_status(request: Request) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
         snapshot = organism_ref.runtime.snapshot()
+        hub_summary = organism_ref.multimodal_hub.cognitive_context_summary()
         return {
             "raw_media_upload_blocked": True,
             "numeric_features_only": True,
@@ -2883,17 +2941,18 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "pending_sensory_events": snapshot.pending_events,
             "processed_events": snapshot.processed_events,
             "dropped_events": snapshot.dropped_events,
+            "perception_health": hub_summary["health"],
+            "speaker_context": hub_summary["speaker_context"],
+            "latest_vision": hub_summary["latest_vision"],
+            "latest_audition": hub_summary["latest_audition"],
+            "curiosity_queue": [c.as_dict() for c in organism_ref.curiosity_engine.pending_questions(limit=5)],
         }
 
     @app.post("/perception/features", status_code=201)
-    def submit_numeric_percept(payload: NumericPerceptRequest) -> dict[str, Any]:
-        organism_ref = get_organism()
-        try:
-            organism_ref.memory._consent(
-                organism_ref.owner_id, payload.consent_id, "sensory_perception"
-            )
-        except ConsentRequiredError as error:
-            raise HTTPException(status_code=403, detail=str(error)) from error
+    def submit_numeric_percept(payload: NumericPerceptRequest, request: Request) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, is_owner = _provider_actor(request)
+        _require_sensory_consent(organism_ref, actor, payload.consent_id)
         event = SensoryEvent(
             modality=Modality(payload.modality),
             values=tuple(float(v) for v in payload.features),
@@ -2907,14 +2966,43 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             subject=payload.source,
             value=f"mean={mean_signal}",
         )
+        obs = None
+        curiosity_items: list[dict[str, Any]] = []
+        known_user = is_owner or bool(organism_ref.personal_memory.inspect_memories(actor, limit=1))
         if payload.modality == "vision":
+            obs = organism_ref.multimodal_hub.record_vision(
+                features=tuple(float(v) for v in payload.features),
+                source=payload.source,
+                confidence=payload.confidence,
+            )
             organism_ref.last_vision_state = {
                 "camera_active": True,
                 "source": payload.source,
+                "observation_kind": obs.kind,
+                "delta_magnitude": obs.delta_magnitude,
                 "owner_visually_recognized": payload.source == "browser_local_owner_recognized",
                 "confidence": payload.confidence,
                 "mean_luminance": mean_signal,
-                "observed_at": datetime.now().astimezone().isoformat(),
+                "observed_at": obs.observed_at,
+            }
+            curiosity_items = [
+                c.as_dict()
+                for c in organism_ref.curiosity_engine.observe_perception(
+                    obs,
+                    known_user_in_session=known_user,
+                )
+            ]
+        elif payload.modality == "audition":
+            obs = organism_ref.multimodal_hub.record_audition_stats(
+                features=tuple(float(v) for v in payload.features),
+                source=payload.source,
+                confidence=payload.confidence,
+            )
+            organism_ref.last_audition_state = {
+                "mic_active": True,
+                "source": payload.source,
+                "mean_signal": mean_signal,
+                "observed_at": obs.observed_at,
             }
         return {
             "accepted": accepted,
@@ -2924,18 +3012,18 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "mean_signal": mean_signal,
             "client_timestamp_ms": payload.timestamp_ms,
             "pending_sensory_events": organism_ref.runtime.snapshot().pending_events,
+            "observation_id": obs.event_id if obs else None,
+            "observation_kind": obs.kind if obs else None,
+            "delta_magnitude": obs.delta_magnitude if obs else 0.0,
+            "curiosity_generated": curiosity_items,
         }
 
     @app.post("/perception/transcript", status_code=201)
-    def submit_speech_transcript(payload: SpeechTranscriptRequest) -> dict[str, Any]:
+    def submit_speech_transcript(payload: SpeechTranscriptRequest, request: Request) -> dict[str, Any]:
         """Ingest local speech-recognizer transcript + numeric acoustic prosody stats."""
-        organism_ref = get_organism()
-        try:
-            organism_ref.memory._consent(
-                organism_ref.owner_id, payload.consent_id, "sensory_perception"
-            )
-        except ConsentRequiredError as error:
-            raise HTTPException(status_code=403, detail=str(error)) from error
+        organism_ref = workspace_for(request)
+        actor, is_owner = _provider_actor(request)
+        _require_sensory_consent(organism_ref, actor, payload.consent_id)
         event = SensoryEvent(
             modality=Modality.AUDITION,
             values=tuple(float(v) for v in payload.acoustic_features),
@@ -2948,12 +3036,109 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             subject="speech_transcript",
             value=payload.transcript,
         )
+        obs = organism_ref.multimodal_hub.record_audition_transcript(
+            transcript=payload.transcript,
+            acoustic_features=tuple(float(v) for v in payload.acoustic_features),
+            source=payload.source,
+            confidence=payload.confidence,
+            speaker_id=payload.speaker_id,
+            voice_consent_id=payload.voice_consent_id,
+        )
+        known_terms = tuple(organism_ref.semantic_graph.coverage_stats().get("topics", []))
+        known_user = is_owner or bool(organism_ref.personal_memory.inspect_memories(actor, limit=1))
+        curiosity_items = [
+            c.as_dict()
+            for c in organism_ref.curiosity_engine.observe_perception(
+                obs,
+                known_user_in_session=known_user,
+                known_terms=known_terms,
+            )
+        ]
+        saved_personal = organism_ref.personal_memory.ingest_conversation_turn(
+            actor,
+            user_message=payload.transcript,
+            session_id="speech-stream",
+        )
+        organism_ref.last_audition_state = {
+            "mic_active": True,
+            "source": payload.source,
+            "last_transcript": obs.transcript,
+            "speaker_id": obs.speaker_id,
+            "observed_at": obs.observed_at,
+        }
         return {
             "accepted": accepted,
             "raw_audio_accepted": False,
             "transcript_length": len(payload.transcript),
             "perceived_source": percept.source,
             "pending_sensory_events": organism_ref.runtime.snapshot().pending_events,
+            "observation_id": obs.event_id,
+            "speaker_context": organism_ref.multimodal_hub.speaker_context.snapshot(),
+            "curiosity_generated": curiosity_items,
+            "personal_memory_saved": len(saved_personal),
+        }
+
+    @app.post("/perception/health", status_code=201)
+    def report_perception_health(payload: SensorHealthReportRequest, request: Request) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        if not payload.available:
+            obs = organism_ref.multimodal_hub.report_sensor_unavailable(
+                modality=payload.modality,
+                reason=payload.reason,
+                permission_denied=payload.permission_denied,
+                source=payload.source,
+            )
+            if payload.modality == "vision":
+                organism_ref.last_vision_state = {
+                    "camera_active": False,
+                    "source": payload.source,
+                    "owner_visually_recognized": False,
+                    "reason": payload.reason,
+                    "observed_at": obs.observed_at,
+                }
+            elif payload.modality == "audition":
+                organism_ref.last_audition_state = {
+                    "mic_active": False,
+                    "source": payload.source,
+                    "reason": payload.reason,
+                    "observed_at": obs.observed_at,
+                }
+        return {
+            "health": organism_ref.multimodal_hub.health.snapshot(),
+        }
+
+    @app.get("/cognition/curiosity")
+    def get_curiosity_queue(request: Request, limit: int = Query(default=10, ge=1, le=50)) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        return {
+            "pending_questions": [
+                item.as_dict()
+                for item in organism_ref.curiosity_engine.pending_questions(limit=limit)
+            ]
+        }
+
+    @app.post("/cognition/curiosity/answer")
+    def answer_curiosity_question(payload: CuriosityAnswerRequest, request: Request) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        try:
+            answered = organism_ref.curiosity_engine.record_answer(
+                payload.question_id,
+                payload.answer_text,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        saved_personal = organism_ref.personal_memory.ingest_conversation_turn(
+            actor,
+            user_message=payload.answer_text,
+            session_id="curiosity-learning",
+        )
+        return {
+            "answered": True,
+            "question": answered.as_dict(),
+            "personal_memory_saved": len(saved_personal),
         }
 
     @app.get("/monitor/durability")

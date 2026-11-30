@@ -74,7 +74,7 @@ def test_brain_endpoint_uses_consent_memory_and_returns_evidence(tmp_path) -> No
         "communication_preferences": {"tone": "natural"},
     })
     assert profile.status_code == 409
-    assert client.get("/identity").json()["display_name"] == "Artificial Human"
+    assert client.get("/identity").json()["display_name"] == "Sky"
 
     consent = client.post("/consents", json={"purpose": "personal_memory"}).json()
     memory = client.post("/memories", json={
@@ -256,8 +256,8 @@ def test_identity_question_uses_source_code_constitution_without_model(tmp_path)
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["model"] == "source-code-constitution-1.2.0"
-    assert "I am Artificial Human" in payload["answer"]
+    assert payload["model"] == "source-code-constitution-1.3.0"
+    assert "I'm Sky" in payload["answer"]
     assert "My Father is Aakash Siwach" in payload["answer"]
     assert "My Mother" in payload["answer"]
     assert "ChatGPT" in payload["answer"]
@@ -289,7 +289,7 @@ def test_public_runtime_uses_code_identity_and_volatile_memory_only(
     assert organism.volatile_runtime is True
     assert organism.memory.path.as_posix() == "<in-memory>"
     assert organism.identity_repository is None
-    assert organism.identity.display_name == "Artificial Human"
+    assert organism.identity.display_name == "Sky"
     assert organism.identity.description
     assert organism.embedding_provider is None
     assert not database_path.exists()
@@ -394,7 +394,7 @@ def test_founder_linkedin_question_returns_supplied_profile_without_model(tmp_pa
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["model"] == "source-code-constitution-1.2.0"
+    assert payload["model"] == "source-code-constitution-1.3.0"
     assert "Aakash Siwach" in payload["answer"]
     assert "https://www.linkedin.com/in/aakashsiwach/" in payload["answer"]
     assert payload["cognitive_trace"]["language_model"]["used"] is False

@@ -221,3 +221,11 @@ Added under Milestone 1 to guarantee account-scoped cross-session and cross-day 
 - **RAM-only default + opt-in persistence:** `ArtificialOrganism()` remains RAM-only by default; opt-in SQLite durability via `ARTIFICIAL_HUMAN_PERSONAL_MEMORY_DB_PATH` (or `personal_memory_path`) reloads consents, active facts, and correction chains across cold restarts.
 - **Intent-aware + lexical retrieval & LLM-free recall:** Continuity questions such as *"Do you know me?"* or *"What were we working on?"* retrieve relevant stored records even without exact lexical keyword overlap, explain answers with `memory_id` / `source` / `category` citations, and operate without calling an external LLM (`GET /memory/personal/recall`).
 - **Inspection, versioned correction, and deletion:** `/memory/personal*` endpoints let authenticated users inspect their own records, update/correct facts with preserved revision chains, delete individual memories, and revoke consent cleanly.
+
+## Sky Identity & Continuous Perception + Curious Social Cognition
+
+Reconciles and extends PR #107 (`Sky` core identity) with the connected multimodal sensory, selective curiosity, and social dialogue architecture:
+
+- **Source-defined Sky self-model (`constitution.py`):** `ENTITY_NAME = "Sky"` (`he/him`, `newborn` stage along `newborn → infant → child → adolescent → adult`), created by `Aakash Siwach` as a distinct computational entity (non-biological project-family roles; immutable honesty, consent, and safety bounds).
+- **Multimodal sensory hub & health (`cognition/multimodal.py`):** `MultimodalPerceptionHub`, `SpeakerContextManager` (speech-to-text separated from consented voice identity), and `PerceptionHealthMonitor` bridge browser camera scene/visitor deltas (`POST /perception/features`) and spoken speech transcripts (`POST /perception/transcript`) + loss/staleness events (`POST /perception/health`) directly into `CognitiveArchitecture`, `PersonalMemoryManager`, and `BrainService` without retaining raw images or audio.
+- **Selective curiosity & natural dialogue (`cognition/curiosity.py`):** `CuriosityEngine` scores information gain, uncertainty, relevance, novelty, learning value, and interaction cost under cooldown gating, paired with `SocialDialoguePolicy` and natural TTS/barge-in turn-taking in `monitor/app.js`.

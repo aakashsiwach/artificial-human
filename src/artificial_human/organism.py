@@ -16,7 +16,9 @@ from artificial_human.brain.retrieval import MemoryRetriever
 from artificial_human.brain.service import BrainService
 from artificial_human.circulation.scheduler import WorkScheduler
 from artificial_human.cognition.architecture import CognitiveArchitecture
+from artificial_human.cognition.curiosity import CuriosityEngine
 from artificial_human.cognition.dynamics import RecurrentDynamicsEngine
+from artificial_human.cognition.multimodal import MultimodalPerceptionHub
 from artificial_human.cognition.schema_extraction import SchemaExtractionSystem
 from artificial_human.core.events import EventBus
 from artificial_human.development.learning_pr import LearningProposalRegistry
@@ -115,7 +117,10 @@ class ArtificialOrganism:
         self.curriculum_graph: CurriculumGraph = build_default_graph()
         self._research_sources = self._load_research_sources()
         self.perception_adapter = LocalMediaAdapter()
+        self.multimodal_hub = MultimodalPerceptionHub()
+        self.curiosity_engine = CuriosityEngine()
         self.last_vision_state: dict[str, Any] | None = None
+        self.last_audition_state: dict[str, Any] | None = None
         retriever = MemoryRetriever()
         self.cognitive_brain = BrainService(
             self.chat_provider,

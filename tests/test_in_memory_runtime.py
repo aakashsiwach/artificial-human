@@ -82,7 +82,7 @@ def test_default_organism_never_initialises_sqlite_or_disk_files(tmp_path, monke
     assert isinstance(organism.memory, InMemoryMemoryRepository)
     assert organism.memory.path.as_posix() == "<in-memory>"
     assert organism.identity_repository is None
-    assert organism.identity.display_name == "Artificial Human"
+    assert organism.identity.display_name == "Sky"
     assert database_path.exists() is False
     assert identity_path.exists() is False
     assert organism.status()["runtime"] == {
