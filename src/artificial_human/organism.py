@@ -215,6 +215,42 @@ class ArtificialOrganism:
             ),
         }
 
+    def personal_memory_persistence_status(self) -> dict[str, Any]:
+        """Verify whether personal identity continuity storage resides on a real persistent volume."""
+        pm_path = getattr(self.personal_memory, "_storage_path", None)
+        if pm_path is None:
+            return {
+                "mode": "volatile",
+                "backend": "memory",
+                "survives_process_restart": False,
+                "survives_redeploy": False,
+                "durability_verified": False,
+                "reason": "in-process RAM personal memory; restart clears state",
+            }
+        resolved = Path(str(pm_path)).resolve()
+        volume_setting = os.getenv("ARTIFICIAL_HUMAN_PERSISTENT_VOLUME", "").strip()
+        volume = Path(volume_setting).resolve() if volume_setting else None
+        inside_volume = volume is not None and volume.is_dir() and resolved.is_relative_to(volume)
+        writable = resolved.parent.is_dir() and os.access(resolved.parent, os.W_OK)
+        verified = bool(inside_volume and writable)
+        return {
+            "mode": "durable" if verified else "file_backed_unverified",
+            "backend": "sqlite",
+            "database_path": str(resolved),
+            "declared_persistent_volume": str(volume) if volume else None,
+            "inside_declared_volume": inside_volume,
+            "directory_writable": writable,
+            "survives_process_restart": writable,
+            "survives_redeploy": verified,
+            "durability_verified": verified,
+            "reason": (
+                "personal memory SQLite resides inside a declared persistent volume"
+                if verified
+                else "ARTIFICIAL_HUMAN_PERSONAL_MEMORY_DB_PATH is outside ARTIFICIAL_HUMAN_PERSISTENT_VOLUME; "
+                "redeploy or ephemeral host restart may erase the file"
+            ),
+        }
+
     def deployment_durability_status(self) -> dict[str, Any]:
         """Inspect restart/redeploy durability across memory, accounts, encryption keys, and proposals."""
         volume_raw = os.getenv("ARTIFICIAL_HUMAN_PERSISTENT_VOLUME", "").strip()
@@ -241,6 +277,7 @@ class ArtificialOrganism:
         )
         return {
             "memory_persistence": self.persistence_status(),
+            "personal_memory_persistence": self.personal_memory_persistence_status(),
             "persistent_volume_configured": volume is not None,
             "persistent_volume_writable": volume_ready,
             "account_db_path": str(acc_path) if acc_path else None,

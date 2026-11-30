@@ -38,6 +38,11 @@ from artificial_human.autonomy.persistent_learning import (
     LearningHistoryEvent,
     PersistentKnowledgeStore,
 )
+from artificial_human.autonomy.repo_awareness import (
+    capability_manifest,
+    inspect_live_repository,
+    prepare_controlled_self_development,
+)
 from artificial_human.autonomy.validation_engine import (
     BenchmarkComparison,
     ProcessIsolatedCheckRunner,
@@ -83,6 +88,9 @@ __all__ = [
     "ValidationEngine",
     "ValidationVerdict",
     "build_pr_review_report",
+    "capability_manifest",
+    "inspect_live_repository",
     "measure_benchmark",
+    "prepare_controlled_self_development",
     "validate_public_https_url",
 ]

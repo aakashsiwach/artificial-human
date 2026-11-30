@@ -748,19 +748,73 @@
     return container;
   };
   const chatKnowledgeBadge = byId("chat-knowledge-badge");
-  const appendMessage = (role, message, trace = null) => {
+  const personalMemoryOptInBtn = byId("personal-memory-optin");
+  let activePersonalConsentId = null;
+
+  const syncPersonalMemoryOptInUi = (enabled) => {
+    if (!personalMemoryOptInBtn) return;
+    personalMemoryOptInBtn.classList.toggle("is-on", Boolean(enabled));
+    personalMemoryOptInBtn.setAttribute("aria-pressed", String(Boolean(enabled)));
+    personalMemoryOptInBtn.title = enabled
+      ? "Personal continuity enabled (click to turn off)"
+      : "Opt in so Sky remembers your identity and project continuity across sessions";
+  };
+
+  const refreshPersonalMemoryConsent = async () => {
+    if (!activeSession || !personalMemoryOptInBtn) return;
+    try {
+      const resp = await apiFetch("/memory/personal/consent?active_only=true");
+      if (!resp.ok) return;
+      const body = await responsePayload(resp);
+      const list = Array.isArray(body.consents) ? body.consents : [];
+      activePersonalConsentId = list[0]?.consent_id || null;
+      syncPersonalMemoryOptInUi(Boolean(activePersonalConsentId));
+    } catch { /* silent when mocked/offline */ }
+  };
+
+  personalMemoryOptInBtn?.addEventListener("click", async () => {
+    if (!activeSession) return;
+    personalMemoryOptInBtn.disabled = true;
+    try {
+      if (activePersonalConsentId) {
+        const resp = await apiFetch("/memory/personal/consent/" + encodeURIComponent(activePersonalConsentId), {
+          method: "DELETE",
+        });
+        if (resp.ok) activePersonalConsentId = null;
+      } else {
+        const resp = await apiFetch("/memory/personal/consent", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({scope: "personal_memory", note: "User enabled continuity in Control Room"}),
+        });
+        const body = await responsePayload(resp);
+        if (resp.ok && body.consent_id) activePersonalConsentId = body.consent_id;
+      }
+      syncPersonalMemoryOptInUi(Boolean(activePersonalConsentId));
+    } catch { /* silent offline */ } finally {
+      personalMemoryOptInBtn.disabled = false;
+    }
+  });
+
+  const appendMessage = (role, message, trace = null, extra = null) => {
     chatLog.querySelector(".chat-empty")?.remove();
     const bubble = safeNode("article", "chat-message " + role);
-    const label = role === "user" ? "You" : role === "context" ? "Restored context" : "Artificial Human";
-    if (role !== "user") bubble.append(safeNode("span", "chat-avatar", role === "context" ? "↺" : "AH"));
+    const label = role === "user" ? "You" : role === "context" ? "Restored context" : "Sky";
+    if (role !== "user") bubble.append(safeNode("span", "chat-avatar", role === "context" ? "↺" : "SKY"));
     const body = safeNode("div", "chat-body");
     const contentNode = role === "user" ? safeNode("p", "chat-content", message) : renderMarkdownBlock(message);
     body.append(safeNode("span", "chat-role", label), contentNode);
     if (role === "assistant" && trace && typeof trace === "object") {
       const knowledge = trace.knowledge || {};
-      const recalledCount = Array.isArray(trace.memories) ? trace.memories.length : 0;
+      const legacyCount = Array.isArray(trace.memories) ? trace.memories.length : 0;
+      const personalCount = Array.isArray(trace.personal_memories)
+        ? trace.personal_memories.length
+        : Array.isArray(extra?.personal_memory_citations)
+          ? extra.personal_memory_citations.length
+          : Number(trace.memory?.personal_recalled_count || 0);
+      const recalledCount = legacyCount + personalCount;
       const citedCount = Number(knowledge.curated_citations || 0);
-      if (citedCount > 0 || recalledCount > 0 || trace.architecture) {
+      if (citedCount > 0 || recalledCount > 0 || trace.architecture || extra?.fallback_triggered) {
         const drawer = document.createElement("details");
         drawer.className = "chat-trace-drawer";
         const summary = document.createElement("summary");
@@ -768,7 +822,11 @@
         const meta = safeNode("div", "chat-trace-meta");
         if (trace.architecture) meta.append(safeNode("span", "chat-citation-pill", String(trace.architecture)));
         if (citedCount > 0) meta.append(safeNode("span", "chat-citation-pill", citedCount + " curated seed citation(s)"));
-        if (recalledCount > 0) meta.append(safeNode("span", "chat-citation-pill", recalledCount + " memory item(s)"));
+        if (legacyCount > 0) meta.append(safeNode("span", "chat-citation-pill", legacyCount + " memory item(s)"));
+        if (personalCount > 0) meta.append(safeNode("span", "chat-citation-pill", personalCount + " personal continuity memory(s)"));
+        if (extra?.fallback_triggered && extra?.provider_used) {
+          meta.append(safeNode("span", "chat-citation-pill", "fallback provider: " + String(extra.provider_used)));
+        }
         drawer.append(summary, meta);
         body.append(drawer);
       }
@@ -851,6 +909,7 @@
         "assistant",
         payload.answer || "The model returned an empty response.",
         payload.cognitive_trace || null,
+        payload,
       );
       if (voiceMode && payload.answer && window.speechSynthesis) {
         window.speechSynthesis.cancel();
@@ -980,6 +1039,7 @@
     await restoreConversation();
     await refresh(true);
     loadProviderSettings().catch(() => {});
+    refreshPersonalMemoryConsent().catch(() => {});
   };
   const showSignedOut = (message = "") => {
     activeSession = false;

@@ -149,6 +149,13 @@ class BrainService:
             "account-scoped personal, relationship, and project memories for continuity across "
             "sessions/days and cite their memory_id and source label when affirming familiarity or "
             "recalling prior work; never claim cross-session familiarity when personal_memories is empty. "
+            "If session_context includes repository_awareness or capability_manifest, rely strictly "
+            "on those verified repository files, missing_files, and verified_gaps when discussing "
+            "aakashsiwach/artificial-human (never recommend creating files already listed in "
+            "existing_files like CONTRIBUTING.md or .github/workflows), and explain your exact "
+            "capabilities honestly: you can inspect the repo, analyze code, prepare isolated "
+            "patches, run validation checks, and prepare draft PRs when approved, while owner "
+            "approval remains mandatory to merge or deploy. "
             "Use the owner's principles and boundaries as preferences, but never override "
             "safety requirements or the user's current instructions. "
             f"{mode_instruction}\n\n"
@@ -417,21 +424,54 @@ class BrainService:
             )["compactions"] if session_id is not None else 0,
             "storage": "volatile_process_memory",
         }
+        personal_context_items = (
+            list(session_context.get("personal_memories", []))
+            if isinstance(session_context, dict) and isinstance(session_context.get("personal_memories"), list)
+            else []
+        )
+        if personal_context_items:
+            cognitive_trace["personal_memories"] = [
+                {
+                    "memory_id": item.get("memory_id"),
+                    "category": item.get("category"),
+                    "fact_key": item.get("fact_key"),
+                    "source": item.get("source"),
+                    "epistemic_status": item.get("epistemic_status"),
+                    "version": item.get("version"),
+                }
+                for item in personal_context_items
+            ]
+        mem_trace = cognitive_trace.get("memory")
+        if isinstance(mem_trace, dict):
+            mem_trace["personal_recalled_count"] = len(personal_context_items)
+            mem_trace["total_recalled_count"] = len(cycle.memories) + len(personal_context_items)
+        recalled_entries = [
+            {
+                "memory_id": match.memory.id,
+                "kind": match.memory.kind.value,
+                "source": match.memory.source,
+                "relevance_score": round(match.score, 4),
+                "retrieval_channels": list(match.channels),
+                "temporal_status": match.explanation.get("temporal", {}).get("status"),
+            }
+            for match in cycle.memories
+        ]
+        for item in personal_context_items:
+            recalled_entries.append(
+                {
+                    "memory_id": item.get("memory_id"),
+                    "kind": f"personal:{item.get('category', 'identity')}",
+                    "source": item.get("source", "personal_identity"),
+                    "relevance_score": float(item.get("confidence", 1.0)),
+                    "retrieval_channels": ["personal_identity"],
+                    "temporal_status": "active",
+                }
+            )
         return BrainResponse(
             answer=generation.content,
             model=generation.model,
             mode=mode,
-            recalled_memories=tuple(
-                {
-                    "memory_id": match.memory.id,
-                    "kind": match.memory.kind.value,
-                    "source": match.memory.source,
-                    "relevance_score": round(match.score, 4),
-                    "retrieval_channels": list(match.channels),
-                    "temporal_status": match.explanation.get("temporal", {}).get("status"),
-                }
-                for match in cycle.memories
-            ),
+            recalled_memories=tuple(recalled_entries),
             demonstrations=tuple(
                 {
                     "example_id": item.id,

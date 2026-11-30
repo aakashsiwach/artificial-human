@@ -13,6 +13,7 @@ import math
 import os
 import re
 from pathlib import Path
+from time import monotonic
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -49,6 +50,10 @@ from artificial_human.brain.providers.base import (
     ProviderRequestError,
 )
 from artificial_human.brain.service import BrainMode
+from artificial_human.autonomy.repo_awareness import (
+    inspect_live_repository,
+    prepare_controlled_self_development,
+)
 from artificial_human.cognition.curiosity import SocialDialoguePolicy
 from artificial_human.cognition.schema_extraction import SchemaProposal
 from artificial_human.core.models import MemoryKind
@@ -531,6 +536,16 @@ class CuriosityAnswerRequest(BaseModel):
     answer_text: str = Field(min_length=1, max_length=4_000)
 
 
+class SelfDevelopPrepareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    goal: str = Field(min_length=1, max_length=2_000)
+    hypothesis: str = Field(default="", max_length=1_000)
+    base_files: dict[str, str] | None = None
+    target_edits: dict[str, str]
+    owner_approved_draft_pr: bool = False
+    github_repository: str | None = Field(default=None, max_length=200)
+
+
 class LearningProposalRequest(BaseModel):
     mode: Literal["measured_gap", "provider_gap"] = "measured_gap"
     base_revision: str | None = Field(default=None, min_length=40, max_length=40)
@@ -784,6 +799,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     app.state.tenant_workspaces = TenantWorkspaceManager()
     app.state.usage_ledger = ProviderUsageLedger()
     app.state.provider_clients = OrderedDict()
+    app.state.provider_cooldowns = {}
 
     def get_organism() -> ArtificialOrganism:
         return app.state.organism
@@ -934,6 +950,25 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         active = next((item["id"] for item in items if item["is_default"]), items[0]["id"] if items else None)
         return items, active
 
+    def _get_or_build_provider_client(actor: str, creds: dict[str, Any]) -> Any:
+        cache_key = (actor.casefold(), str(creds["id"]))
+        clients = app.state.provider_clients
+        if cache_key in clients:
+            clients.move_to_end(cache_key)
+            return clients[cache_key]
+        client = ProviderRegistry.build_provider(
+            provider_kind=str(creds.get("provider_kind") or "openai_compatible"),
+            base_url=str(creds["base_url"]),
+            model=str(creds["model"]),
+            api_key=str(creds["api_key"]),
+            allow_private_network=not public_deployment,
+        )
+        while len(clients) >= MAX_PROVIDER_CLIENTS:
+            _, evicted = clients.popitem(last=False)
+            evicted.close()
+        clients[cache_key] = client
+        return client
+
     def _resolve_provider_override(request: Request, provider_id: str | None) -> Any:
         actor, is_owner = _provider_actor(request)
         if provider_id == "env-default":
@@ -953,23 +988,71 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             if provider_id is not None:
                 raise HTTPException(status_code=404, detail="Selected AI provider connection was not found.")
             return None
-        cache_key = (actor.casefold(), str(creds["id"]))
-        clients = app.state.provider_clients
-        if cache_key in clients:
-            clients.move_to_end(cache_key)
-            return clients[cache_key]
-        client = ProviderRegistry.build_provider(
-            provider_kind=str(creds.get("provider_kind") or "openai_compatible"),
-            base_url=str(creds["base_url"]),
-            model=str(creds["model"]),
-            api_key=str(creds["api_key"]),
-            allow_private_network=not public_deployment,
-        )
-        while len(clients) >= MAX_PROVIDER_CLIENTS:
-            _, evicted = clients.popitem(last=False)
-            evicted.close()
-        clients[cache_key] = client
-        return client
+        return _get_or_build_provider_client(actor, creds)
+
+    def _resolve_actor_provider_candidates(
+        request: Request, requested_provider_id: str | None
+    ) -> list[dict[str, Any]]:
+        """Build an ordered, strictly same-actor list of providers for HTTP 429 failover."""
+        actor, is_owner = _provider_actor(request)
+        if requested_provider_id == "env-default":
+            if not is_owner:
+                raise HTTPException(status_code=403, detail="Only the owner can use the server environment provider.")
+            return []
+        all_creds: list[dict[str, Any]] = []
+        if account_store is not None:
+            for meta in account_store.list_providers(actor):
+                full = account_store.get_provider_credentials(actor, str(meta["id"]))
+                if full is not None:
+                    full.setdefault("is_default", bool(meta.get("is_default")))
+                    all_creds.append(full)
+        else:
+            all_creds = list(app.state.local_providers.get(actor.casefold(), []))
+
+        if requested_provider_id is not None:
+            matching = next((c for c in all_creds if str(c["id"]) == requested_provider_id), None)
+            if matching is None:
+                raise HTTPException(status_code=404, detail="Selected AI provider connection was not found.")
+            ordered = [matching] + [c for c in all_creds if str(c["id"]) != requested_provider_id]
+        else:
+            ordered = sorted(all_creds, key=lambda c: (0 if c.get("is_default") else 1, str(c["id"])))
+
+        now_mono = monotonic()
+        healthy: list[dict[str, Any]] = []
+        cooling: list[dict[str, Any]] = []
+        for cred in ordered:
+            pid = str(cred["id"])
+            until = app.state.provider_cooldowns.get((actor.casefold(), pid), 0.0)
+            entry = {
+                "provider_id": pid,
+                "label": str(cred.get("label") or pid),
+                "provider_kind": str(cred.get("provider_kind") or "openai_compatible"),
+                "model": str(cred.get("model") or ""),
+                "client": _get_or_build_provider_client(actor, cred),
+            }
+            if until > now_mono:
+                cooling.append(entry)
+            else:
+                healthy.append(entry)
+        return healthy + cooling
+
+    def _actor_has_github_connection(actor: str) -> tuple[bool, str | None, str | None]:
+        if account_store is not None:
+            for item in account_store.list_integrations(actor):
+                if item.get("platform") == "github":
+                    try:
+                        full = account_store.get_integration_credentials(actor, str(item["id"]))
+                        if full:
+                            repos = full.get("allowed_repos") or []
+                            return True, str(full.get("access_token") or "") or None, (str(repos[0]) if repos else None)
+                    except Exception:
+                        return True, None, None
+        else:
+            for item in app.state.local_integrations.get(actor.casefold(), []):
+                if item.get("platform") == "github":
+                    repos = item.get("allowed_repos") or []
+                    return True, str(item.get("access_token") or "") or None, (str(repos[0]) if repos else None)
+        return False, None, None
 
     @app.get("/settings/providers")
     def list_provider_connections(request: Request) -> dict[str, Any]:
@@ -1816,7 +1899,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     def brain_respond(payload: BrainRequest, request: Request) -> dict[str, Any]:
         organism_ref = workspace_for(request)
         actor, is_owner = _provider_actor(request)
-        provider_override = _resolve_provider_override(request, payload.provider_id)
+        provider_candidates = _resolve_actor_provider_candidates(request, payload.provider_id)
         identity_enrollments = [
             item.content
             for item in organism_ref.memory.list(organism_ref.owner_id, limit=20)
@@ -1850,6 +1933,15 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             perception_summary=perception_summary,
             curiosity_candidate=curiosity_prompt,
         )
+        github_connected, _, _ = _actor_has_github_connection(actor)
+        repo_report = inspect_live_repository(
+            autonomy=organism_ref.autonomy,
+            persistence_report=organism_ref.personal_memory_persistence_status(),
+            provider_count=len(provider_candidates),
+            github_connected=github_connected,
+            owner_actor=is_owner,
+            index_python_if_empty=False,
+        )
         session_context: dict[str, Any] = {
             "authenticated_actor": actor,
             "is_creator_owner": is_owner,
@@ -1863,19 +1955,72 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
             "personal_memories": personal_dicts,
             "personal_memory_citations": personal_citations,
+            "repository_awareness": repo_report,
+            "capability_manifest": repo_report["capability_manifest"],
         }
+        failed_providers: list[dict[str, Any]] = []
+        provider_used: str | None = None
+        result = None
         try:
-            # Long-term memory is retrieved inside the cognitive cycle by the
-            # owner-scoped, consent-filtered hybrid search.
-            result = organism_ref.cognitive_brain.respond(
-                owner_id=organism_ref.owner_id,
-                query=payload.message,
-                profile=organism_ref.identity,
-                mode=payload.mode,
-                session_id=payload.session_id,
-                provider_override=provider_override,
-                session_context=session_context,
-            )
+            if not provider_candidates:
+                result = organism_ref.cognitive_brain.respond(
+                    owner_id=organism_ref.owner_id,
+                    query=payload.message,
+                    profile=organism_ref.identity,
+                    mode=payload.mode,
+                    session_id=payload.session_id,
+                    provider_override=None,
+                    session_context=session_context,
+                )
+            else:
+                last_rate_limit: ProviderRateLimitError | None = None
+                last_request_error: ProviderRequestError | None = None
+                for cand in provider_candidates:
+                    try:
+                        result = organism_ref.cognitive_brain.respond(
+                            owner_id=organism_ref.owner_id,
+                            query=payload.message,
+                            profile=organism_ref.identity,
+                            mode=payload.mode,
+                            session_id=payload.session_id,
+                            provider_override=cand["client"],
+                            session_context=session_context,
+                        )
+                        provider_used = cand["provider_id"]
+                        break
+                    except ProviderRateLimitError as err:
+                        cooldown_s = max(1.0, min(60.0, float(err.retry_after_seconds or 15.0)))
+                        app.state.provider_cooldowns[(actor.casefold(), cand["provider_id"])] = (
+                            monotonic() + cooldown_s
+                        )
+                        failed_providers.append({
+                            "provider_id": cand["provider_id"],
+                            "label": cand["label"],
+                            "model": cand["model"],
+                            "status_code": 429,
+                            "reason": str(err),
+                            "retry_after_seconds": err.retry_after_seconds,
+                        })
+                        last_rate_limit = err
+                    except ProviderRequestError as err:
+                        failed_providers.append({
+                            "provider_id": cand["provider_id"],
+                            "label": cand["label"],
+                            "model": cand["model"],
+                            "status_code": 502,
+                            "reason": str(err),
+                        })
+                        last_request_error = err
+                if result is None:
+                    if last_rate_limit is not None:
+                        names = ", ".join(item["provider_id"] for item in failed_providers)
+                        raise ProviderRateLimitError(
+                            f"Reasoning provider rate limit reached across [{names}]: {last_rate_limit}",
+                            retry_after_seconds=last_rate_limit.retry_after_seconds,
+                        ) from last_rate_limit
+                    if last_request_error is not None:
+                        raise last_request_error
+                    raise ProviderNotConfiguredError("No reasoning provider is configured for this actor.")
         except ProviderNotConfiguredError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
         except ProviderRateLimitError as error:
@@ -1889,6 +2034,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             raise HTTPException(status_code=502, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
+        assert result is not None
         saved_personal_turns = organism_ref.personal_memory.ingest_conversation_turn(
             actor,
             user_message=payload.message,
@@ -1914,6 +2060,14 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "personal_memory_citations": personal_citations,
             "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
             "perception_health": perception_summary["health"],
+            "provider_used": provider_used,
+            "fallback_triggered": bool(failed_providers),
+            "failed_providers": failed_providers,
+            "repository_awareness": {
+                "repository": repo_report["repository"],
+                "verified_gaps_count": len(repo_report["verified_gaps"]),
+                "capability_manifest": repo_report["capability_manifest"],
+            },
         }
 
 
@@ -3173,6 +3327,58 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     @app.get("/autonomy/status")
     def autonomy_status() -> dict[str, Any]:
         return get_organism().autonomy.status()
+
+    @app.get("/autonomy/repository/inspect")
+    def autonomy_inspect_repository(request: Request) -> dict[str, Any]:
+        actor, is_owner = _provider_actor(request)
+        organism_ref = get_organism()
+        candidates = _resolve_actor_provider_candidates(request, None)
+        github_connected, _, _ = _actor_has_github_connection(actor)
+        return inspect_live_repository(
+            autonomy=organism_ref.autonomy,
+            persistence_report=organism_ref.personal_memory_persistence_status(),
+            provider_count=len(candidates),
+            github_connected=github_connected,
+            owner_actor=is_owner,
+            index_python_if_empty=True,
+        )
+
+    @app.post("/autonomy/self-develop/prepare", status_code=201)
+    def autonomy_prepare_self_development(
+        payload: SelfDevelopPrepareRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        actor, is_owner = _provider_actor(request)
+        if not is_owner:
+            raise HTTPException(
+                status_code=403,
+                detail="Controlled self-development proposals are restricted to the project owner.",
+            )
+        organism_ref = get_organism()
+        _, gh_token, gh_repo = _actor_has_github_connection(actor)
+        repo_slug = payload.github_repository or gh_repo
+        if payload.base_files is not None:
+            base_files = dict(payload.base_files)
+        else:
+            repo_root = Path(__file__).resolve().parents[2]
+            base_files = {}
+            for rel in payload.target_edits:
+                candidate_path = (repo_root / rel).resolve()
+                if candidate_path.is_relative_to(repo_root.resolve()) and candidate_path.is_file():
+                    base_files[rel] = candidate_path.read_text(encoding="utf-8")
+        try:
+            return prepare_controlled_self_development(
+                autonomy=organism_ref.autonomy,
+                base_files=base_files,
+                target_edits=payload.target_edits,
+                goal=payload.goal,
+                hypothesis=payload.hypothesis,
+                owner_approved_draft_pr=payload.owner_approved_draft_pr,
+                github_repository=repo_slug,
+                github_token=gh_token,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/autonomy/code/index")
     def autonomy_index_code(payload: AutonomyIndexRequest) -> dict[str, Any]:
