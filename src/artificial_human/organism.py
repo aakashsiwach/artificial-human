@@ -33,6 +33,8 @@ from artificial_human.learning import AdaptiveEvolution, LearningSystem
 from artificial_human.learning.assessment_engine import LearningAssessmentEngine
 from artificial_human.learning.learning_events import LearningEventLog
 from artificial_human.neural.checkpointing import NeuralCheckpointManager
+from artificial_human.neural.identity import core_creator_record
+from artificial_human.neural.knowledge import CoreNeuralKnowledgeNetwork
 from artificial_human.memory.embeddings import EmbeddingProvider, embedding_provider_from_env
 from artificial_human.memory.cognitive import InMemoryCognitiveMemory
 from artificial_human.memory.personal_identity import PersonalMemoryManager
@@ -78,6 +80,8 @@ class ArtificialOrganism:
         self.volatile_runtime = backend != "sqlite"
         self.identity_repository: IdentityRepository | None = None
         self.identity = core_identity_profile(self.owner_id)
+        self.creator_identity = core_creator_record()
+        self.neural_knowledge = CoreNeuralKnowledgeNetwork()
         self.memory: MemoryStore
         if backend == "sqlite":
             configured_path = database_path or os.getenv(

@@ -439,9 +439,14 @@
             <label class="consent-check">
               <input id="integration-write" type="checkbox"> Enable write permissions for branches &amp; pull requests (owner approval still required to merge)
             </label>
-            <button class="primary-button" type="submit">Connect repository host</button>
+            <div class="admin-action-row" style="gap:8px;flex-wrap:wrap;">
+              <button class="primary-button" type="submit">Connect repository host</button>
+              <button id="github-oauth-start-btn" class="secondary-button" type="button">Connect with GitHub App / OAuth</button>
+              <button id="github-discover-repos-btn" class="secondary-button" type="button">Discover authorized repos</button>
+            </div>
             <p id="integration-state" class="chat-note" role="status" aria-live="polite" hidden></p>
           </form>
+          <div id="github-repos-preview" class="systems-grid" style="margin-top:10px;" hidden></div>
           <div id="integrations-list" class="connected-providers-list" style="margin-top:14px;">
             <p class="empty-state">No GitHub or Bitbucket accounts connected yet.</p>
           </div>

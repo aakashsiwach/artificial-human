@@ -2131,6 +2131,49 @@
   const integrationState = byId("integration-state");
   const integrationsList = byId("integrations-list");
   const integrationAuditList = byId("integration-audit-list");
+  const githubOauthStartBtn = byId("github-oauth-start-btn");
+  const githubDiscoverReposBtn = byId("github-discover-repos-btn");
+  const githubReposPreview = byId("github-repos-preview");
+
+  githubOauthStartBtn?.addEventListener("click", async () => {
+    if (!activeSession) return;
+    try {
+      const resp = await apiFetch("/integrations/github/oauth/start");
+      const data = await responsePayload(resp);
+      if (!resp.ok) throw new Error(data.detail || "GitHub App OAuth is not configured on this server.");
+      if (data.authorize_url) {
+        window.open(data.authorize_url, "_blank", "noopener,noreferrer");
+        showMessage(integrationState, "Opened GitHub authorization. Select repositories and complete OAuth to grant access.");
+      }
+    } catch (err) {
+      showMessage(integrationState, err instanceof Error ? err.message : "Unable to start GitHub OAuth.");
+    }
+  });
+
+  githubDiscoverReposBtn?.addEventListener("click", async () => {
+    if (!activeSession || !githubReposPreview) return;
+    githubDiscoverReposBtn.disabled = true;
+    try {
+      const resp = await apiFetch("/integrations/github/repos");
+      const data = await responsePayload(resp);
+      if (!resp.ok) throw new Error(data.detail || "Unable to fetch authorized repositories.");
+      const repos = Array.isArray(data.repositories) ? data.repositories : [];
+      githubReposPreview.hidden = false;
+      if (!repos.length) {
+        githubReposPreview.replaceChildren(safeNode("p", "empty-state", "No authorized repositories returned for this connection."));
+      } else {
+        githubReposPreview.replaceChildren(...repos.map((r) => {
+          const item = safeNode("article", "system-card");
+          item.append(safeNode("b", "", r.full_name || r.name || "repo"), safeNode("span", "subtle-tag", (r.default_branch || "main") + (r.private ? " · private" : " · public")));
+          return item;
+        }));
+      }
+    } catch (err) {
+      showMessage(integrationState, err instanceof Error ? err.message : "Failed to list repositories.");
+    } finally {
+      githubDiscoverReposBtn.disabled = false;
+    }
+  });
 
   const loadIntegrations = async () => {
     if (!activeSession || !integrationsList) return;

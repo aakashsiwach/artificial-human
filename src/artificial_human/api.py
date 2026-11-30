@@ -57,7 +57,14 @@ from artificial_human.autonomy.repo_awareness import (
 from artificial_human.cognition.curiosity import SocialDialoguePolicy
 from artificial_human.cognition.schema_extraction import SchemaProposal
 from artificial_human.core.models import MemoryKind
+from artificial_human.integrations.github_user import (
+    UserGitHubClient,
+    UserGitHubPermissions,
+    build_github_oauth_authorize_url,
+    exchange_github_oauth_code,
+)
 from artificial_human.memory.personal_identity import PersonalMemoryCategory
+from artificial_human.neural.knowledge import NeuralDomainGroup
 from artificial_human.development.learning_pr import GitHubPullRequestPublisher
 from artificial_human.development.measured_improvement import build_noise_floor_proposal
 from artificial_human.development.self_development import (
@@ -546,6 +553,28 @@ class SelfDevelopPrepareRequest(BaseModel):
     github_repository: str | None = Field(default=None, max_length=200)
 
 
+class GitHubOAuthCallbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=1, max_length=500)
+    state: str = Field(min_length=8, max_length=500)
+    redirect_uri: str | None = Field(default=None, max_length=500)
+    allowed_repos: list[str] = Field(default_factory=list, max_length=50)
+    write_enabled: bool = False
+
+
+class NeuralKnowledgeLearnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    concept_id: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=160)
+    domain_group: NeuralDomainGroup = "technology_neurons"
+    category: str = Field(default="technology", min_length=1, max_length=80)
+    summary: str = Field(min_length=1, max_length=2_000)
+    key_principles: list[str] = Field(default_factory=list, max_length=6)
+    related_ids: list[str] = Field(default_factory=list, max_length=12)
+    tags: list[str] = Field(default_factory=list, max_length=10)
+    source: str = Field(default="experience_learning", min_length=1, max_length=120)
+
+
 class LearningProposalRequest(BaseModel):
     mode: Literal["measured_gap", "provider_gap"] = "measured_gap"
     base_revision: str | None = Field(default=None, min_length=40, max_length=40)
@@ -725,6 +754,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                     "/perception/health",
                     "/cognition/curiosity",
                     "/cognition/curiosity/answer",
+                    "/neural/knowledge/status",
+                    "/neural/knowledge/recall",
                 }
                 or request.url.path.startswith("/settings/providers/")
                 or request.url.path.startswith("/integrations/")
@@ -766,6 +797,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
             or request.url.path == "/memory/personal"
             or request.url.path.startswith("/memory/personal/")
+            or request.url.path.startswith("/neural/knowledge/")
             or (
                 # GET restores the owner's volatile working-memory session after a
                 # page reload; DELETE clears it. Both remain behind authentication.
@@ -1036,23 +1068,53 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 healthy.append(entry)
         return healthy + cooling
 
-    def _actor_has_github_connection(actor: str) -> tuple[bool, str | None, str | None]:
+    def _actor_github_record(actor: str) -> dict[str, Any] | None:
         if account_store is not None:
             for item in account_store.list_integrations(actor):
                 if item.get("platform") == "github":
                     try:
                         full = account_store.get_integration_credentials(actor, str(item["id"]))
                         if full:
-                            repos = full.get("allowed_repos") or []
-                            return True, str(full.get("access_token") or "") or None, (str(repos[0]) if repos else None)
+                            return full
                     except Exception:
-                        return True, None, None
+                        return {**item, "access_token": ""}
         else:
             for item in app.state.local_integrations.get(actor.casefold(), []):
                 if item.get("platform") == "github":
-                    repos = item.get("allowed_repos") or []
-                    return True, str(item.get("access_token") or "") or None, (str(repos[0]) if repos else None)
-        return False, None, None
+                    return dict(item)
+        return None
+
+    def _actor_has_github_connection(actor: str) -> tuple[bool, str | None, str | None]:
+        rec = _actor_github_record(actor)
+        if not rec:
+            return False, None, None
+        repos = rec.get("allowed_repos") or []
+        token = str(rec.get("access_token") or "") or None
+        return True, token, (str(repos[0]) if repos else None)
+
+    def _build_user_github_client(actor: str) -> UserGitHubClient:
+        rec = _actor_github_record(actor)
+        if not rec or not rec.get("access_token"):
+            raise HTTPException(
+                status_code=404,
+                detail="No active GitHub connection found for this account. Connect GitHub in Settings.",
+            )
+        scopes = {str(s) for s in (rec.get("scopes") or [])}
+        write_ok = bool(rec.get("write_enabled", False))
+        perms = UserGitHubPermissions(
+            metadata_read=True,
+            contents_read=True,
+            pull_requests_read=("pull_requests:read" in scopes or "pull_requests:write" in scopes or not scopes),
+            issues_read=("issues:read" in scopes or not scopes),
+            contents_write=write_ok and ("contents:write" in scopes or write_ok),
+            pull_requests_write=write_ok and ("pull_requests:write" in scopes or write_ok),
+        )
+        repos = tuple(str(r) for r in (rec.get("allowed_repos") or []) if str(r).strip()) or None
+        return UserGitHubClient(
+            token=str(rec["access_token"]),
+            permissions=perms,
+            authorized_repos=repos,
+        )
 
     @app.get("/settings/providers")
     def list_provider_connections(request: Request) -> dict[str, Any]:
@@ -1933,7 +1995,10 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             perception_summary=perception_summary,
             curiosity_candidate=curiosity_prompt,
         )
-        github_connected, _, _ = _actor_has_github_connection(actor)
+        github_record = _actor_github_record(actor)
+        github_connected = bool(github_record)
+        authorized_gh_repos = list(github_record.get("allowed_repos") or []) if github_record else []
+        authorized_gh_login = str(github_record.get("account_login") or "") if github_record else None
         repo_report = inspect_live_repository(
             autonomy=organism_ref.autonomy,
             persistence_report=organism_ref.personal_memory_persistence_status(),
@@ -1942,11 +2007,22 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             owner_actor=is_owner,
             index_python_if_empty=False,
         )
+        session_turns = (
+            organism_ref.cognitive_brain.conversation_contexts.restore(
+                organism_ref.owner_id, payload.session_id
+            ).get("turns", [])
+            if payload.session_id
+            else []
+        )
+        turn_count = (len(session_turns) // 2) if isinstance(session_turns, list) else 0
+        neural_hits = organism_ref.neural_knowledge.recall(payload.message, top_k=4)
         session_context: dict[str, Any] = {
             "authenticated_actor": actor,
             "is_creator_owner": is_owner,
             "constitutional_creator": FOUNDER_NAME if is_owner else None,
+            "creator_identity": organism_ref.creator_identity.as_dict(),
             "sky_identity": dict(ENTITY_SELF_MODEL),
+            "conversation_turn_count": turn_count,
             "identity_enrollments": identity_enrollments[:3],
             "recent_camera_perception": getattr(organism_ref, "last_vision_state", None),
             "recent_audition_perception": getattr(organism_ref, "last_audition_state", None),
@@ -1955,6 +2031,9 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
             "personal_memories": personal_dicts,
             "personal_memory_citations": personal_citations,
+            "neural_knowledge_recall": [h.as_dict() for h in neural_hits],
+            "authorized_github_login": authorized_gh_login,
+            "authorized_github_repos": authorized_gh_repos,
             "repository_awareness": repo_report,
             "capability_manifest": repo_report["capability_manifest"],
         }
@@ -2058,6 +2137,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "conversation_saved": bool(saved_personal_turns),
             "personal_memory_saved": len(saved_personal_turns),
             "personal_memory_citations": personal_citations,
+            "neural_knowledge_hits": len(neural_hits),
             "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
             "perception_health": perception_summary["health"],
             "provider_used": provider_used,
@@ -3847,6 +3927,316 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             q,
             top_k=top_k,
         )
+
+    @app.get("/integrations/github/oauth/start")
+    def github_oauth_start(
+        request: Request,
+        redirect_uri: str | None = None,
+    ) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        client_id = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID", "").strip()
+        if not client_id:
+            return {
+                "configured": False,
+                "authorize_url": None,
+                "install_url": os.getenv("ARTIFICIAL_HUMAN_GITHUB_APP_INSTALL_URL", "").strip() or None,
+                "detail": "Set ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID and ARTIFICIAL_HUMAN_GITHUB_CLIENT_SECRET for one-click OAuth, or connect a scoped token in Settings.",
+            }
+        resolved_redirect = (
+            redirect_uri.strip()
+            if redirect_uri and redirect_uri.strip()
+            else os.getenv("ARTIFICIAL_HUMAN_GITHUB_REDIRECT_URI", "").strip()
+            or str(request.url_for("github_oauth_callback"))
+        )
+        signing_secret = get_signing_secret() or f"local-dev-github-oauth-{get_organism().owner_id}".encode()
+        state_token = create_challenge_token(
+            os.urandom(16),
+            purpose="github_oauth",
+            username=actor,
+            secret=signing_secret,
+        )
+        url = build_github_oauth_authorize_url(
+            client_id=client_id,
+            redirect_uri=resolved_redirect,
+            state=state_token,
+        )
+        return {
+            "configured": True,
+            "authorize_url": url,
+            "state": state_token,
+            "redirect_uri": resolved_redirect,
+        }
+
+    @app.post("/integrations/github/oauth/callback", name="github_oauth_callback")
+    def github_oauth_callback(
+        payload: GitHubOAuthCallbackRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        signing_secret = get_signing_secret() or f"local-dev-github-oauth-{get_organism().owner_id}".encode()
+        try:
+            read_challenge_token(
+                payload.state,
+                purpose="github_oauth",
+                username=actor,
+                secret=signing_secret,
+            )
+        except InvalidSignedValue as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+        client_id = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID", "").strip()
+        client_secret = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_SECRET", "").strip()
+        if not client_id or not client_secret:
+            raise HTTPException(status_code=503, detail="GitHub App OAuth credentials are not configured on this server.")
+        try:
+            token_data = exchange_github_oauth_code(
+                client_id=client_id,
+                client_secret=client_secret,
+                code=payload.code,
+                redirect_uri=payload.redirect_uri,
+            )
+            access_token = str(token_data["access_token"])
+            gh = UserGitHubClient(token=access_token)
+            try:
+                user_info = gh.test_connection()
+                if not user_info.get("ok"):
+                    raise HTTPException(status_code=502, detail="GitHub token verification failed.")
+                login = str(user_info.get("login") or actor)
+                repos = [r.full_name for r in gh.discover_authorized_repositories(installation=False)[:25]]
+            finally:
+                gh.close()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        selected_repos = sorted({r.strip() for r in (payload.allowed_repos or repos) if r.strip()})
+        scopes = (
+            ["metadata:read", "contents:read", "pull_requests:read", "issues:read", "contents:write", "pull_requests:write"]
+            if payload.write_enabled
+            else ["metadata:read", "contents:read", "pull_requests:read", "issues:read"]
+        )
+        if account_store is not None:
+            saved = account_store.connect_integration(
+                actor,
+                platform="github",
+                account_login=login,
+                access_token=access_token,
+                workspace_slug="",
+                auth_type="oauth",
+                scopes=scopes,
+                allowed_repos=selected_repos,
+                write_enabled=payload.write_enabled,
+            )
+        else:
+            from uuid import uuid4
+
+            entries = app.state.local_integrations.setdefault(actor.casefold(), [])
+            saved = {
+                "id": str(uuid4()),
+                "platform": "github",
+                "account_login": login,
+                "workspace_slug": "",
+                "auth_type": "oauth",
+                "access_token": access_token,
+                "refresh_token": "",
+                "scopes": scopes,
+                "allowed_repos": selected_repos,
+                "write_enabled": payload.write_enabled,
+                "token_saved": True,
+            }
+            entries.append(saved)
+            saved = {k: v for k, v in saved.items() if k not in {"access_token", "refresh_token"}}
+        return {"connected": True, "integration": saved, "discovered_repos": repos}
+
+    @app.get("/integrations/github/repos")
+    def list_authorized_github_repos(request: Request, installation: bool = False) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        gh = _build_user_github_client(actor)
+        try:
+            repos = gh.discover_authorized_repositories(installation=installation)
+            return {
+                "repositories": [
+                    {
+                        "full_name": r.full_name,
+                        "default_branch": r.default_branch,
+                        "private": r.private,
+                        "description": r.description,
+                        "html_url": r.html_url,
+                    }
+                    for r in repos
+                ]
+            }
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            gh.close()
+
+    @app.get("/integrations/github/repos/{owner}/{repo}/branches")
+    def github_repo_branches(owner: str, repo: str, request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        gh = _build_user_github_client(actor)
+        try:
+            return {"repository": f"{owner}/{repo}", "branches": gh.list_branches(f"{owner}/{repo}")}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            gh.close()
+
+    @app.get("/integrations/github/repos/{owner}/{repo}/file")
+    def github_repo_read_file(
+        owner: str,
+        repo: str,
+        request: Request,
+        path: str = Query(min_length=1, max_length=500),
+        ref: str | None = None,
+    ) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        gh = _build_user_github_client(actor)
+        try:
+            return {"repository": f"{owner}/{repo}", **gh.read_file(f"{owner}/{repo}", path, ref=ref)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            gh.close()
+
+    @app.get("/integrations/github/repos/{owner}/{repo}/search")
+    def github_repo_search_code(
+        owner: str,
+        repo: str,
+        request: Request,
+        q: str = Query(min_length=1, max_length=300),
+        limit: int = Query(default=10, ge=1, le=30),
+    ) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        gh = _build_user_github_client(actor)
+        try:
+            return {"repository": f"{owner}/{repo}", "results": gh.search_code(f"{owner}/{repo}", q, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            gh.close()
+
+    @app.get("/integrations/github/repos/{owner}/{repo}/commits")
+    def github_repo_commits(
+        owner: str,
+        repo: str,
+        request: Request,
+        branch: str | None = None,
+        limit: int = Query(default=15, ge=1, le=50),
+    ) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        gh = _build_user_github_client(actor)
+        try:
+            return {"repository": f"{owner}/{repo}", "commits": gh.list_commits(f"{owner}/{repo}", branch=branch, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            gh.close()
+
+    @app.get("/integrations/github/repos/{owner}/{repo}/issues")
+    def github_repo_issues(
+        owner: str,
+        repo: str,
+        request: Request,
+        state: Literal["open", "closed", "all"] = "open",
+        limit: int = Query(default=15, ge=1, le=50),
+    ) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        gh = _build_user_github_client(actor)
+        try:
+            return {"repository": f"{owner}/{repo}", "issues": gh.list_issues(f"{owner}/{repo}", state=state, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            gh.close()
+
+    @app.get("/integrations/github/repos/{owner}/{repo}/pulls")
+    def github_repo_pulls(
+        owner: str,
+        repo: str,
+        request: Request,
+        state: Literal["open", "closed", "all"] = "open",
+        limit: int = Query(default=15, ge=1, le=50),
+    ) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        gh = _build_user_github_client(actor)
+        try:
+            return {"repository": f"{owner}/{repo}", "pull_requests": gh.list_pull_requests(f"{owner}/{repo}", state=state, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            gh.close()
+
+    @app.get("/integrations/github/repos/{owner}/{repo}/pulls/{pr_number}")
+    def github_repo_pull_detail(owner: str, repo: str, pr_number: int, request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        gh = _build_user_github_client(actor)
+        try:
+            return {"repository": f"{owner}/{repo}", "pull_request": gh.inspect_pull_request(f"{owner}/{repo}", pr_number)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            gh.close()
+
+    @app.get("/neural/knowledge/status")
+    def get_neural_knowledge_status() -> dict[str, Any]:
+        organism_ref = get_organism()
+        return {
+            **organism_ref.neural_knowledge.status(),
+            "creator": organism_ref.creator_identity.as_dict(),
+        }
+
+    @app.get("/neural/knowledge/recall")
+    def recall_neural_knowledge(
+        q: str = Query(min_length=1, max_length=1_000),
+        top_k: int = Query(default=4, ge=1, le=12),
+    ) -> dict[str, Any]:
+        return get_organism().neural_knowledge.answer_without_llm(q, top_k=top_k)
+
+    @app.post("/neural/knowledge/learn", status_code=201)
+    def learn_neural_knowledge_concept(
+        payload: NeuralKnowledgeLearnRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        _, is_owner = _provider_actor(request)
+        if not is_owner:
+            raise HTTPException(status_code=403, detail="Updating core neural knowledge requires owner authorization.")
+        unit = get_organism().neural_knowledge.learn_concept(
+            concept_id=payload.concept_id,
+            name=payload.name,
+            domain_group=payload.domain_group,
+            category=payload.category,
+            summary=payload.summary,
+            key_principles=tuple(payload.key_principles),
+            related_ids=tuple(payload.related_ids),
+            tags=tuple(payload.tags),
+            source=payload.source,
+        )
+        return {"learned": True, "concept": unit.as_dict()}
+
+    @app.get("/neural/knowledge/checkpoint")
+    def export_neural_knowledge_checkpoint(request: Request) -> dict[str, Any]:
+        _, is_owner = _provider_actor(request)
+        if not is_owner:
+            raise HTTPException(status_code=403, detail="Exporting neural knowledge checkpoints is owner-only.")
+        return get_organism().neural_knowledge.export_checkpoint()
 
     return app
 
