@@ -9,6 +9,7 @@ from typing import Any, Literal
 from artificial_human import __version__
 from artificial_human.autonomy import AutonomyPipeline
 from artificial_human.autonomy.research_engine import ResearchKnowledgeEngine
+from artificial_human.brain.observatory import BrainObservatoryTracker
 from artificial_human.brain.planner import Planner
 from artificial_human.brain.providers.base import ChatProvider
 from artificial_human.brain.providers.openai_compatible import OpenAICompatibleProvider
@@ -124,6 +125,7 @@ class ArtificialOrganism:
         self.organism_loop = OrganismLoop()
         self.neural_simulation = self.organism_loop.neural_development.simulation
         self.runtime = ContinuousOrganismRuntime(self.organism_loop)
+        self.observatory = BrainObservatoryTracker()
         self.curriculum_graph: CurriculumGraph = build_default_graph()
         self._research_sources = self._load_research_sources()
         self.perception_adapter = LocalMediaAdapter()

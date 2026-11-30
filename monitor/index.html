@@ -46,7 +46,7 @@
     <button id="clear-chat" class="new-chat-button signed-in-only" type="button" disabled><svg><use href="#i-plus"/></svg><span>New chat</span></button>
     <nav class="view-tabs signed-in-only" role="tablist" aria-label="Workspace views" aria-orientation="vertical">
       <button class="view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="chat-view" data-view="chat"><svg><use href="#i-chat"/></svg><span>Chat</span></button>
-      <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="brain-view" data-view="brain" tabindex="-1"><svg><use href="#i-network"/></svg><span>Neural network</span></button>
+      <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="brain-view" data-view="brain" tabindex="-1"><svg><use href="#i-network"/></svg><span>Brain Observatory</span></button>
       <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="developing-view" data-view="developing" tabindex="-1"><svg><use href="#i-flask"/></svg><span>Active systems</span></button>
       <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-view" data-view="settings" tabindex="-1"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
       <button class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="other-view" data-view="other" tabindex="-1"><svg><use href="#i-tools"/></svg><span>Admin &amp; tools</span></button>
@@ -126,18 +126,75 @@
         </div>
       </section>
 
-      <section id="brain-view" class="view-panel page brain-view" role="tabpanel" aria-label="Live computational neural network" hidden>
+      <section id="brain-view" class="view-panel page brain-view" role="tabpanel" aria-label="Brain Observatory — live computational telemetry" hidden>
         <div id="brain-visual" class="neural-workbench">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">NEURAL SUBSTRATE · LIVE OBSERVABILITY</p>
-              <h1>Neural network</h1>
-              <p class="page-intro">Inspect the live 12-neuron LIF microcircuit, synapse weights, and real-time membrane telemetry. Click any unit or edge to inspect.</p>
+              <p class="eyebrow">BRAIN OBSERVATORY · REAL RUNTIME TELEMETRY ONLY</p>
+              <h1>Brain Observatory</h1>
+              <p class="page-intro">Inspect real telemetry emitted by Sky's runtime: LIF spikes, attention focus, memory retrievals, prediction novelty, adaptation deltas, and no-input control tests. Zero fabricated animations.</p>
             </div>
             <div class="heading-badges">
               <span id="brain-live-badge" class="brain-live-badge preview">PREVIEW</span>
               <span id="brain-simulation-time" class="brain-sim-time">WAITING FOR NETWORK</span>
             </div>
+          </div>
+
+          <div id="observatory-kpi-grid" class="observatory-kpi-grid" aria-live="polite">
+            <article class="obs-kpi-card"><span>NEURAL RUNTIME</span><strong id="obs-runtime-state">—</strong><small id="obs-telemetry-source">real runtime telemetry</small></article>
+            <article class="obs-kpi-card"><span>SPIKES / TICK</span><strong id="obs-spikes-rate">—</strong><small id="obs-total-spikes">total spikes: —</small></article>
+            <article class="obs-kpi-card"><span>ACTIVE REGIONS</span><strong id="obs-active-regions">—</strong><small>sensory · associative · motor</small></article>
+            <article class="obs-kpi-card"><span>ATTENTION STRENGTH</span><strong id="obs-attention-strength">—</strong><small id="obs-attention-kinds">awaiting cycle</small></article>
+            <article class="obs-kpi-card"><span>CYCLE LATENCY</span><strong id="obs-latency-ms">—</strong><small id="obs-cycles-count">0 cycles recorded</small></article>
+          </div>
+
+          <section class="panel observatory-section" aria-labelledby="obs-pipeline-title">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">6-STAGE COGNITIVE PROCESSING PIPELINE</p>
+                <h2 id="obs-pipeline-title">Input → Attention → Neural → Memory → Prediction → Action</h2>
+              </div>
+              <span id="obs-pipeline-badge" class="subtle-tag">LIVE CYCLE TELEMETRY</span>
+            </div>
+            <div id="observatory-pipeline" class="observatory-pipeline-grid" aria-live="polite">
+              <article class="obs-stage-card"><div class="obs-stage-top"><strong>Sensory input</strong><span>IDLE</span></div><p>Awaiting authenticated `/monitor/observatory` telemetry.</p></article>
+            </div>
+          </section>
+
+          <section class="panel observatory-section" aria-labelledby="obs-control-title">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">CAUSAL THINKING EXPERIMENT (LLM-FREE)</p>
+                <h2 id="obs-control-title">No-input control vs. active stimulus comparison</h2>
+              </div>
+              <button id="observatory-run-control-btn" class="secondary-button compact-button" type="button">Run idle vs. stimulus test</button>
+            </div>
+            <p class="panel-footnote">Compares 6 zero-input background ticks against 6 explicit multi-modal stimulus ticks + read-only neural recall on an isolated loop without calling any external LLM.</p>
+            <div id="observatory-control-result" class="observatory-control-box" aria-live="polite">
+              <span class="muted">Click “Run idle vs. stimulus test” to measure spontaneous baseline vs. input-driven activity deltas.</span>
+            </div>
+          </section>
+
+          <div class="observatory-split-grid">
+            <section class="panel observatory-section" aria-labelledby="obs-cycles-title">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">CYCLE TIMELINE &amp; PREDICTION NOVELTY</p>
+                  <h2 id="obs-cycles-title">Recent cognitive cycles</h2>
+                </div>
+              </div>
+              <div id="observatory-cycles-list" class="observatory-list"><span class="muted">No cognitive cycles recorded yet in this session. Send a chat message to trace a live cycle.</span></div>
+            </section>
+            <section class="panel observatory-section" aria-labelledby="obs-adaptation-title">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">MEMORY RETRIEVAL &amp; PLASTICITY LOG</p>
+                  <h2 id="obs-adaptation-title">Adaptation &amp; learning history</h2>
+                </div>
+              </div>
+              <div id="observatory-signals-grid" class="observatory-signals-strip"></div>
+              <div id="observatory-adaptation-list" class="observatory-list"><span class="muted">Waiting for adaptation and learning events…</span></div>
+            </section>
           </div>
 
           <div class="neural-workspace-grid">

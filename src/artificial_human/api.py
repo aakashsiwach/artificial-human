@@ -13,7 +13,7 @@ import math
 import os
 import re
 from pathlib import Path
-from time import monotonic
+from time import monotonic, perf_counter
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -770,6 +770,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                     "/brain/respond",
                     "/brain/status",
                     "/capabilities",
+                    "/monitor/observatory",
+                    "/monitor/observatory/control-test",
                     "/settings/provider",
                     "/settings/providers",
                     "/settings/providers/catalog",
@@ -811,6 +813,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or request.url.path.startswith("/workspace/repositories/")
             or (request.method == "GET" and request.url.path == "/brain/status")
             or (request.method == "GET" and request.url.path == "/capabilities")
+            or (request.method == "GET" and request.url.path == "/monitor/observatory")
+            or (request.method == "POST" and request.url.path == "/monitor/observatory/control-test")
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method == "GET" and request.url.path == "/development/learning")
             or (request.method == "POST" and request.url.path.startswith("/development/proposals/"))
@@ -1858,6 +1862,22 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             },
         }
 
+    @app.get("/monitor/observatory")
+    def monitor_observatory(request: Request) -> dict[str, Any]:
+        """Return live real-telemetry Brain Observatory snapshot (no prompts or secrets)."""
+        organism_ref = workspace_for(request)
+        runtime_snap = organism_ref.runtime.snapshot()
+        return organism_ref.observatory.snapshot(
+            organism=organism_ref,
+            runtime_snapshot=runtime_snap,
+        )
+
+    @app.post("/monitor/observatory/control-test")
+    def run_observatory_control_test(request: Request) -> dict[str, Any]:
+        """Run deterministic zero-input idle vs stimulus causal comparison without calling an LLM."""
+        organism_ref = workspace_for(request)
+        return organism_ref.observatory.run_causal_control_test(organism_ref)
+
     @app.post("/brain/evaluate-style")
     def brain_evaluate_style(payload: BrainEvaluationRequest) -> dict[str, Any]:
         organism_ref = get_organism()
@@ -2125,6 +2145,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         failed_providers: list[dict[str, Any]] = []
         provider_used: str | None = None
         result = None
+        pre_runtime_org = organism_ref.runtime.snapshot().organism
+        t_cycle_start = perf_counter()
         try:
             if not provider_candidates:
                 try:
@@ -2256,6 +2278,27 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         assert result is not None
+        cycle_latency_ms = (perf_counter() - t_cycle_start) * 1000.0
+        post_runtime_org = organism_ref.runtime.snapshot().organism
+        learned_in_turn = (
+            len(study_outcome_dict.get("learned_concepts") or [])
+            if isinstance(study_outcome_dict, dict) and study_outcome_dict.get("executed")
+            else 0
+        )
+        observatory_cycle = organism_ref.observatory.record_cycle(
+            mode=result.mode,
+            latency_ms=cycle_latency_ms,
+            model_used=result.model,
+            pre_runtime=pre_runtime_org,
+            post_runtime=post_runtime_org,
+            cognitive_trace=result.cognitive_trace,
+            recalled_count=len(result.recalled_memories),
+            personal_recalled_count=len(personal_hits),
+            prompt_tokens=result.prompt_tokens,
+            completion_tokens=result.completion_tokens,
+            neural_knowledge_hits=len(neural_hits),
+            study_concepts_learned=learned_in_turn,
+        )
         safe_user_turn, _ = redact_sensitive_secrets(payload.message)
         safe_assistant_turn, _ = redact_sensitive_secrets(result.answer)
         saved_personal_turns = organism_ref.personal_memory.ingest_conversation_turn(
@@ -2283,6 +2326,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "personal_memory_citations": personal_citations,
             "neural_knowledge_hits": len(neural_hits),
             "study_ingestion": study_outcome_dict,
+            "observatory_cycle": observatory_cycle.as_dict(),
             "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
             "perception_health": perception_summary["health"],
             "provider_used": provider_used,

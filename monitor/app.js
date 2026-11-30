@@ -2087,6 +2087,191 @@
   };
   refreshButton.addEventListener("click", () => refresh(true));
 
+  const obsRuntimeState = byId("obs-runtime-state");
+  const obsTelemetrySource = byId("obs-telemetry-source");
+  const obsSpikesRate = byId("obs-spikes-rate");
+  const obsTotalSpikes = byId("obs-total-spikes");
+  const obsActiveRegions = byId("obs-active-regions");
+  const obsAttentionStrength = byId("obs-attention-strength");
+  const obsAttentionKinds = byId("obs-attention-kinds");
+  const obsLatencyMs = byId("obs-latency-ms");
+  const obsCyclesCount = byId("obs-cycles-count");
+  const obsPipelineEl = byId("observatory-pipeline");
+  const obsSignalsGrid = byId("observatory-signals-grid");
+  const obsCyclesList = byId("observatory-cycles-list");
+  const obsAdaptationList = byId("observatory-adaptation-list");
+  const obsRunControlBtn = byId("observatory-run-control-btn");
+  const obsControlResult = byId("observatory-control-result");
+
+  const makeEl = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  };
+
+  const renderControlTest = (report) => {
+    if (!obsControlResult || !report) return;
+    const grid = makeEl("div", "obs-control-grid");
+    const idle = report.idle_control || {};
+    const stim = report.active_stimulus || {};
+    const deltas = report.deltas || {};
+
+    const colIdle = makeEl("div", "obs-control-col");
+    colIdle.append(
+      makeEl("h4", "", "ZERO-INPUT CONTROL"),
+      makeEl("p", "", "Sensory events: " + (idle.sensory_events ?? 0)),
+      makeEl("p", "", "Spike delta: " + (idle.spike_delta ?? 0)),
+      makeEl("p", "", "Firing rate: " + (idle.mean_region_firing_rate ?? 0)),
+      makeEl("p", "", "Working memory: " + (idle.working_memory_items ?? 0)),
+      makeEl("p", "", "Knowledge hits: " + (idle.neural_knowledge_hits ?? 0))
+    );
+
+    const colStim = makeEl("div", "obs-control-col");
+    colStim.append(
+      makeEl("h4", "", "ACTIVE STIMULUS (LLM-FREE)"),
+      makeEl("p", "", "Sensory events: " + (stim.sensory_events ?? 0)),
+      makeEl("p", "", "Spike delta: " + (stim.spike_delta ?? 0)),
+      makeEl("p", "", "Firing rate: " + (stim.mean_region_firing_rate ?? 0)),
+      makeEl("p", "", "Working memory: " + (stim.working_memory_items ?? 0)),
+      makeEl("p", "", "Knowledge hits: " + (stim.neural_knowledge_hits ?? 0) + " (" + ((stim.activated_concepts || []).join(", ") || "none") + ")")
+    );
+
+    const colDelta = makeEl("div", "obs-control-col");
+    colDelta.append(
+      makeEl("h4", "", report.causal_response_detected ? "CAUSAL DELTA VERIFIED" : "NO DELTA"),
+      makeEl("p", "", "Δ spikes vs idle: " + (deltas.spike_delta_diff >= 0 ? "+" : "") + (deltas.spike_delta_diff ?? 0)),
+      makeEl("p", "", "Δ firing rate: " + (deltas.firing_rate_diff ?? 0)),
+      makeEl("p", "", "Δ working memory: " + (deltas.working_memory_diff >= 0 ? "+" : "") + (deltas.working_memory_diff ?? 0)),
+      makeEl("p", "", "Attention strength: " + (stim.attention_strength ?? 0)),
+      makeEl("p", "", "External LLM used: " + String(Boolean(report.llm_used)))
+    );
+
+    grid.append(colIdle, colStim, colDelta);
+    obsControlResult.replaceChildren(grid);
+  };
+
+  const renderObservatory = (data) => {
+    if (!data || !obsRuntimeState) return;
+    const summary = data.summary || {};
+    const signals = data.signals || {};
+    const neuralSig = signals.neural_activity || {};
+    const attSig = signals.attention || {};
+    const memSig = signals.memory || {};
+    const predSig = signals.prediction || {};
+    const adaptSig = signals.adaptation || {};
+
+    obsRuntimeState.textContent = summary.runtime_state || data.runtime_state || "ACTIVE";
+    if (obsTelemetrySource) {
+      obsTelemetrySource.textContent = data.simulated_or_fabricated === false
+        ? "verified live runtime · tick " + (data.tick_count ?? 0)
+        : "runtime snapshot";
+    }
+    if (obsSpikesRate) obsSpikesRate.textContent = String(summary.spikes_per_tick ?? 0);
+    if (obsTotalSpikes) obsTotalSpikes.textContent = "total spikes: " + (summary.total_spikes ?? neuralSig.total_spikes ?? 0);
+    if (obsActiveRegions) obsActiveRegions.textContent = (summary.active_regions ?? 0) + " / " + (summary.total_regions ?? 0);
+    if (obsAttentionStrength) {
+      obsAttentionStrength.textContent = summary.attention_strength != null ? Number(summary.attention_strength).toFixed(2) : "0.00";
+    }
+    if (obsAttentionKinds) {
+      const kinds = Array.isArray(attSig.selected_kinds) && attSig.selected_kinds.length
+        ? attSig.selected_kinds.join(", ")
+        : "awaiting cycle";
+      obsAttentionKinds.textContent = kinds;
+    }
+    if (obsLatencyMs) obsLatencyMs.textContent = summary.last_latency_ms != null ? summary.last_latency_ms + " ms" : "—";
+    if (obsCyclesCount) obsCyclesCount.textContent = (summary.cycles_recorded ?? 0) + " cycles recorded";
+
+    if (obsPipelineEl && Array.isArray(data.pipeline_stages)) {
+      obsPipelineEl.replaceChildren(...data.pipeline_stages.map((stage) => {
+        const card = makeEl("article", "obs-stage-card");
+        const top = makeEl("div", "obs-stage-top");
+        const badge = makeEl("span", stage.status === "IDLE" ? "is-idle" : "", stage.status || "IDLE");
+        top.append(makeEl("strong", "", stage.name || stage.id), badge);
+        card.append(top, makeEl("p", "", stage.detail || ""));
+        return card;
+      }));
+    }
+
+    if (obsSignalsGrid) {
+      obsSignalsGrid.replaceChildren(
+        makeEl("span", "chat-citation-pill", "WM items: " + (memSig.working_memory_items ?? 0)),
+        makeEl("span", "chat-citation-pill", "Episodes: " + (memSig.episodic_memories ?? 0)),
+        makeEl("span", "chat-citation-pill", "Semantic: " + (memSig.semantic_concepts ?? 0)),
+        makeEl("span", "chat-citation-pill", "Concept neurons: " + (memSig.neural_knowledge_concepts ?? 0)),
+        makeEl("span", "chat-citation-pill", "Loop pred err: " + (predSig.loop_prediction_error ?? 0)),
+        makeEl("span", "chat-citation-pill", "Changed weights: " + (adaptSig.changed_weight_count ?? 0))
+      );
+    }
+
+    if (obsCyclesList) {
+      const cycles = Array.isArray(data.recent_cycles) ? data.recent_cycles : [];
+      if (!cycles.length) {
+        obsCyclesList.replaceChildren(makeEl("span", "muted", "No cognitive cycles recorded yet in this session. Send a chat message to trace a live cycle."));
+      } else {
+        obsCyclesList.replaceChildren(...cycles.map((c) => {
+          const row = makeEl("div", "obs-row");
+          row.append(
+            makeEl("strong", "", c.cycle_id + " · " + c.latency_ms + " ms · " + c.model_used),
+            makeEl("div", "", "Att strength " + Number(c.attention_strength || 0).toFixed(2) +
+              " · +spikes " + (c.spike_delta ?? 0) +
+              " · recalled " + (c.recalled_count ?? 0) +
+              " · novelty " + Number(c.prediction_novelty || 0).toFixed(2) +
+              " · action " + (c.action_selected || "—"))
+          );
+          return row;
+        }));
+      }
+    }
+
+    if (obsAdaptationList) {
+      const events = Array.isArray(adaptSig.recent_events) ? adaptSig.recent_events : [];
+      if (!events.length) {
+        obsAdaptationList.replaceChildren(makeEl("span", "muted", "No adaptation or study learning events recorded yet."));
+      } else {
+        obsAdaptationList.replaceChildren(...events.map((ev) => {
+          const row = makeEl("div", "obs-row");
+          row.append(
+            makeEl("strong", "", (ev.event_type || "event") + " · " + (ev.outcome || "recorded")),
+            makeEl("div", "", (ev.subject || "—") + " (conf " + Number(ev.confidence ?? 0).toFixed(2) + ")")
+          );
+          return row;
+        }));
+      }
+    }
+
+    if (data.last_control_test) renderControlTest(data.last_control_test);
+  };
+
+  const refreshObservatory = async () => {
+    if (!activeSession || !obsRuntimeState) return;
+    try {
+      const res = await apiFetch("/monitor/observatory");
+      if (!res.ok) return;
+      const obsPayload = await responsePayload(res);
+      renderObservatory(obsPayload);
+    } catch (_) {
+      // Observatory keeps last verified state silently on transient polling error.
+    }
+  };
+
+  obsRunControlBtn?.addEventListener("click", async () => {
+    if (!activeSession) return;
+    obsRunControlBtn.disabled = true;
+    try {
+      const res = await apiFetch("/monitor/observatory/control-test", {method: "POST"});
+      const data = await responsePayload(res);
+      if (!res.ok) throw new Error(data.detail || "Control test failed.");
+      renderControlTest(data);
+    } catch (error) {
+      if (obsControlResult) {
+        obsControlResult.replaceChildren(makeEl("span", "error-message", error instanceof Error ? error.message : "Control test failed."));
+      }
+    } finally {
+      obsRunControlBtn.disabled = false;
+    }
+  });
+
   // Poll the compact read-only LIF snapshot only while a view that shows it is
   // open, so the free backend is not woken by an idle chat tab.
   const neuralViewOpen = () => !byId("brain-view").hidden || !byId("developing-view").hidden;
@@ -2108,6 +2293,9 @@
         throw new Error(payload.detail || "Live neural telemetry returned HTTP " + response.status + ".");
       }
       window.dispatchEvent(new CustomEvent("organism:snapshot", {detail: payload}));
+      if (activeSession && !byId("brain-view").hidden) {
+        await refreshObservatory();
+      }
       neuralRetryDelay = 2000;
       window.clearTimeout(neuralRetryTimer);
       setConnection("connected", " CONNECTED");
