@@ -440,7 +440,71 @@
     setText("brain-tick", "TICK " + String(runtime.tick_count ?? "—"));
     updateSelectedNeuron();
     updateSelectedSynapse();
+    updateRegionActivity(organism);
     syncRenderLoop();
+  }
+
+  function updateRegionActivity(organism) {
+    const grid = byId("region-bars-grid");
+    const summary = byId("activity-budget-summary");
+    if (!grid) return;
+    const regions = organism?.multi_region;
+    const ctrl = organism?.activity_controller;
+    if (!regions && !ctrl) {
+      const tile = el("article", "system-tile");
+      tile.append(el("div", "system-name", "Multi-region telemetry"), el("div", "system-state", "Waiting for live runtime snapshot"));
+      grid.replaceChildren(tile);
+      if (summary) summary.textContent = "Target ≤ 10.0% active";
+      return;
+    }
+    const targetPct = Number(ctrl?.target_activity ?? 0.1) * 100;
+    const globalPct = Number(ctrl?.global_rolling_activity ?? 0) * 100;
+    const budgetPct = Number(ctrl?.effective_budget ?? ctrl?.target_activity ?? 0.1) * 100;
+    if (summary) {
+      summary.textContent = "Global " + globalPct.toFixed(1) + "% · Budget " + budgetPct.toFixed(1) + "% (target ≤ " + targetPct.toFixed(1) + "%)";
+    }
+    const regionMap = ctrl?.region_rolling_activity || {};
+    const names = Array.isArray(regions?.region_ids) && regions.region_ids.length
+      ? regions.region_ids
+      : Object.keys(regionMap);
+    const tiles = [];
+    const meta = el("article", "system-tile");
+    meta.append(
+      el("div", "system-name", "144-neuron substrate"),
+      el("div", "system-state",
+        String(regions?.total_neurons ?? 144) + " neurons · "
+        + String(regions?.projection_count ?? 6) + " projections · expansions "
+        + String(ctrl?.expansions ?? 0))
+    );
+    tiles.push(meta);
+    names.forEach((regionId) => {
+      const rate = Number(regionMap[regionId] ?? 0);
+      const tile = el("article", "system-tile");
+      const track = el("div", "bar-track");
+      const fill = el("div", "bar-fill");
+      fill.style.width = Math.max(0, Math.min(100, rate * 100)) + "%";
+      track.append(fill);
+      tile.append(
+        el("div", "system-name", "region · " + String(regionId).replaceAll("_", " ")),
+        track,
+        el("div", "system-state", (rate * 100).toFixed(1) + "% rolling")
+      );
+      tiles.push(tile);
+    });
+    const motor = organism?.multi_region_motor_decode;
+    if (motor && typeof motor === "object") {
+      const mTile = el("article", "system-tile");
+      mTile.append(
+        el("div", "system-name", "motor spike decoder"),
+        el("div", "system-state",
+          "action " + String(motor.action ?? 0)
+          + " · L:" + String(motor.left_spikes ?? 0)
+          + " R:" + String(motor.right_spikes ?? 0)
+          + " · conf " + Number(motor.confidence ?? 0).toFixed(2))
+      );
+      tiles.push(mTile);
+    }
+    grid.replaceChildren(...tiles);
   }
 
   const isVisible = () => Boolean(root && root.getClientRects().length > 0 && !document.hidden);

@@ -440,6 +440,23 @@
       ["storage mode", runtime.storage_mode || "unknown"],
       ["restart retention", runtime.personal_experience_persists_restart === false ? "volatile · resets on restart" : "status unavailable"]
     ].forEach(([name, state]) => appendTile(systems, name, pretty(state)));
+    const lmGrid = byId("learning-memory-grid");
+    const lmTag = byId("learning-memory-persistence-tag");
+    const lm = payload.learning_monitor || {};
+    if (lmGrid) {
+      lmGrid.replaceChildren();
+      [
+        ["episodic memories", Number(lm.episodic_count ?? 0).toLocaleString()],
+        ["working memory", Number(lm.working_memory_count ?? 0).toLocaleString()],
+        ["associative links", Number(lm.associative_links ?? 0).toLocaleString()],
+        ["adaptive updates", Number(lm.adaptive_updates ?? 0).toLocaleString()],
+        ["distillable patterns", Number(lm.distillable_patterns ?? 0).toLocaleString()],
+        ["learning proposals", Number(lm.proposal_count ?? 0).toLocaleString()]
+      ].forEach(([name, val]) => appendTile(lmGrid, name, val));
+    }
+    if (lmTag) {
+      lmTag.textContent = String(lm.persistence_mode || runtime.storage_mode || "RAM-ONLY DEFAULT").toUpperCase();
+    }
     byId("last-updated").textContent = "UPDATED " + new Date(payload.observed_at || Date.now()).toLocaleString();
     setConnection("connected", " CONNECTED");
     window.dispatchEvent(new CustomEvent("organism:overview", {detail: payload}));

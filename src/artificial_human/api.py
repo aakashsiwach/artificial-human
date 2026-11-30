@@ -8,6 +8,7 @@ import difflib
 import hashlib
 import hmac
 import json
+import logging
 import math
 import os
 import re
@@ -261,6 +262,37 @@ class NumericPerceptRequest(BaseModel):
         return value
 
 
+logger = logging.getLogger("artificial_human.api")
+
+
+class SpeechTranscriptRequest(BaseModel):
+    """Local on-device speech transcript plus optional numeric acoustic stats."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    transcript: str = Field(min_length=1, max_length=2_000)
+    acoustic_features: list[float] = Field(default_factory=lambda: [0.25, 0.5, 0.25], min_length=1, max_length=16)
+    confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+    consent_id: str = Field(min_length=1, max_length=200)
+    source: str = Field(default="local_speech_recognizer", min_length=1, max_length=200)
+
+    @field_validator("acoustic_features")
+    @classmethod
+    def _validate_acoustic_features(cls, value: list[float]) -> list[float]:
+        for item in value:
+            if isinstance(item, bool) or not math.isfinite(item) or not 0.0 <= item <= 1.0:
+                raise ValueError("acoustic_features must contain finite floats in [0.0, 1.0]")
+        return value
+
+    @field_validator("transcript", "source")
+    @classmethod
+    def _reject_raw_audio_uri(cls, value: str) -> str:
+        lowered = value.strip().casefold()
+        if lowered.startswith(("data:", "blob:")) or "base64" in lowered:
+            raise ValueError("raw audio URIs or base64 payloads are forbidden")
+        return value
+
+
 class RuntimeEventRequest(BaseModel):
     modality: Literal["vision", "audition", "touch", "proprioception", "interoception"]
     values: list[float] = Field(min_length=1, max_length=64)
@@ -511,6 +543,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "POST" and request.url.path == "/identity/constitution/propose-pr")
             or (request.method == "GET" and request.url.path == "/perception/status")
             or (request.method == "POST" and request.url.path == "/perception/features")
+            or (request.method == "POST" and request.url.path == "/perception/transcript")
+            or (request.method == "POST" and request.url.path == "/runtime/recover")
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
             or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
             or (
@@ -545,6 +579,18 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
 
     def get_organism() -> ArtificialOrganism:
         return app.state.organism
+
+    @app.exception_handler(Exception)
+    async def safe_unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled error during %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal service error."},
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.get("/", include_in_schema=False)
     def root() -> dict[str, Any]:
@@ -1245,11 +1291,28 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         }
 
     @app.get("/health")
-    def health() -> dict[str, str]:
+    def health() -> dict[str, Any]:
         # Render sets RENDER_GIT_COMMIT; the deploy pipeline compares it with the CI commit.
         commit = os.getenv("RENDER_GIT_COMMIT", "").strip()
-        return {"status": "ok", "service": "artificial-human",
-                "commit": commit if re.fullmatch(r"[0-9a-f]{40}", commit) else "unknown"}
+        snap = runtime_organism.runtime.snapshot()
+        runtime_ok = snap.state.value in {"running", "stopped", "paused"} and snap.health.value != "failed"
+        account_ok = True
+        if account_store is not None:
+            try:
+                account_store.is_registered("__healthcheck_probe__")
+            except Exception:
+                account_ok = False
+        overall = "ok" if (runtime_ok and account_ok) else "degraded"
+        return {
+            "status": overall,
+            "service": "artificial-human",
+            "commit": commit if re.fullmatch(r"[0-9a-f]{40}", commit) else "unknown",
+            "checks": {
+                "runtime": snap.health.value,
+                "runtime_state": snap.state.value,
+                "account_store": "ok" if account_ok else "error",
+            },
+        }
 
     @app.get("/status")
     def status() -> dict[str, Any]:
@@ -1292,6 +1355,24 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         runtime_organism.runtime.resume()
         return runtime_organism.runtime.snapshot().as_dict()
 
+    @app.post("/runtime/recover")
+    async def recover_runtime() -> dict[str, Any]:
+        """Recover runtime queue/state cleanly without clearing persisted consent/accounts."""
+        snap = runtime_organism.runtime.snapshot()
+        if snap.state.value == "paused":
+            runtime_organism.runtime.resume()
+            snap = runtime_organism.runtime.snapshot()
+        if snap.state.value == "stopped":
+            await runtime_organism.runtime.start()
+        runtime_organism.organism_loop.resume()
+        snap = runtime_organism.runtime.snapshot()
+        return {
+            "recovered": True,
+            "state": snap.state.value,
+            "health": snap.health.value,
+            "pending_events": snap.pending_events,
+        }
+
     @app.post("/runtime/development")
     def advance_runtime_development(request: DevelopmentalTimeRequest) -> dict[str, object]:
         try:
@@ -1307,10 +1388,31 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         organism_ref = get_organism()
         organism_status = organism_ref.status()
         organism_status.pop("owner_id", None)
+        loop_snap = organism_status.get("continuous_runtime", {}).get("organism", {})
+        ae_snap = organism_ref.adaptive_evolution.snapshot()
+        raw_updates = ae_snap.get("update_count", ae_snap.get("updates", 0))
+        adaptive_updates = (
+            raw_updates
+            if isinstance(raw_updates, int) and not isinstance(raw_updates, bool)
+            else 0
+        )
         return {
             "observed_at": datetime.now().astimezone().isoformat(),
             "organism": organism_status,
             "cognitive_systems": organism_ref.cognitive_brain.architecture.status(),
+            "learning_monitor": {
+                "episodic_count": int(loop_snap.get("episodes", 0) or 0),
+                "working_memory_count": int(
+                    (loop_snap.get("working_memory") or {}).get("item_count", 0) or 0
+                ),
+                "associative_links": int(
+                    (organism_status.get("associative_memory") or {}).get("association_count", 0) or 0
+                ),
+                "adaptive_updates": adaptive_updates,
+                "distillable_patterns": len(organism_ref.adaptive_evolution.distillable_patterns()),
+                "proposal_count": len(organism_ref.learning_proposals.list_entries()),
+                "persistence_mode": organism_ref.persistence_status().get("mode", "volatile"),
+            },
         }
 
     @app.get("/monitor/neural")
@@ -1321,12 +1423,18 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         neural = organism.get("neural", {})
         working = organism.get("working_memory", {})
         action = organism.get("action_selection", {})
+        multi_region = organism.get("multi_region", {})
+        activity_ctrl = organism.get("activity_controller", {})
         if not isinstance(neural, dict):
             neural = {}
         if not isinstance(working, dict):
             working = {}
         if not isinstance(action, dict):
             action = {}
+        if not isinstance(multi_region, dict):
+            multi_region = {}
+        if not isinstance(activity_ctrl, dict):
+            activity_ctrl = {}
 
         def count(value: object) -> int:
             return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
@@ -1340,6 +1448,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                     "tick_count": snapshot.tick_count,
                     "organism": {
                         "neural": neural,
+                        "multi_region": multi_region,
+                        "activity_controller": activity_ctrl,
                         "observability": {
                             "episodic_memory_count": count(organism.get("episodes", 0)),
                             "working_memory_items": count(working.get("item_count", 0)),
@@ -2572,6 +2682,36 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "feature_count": len(payload.features),
             "mean_signal": mean_signal,
             "client_timestamp_ms": payload.timestamp_ms,
+            "pending_sensory_events": organism_ref.runtime.snapshot().pending_events,
+        }
+
+    @app.post("/perception/transcript", status_code=201)
+    def submit_speech_transcript(payload: SpeechTranscriptRequest) -> dict[str, Any]:
+        """Ingest local speech-recognizer transcript + numeric acoustic prosody stats."""
+        organism_ref = get_organism()
+        try:
+            organism_ref.memory._consent(
+                organism_ref.owner_id, payload.consent_id, "sensory_perception"
+            )
+        except ConsentRequiredError as error:
+            raise HTTPException(status_code=403, detail=str(error)) from error
+        event = SensoryEvent(
+            modality=Modality.AUDITION,
+            values=tuple(float(v) for v in payload.acoustic_features),
+            timestamp=organism_ref.organism_loop.tick_index,
+            confidence=payload.confidence,
+        )
+        accepted = organism_ref.runtime.submit_event(event)
+        percept = organism_ref.senses.capture(
+            source=f"speech:{payload.source}",
+            subject="speech_transcript",
+            value=payload.transcript,
+        )
+        return {
+            "accepted": accepted,
+            "raw_audio_accepted": False,
+            "transcript_length": len(payload.transcript),
+            "perceived_source": percept.source,
             "pending_sensory_events": organism_ref.runtime.snapshot().pending_events,
         }
 

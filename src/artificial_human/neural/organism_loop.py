@@ -43,6 +43,7 @@ from artificial_human.neural.integration import MultisensoryIntegrator, SensoryE
 from artificial_human.neural.sensory import SensoryModality
 from artificial_human.neural.thalamocortical import ThalamocorticalCircuit
 from artificial_human.neural.activity_controller import ActivityBudgetController
+from artificial_human.neural.motor_decoder import MotorSpikeDecoder
 from artificial_human.neural.regions import (
     MultiRegionSubstrate,
     default_sensorimotor_projections,
@@ -359,6 +360,7 @@ class OrganismLoop:
         )
     )
     activity_controller: ActivityBudgetController = field(default_factory=ActivityBudgetController)
+    motor_decoder: MotorSpikeDecoder = field(default_factory=MotorSpikeDecoder)
     tick_index: int = 0
     episode_count: int = 0
     paused: bool = False
@@ -725,6 +727,9 @@ class OrganismLoop:
             controller=self.activity_controller,
             task_demand=min(1.0, abs(error)),
         )
+        motor_decode = self.motor_decoder.decode(
+            multi_region_outcome["spiked_indices"].get("primary_motor", ())
+        )
         result: dict[str, object] = {
             "tick": self.tick_index,
             "modality": event.modality.value,
@@ -806,6 +811,7 @@ class OrganismLoop:
             "multi_region": {
                 k: v for k, v in multi_region_outcome.items() if k != "spiked_indices"
             },
+            "multi_region_motor_decode": motor_decode.as_dict(),
             "activity_controller": self.activity_controller.snapshot(),
         }
         observed_spikes = neural_outcome.get("spikes", ())

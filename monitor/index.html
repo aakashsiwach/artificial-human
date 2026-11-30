@@ -187,6 +187,22 @@
             </div>
           </details>
 
+          <details id="region-activity-panel" class="taxonomy-panel" open aria-labelledby="region-activity-title">
+            <summary class="taxonomy-summary">
+              <div class="taxonomy-heading">
+                <div>
+                  <p class="eyebrow">144-NEURON SUBSTRATE · MEASURABLE ACTIVITY BUDGET</p>
+                  <h2 id="region-activity-title">Multi-region activity &amp; 10% controller</h2>
+                  <p>Region-wise rolling firing rate across sensory, associative, premotor and primary motor circuits with adaptive recruitment.</p>
+                </div>
+                <span id="activity-budget-summary" class="taxonomy-total">Target ≤ 10.0% active</span>
+              </div>
+            </summary>
+            <div id="region-bars-grid" class="systems-grid" aria-live="polite">
+              <article class="system-tile"><div class="system-name">Multi-region telemetry</div><div class="system-state">Waiting for live snapshot</div></article>
+            </div>
+          </details>
+
           <details class="taxonomy-panel" aria-labelledby="taxonomy-title">
             <summary class="taxonomy-summary">
               <div class="taxonomy-heading">
@@ -227,6 +243,18 @@
         <section class="module-group"><div class="module-group-heading"><div><p class="eyebrow">IMPLEMENTED IN THE ACTIVE LOOP</p><h2>Running mechanisms</h2></div><span class="module-state-label active-label">RUNNING CODE PATHS</span></div><div id="active-module-grid" class="module-grid"></div></section>
         <div class="section-heading"><div><p class="eyebrow">COGNITIVE ARCHITECTURE</p><h2>Live subsystem state</h2></div><p id="last-updated" class="muted">Waiting for first snapshot</p></div>
         <section class="panel"><div id="systems-grid" class="systems-grid"></div></section>
+        <section id="learning-memory-panel" class="panel" aria-labelledby="learning-memory-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">CONSOLIDATION · DURABILITY · PROPOSALS</p>
+              <h2 id="learning-memory-title">Learning &amp; memory monitor</h2>
+            </div>
+            <span id="learning-memory-persistence-tag" class="trace-state">RAM-ONLY DEFAULT</span>
+          </div>
+          <div id="learning-memory-grid" class="systems-grid" aria-live="polite">
+            <article class="system-tile"><div class="system-name">Learning &amp; memory</div><div class="system-state">Waiting for live snapshot</div></article>
+          </div>
+        </section>
         <section class="module-group" aria-labelledby="research-pillars-title">
           <div class="module-group-heading"><div><p class="eyebrow">GOOGLE RESEARCH &amp; COGNITIVE EXTENSIONS</p><h2 id="research-pillars-title">Research architecture &amp; contracts</h2></div><span class="module-state-label">TEST-VERIFIED MODULES</span></div>
           <div id="research-pillars-grid" class="module-grid">
