@@ -182,6 +182,115 @@ def inspect_live_repository(
     }
 
 
+def build_account_chat_context(
+    *,
+    actor: str,
+    owner_actor: bool,
+    account_store_active: bool,
+    active_consent_count: int,
+    personal_memory_count: int,
+    encrypted_at_rest: bool,
+    passkey_available: bool = True,
+) -> dict[str, Any]:
+    """Return bounded, non-secret account capability status for chat reasoning."""
+    return {
+        "authenticated_username": actor,
+        "is_owner": owner_actor,
+        "account_service_active": account_store_active,
+        "passkey_webauthn_available": passkey_available,
+        "active_personal_memory_consents": active_consent_count,
+        "personal_memories_stored": personal_memory_count,
+        "encrypted_at_rest": encrypted_at_rest,
+        "never_accept_or_store_passwords_in_chat": True,
+        "available_operations": [
+            "Register user via POST /accounts/register",
+            "Authenticate user via POST /accounts/login or POST /auth/passkey/options",
+            "Retrieve authenticated user profile & memory summary",
+            "Retrieve authorized personal memories via /memory/personal",
+            "Update non-secret personal preferences when consented",
+        ],
+    }
+
+
+def build_capability_registry(
+    *,
+    actor: str,
+    owner_actor: bool,
+    account_store_active: bool,
+    active_consent_count: int,
+    personal_memory_count: int,
+    persistence_report: dict[str, Any],
+    provider_count: int,
+    github_connected: bool,
+    authorized_repos: list[str] | tuple[str, ...],
+    neural_concepts_count: int,
+) -> dict[str, Any]:
+    """Return the unified 6-subsystem self-awareness & operational capability registry."""
+    manifest = capability_manifest(github_connected=github_connected, owner_actor=owner_actor)
+    return {
+        "schema_version": "1.0.0",
+        "biological_claim": False,
+        "account_context": build_account_chat_context(
+            actor=actor,
+            owner_actor=owner_actor,
+            account_store_active=account_store_active,
+            active_consent_count=active_consent_count,
+            personal_memory_count=personal_memory_count,
+            encrypted_at_rest=bool(persistence_report.get("encrypted_at_rest", False)),
+        ),
+        "subsystems": {
+            "account_management": {
+                **manifest["account_management"],
+                "active_store": account_store_active,
+                "execution": "AccountStore",
+                "operations": [
+                    "Register user",
+                    "Authenticate user",
+                    "Retrieve user profile",
+                    "Retrieve authorized personal memories",
+                    "Update user preferences",
+                ],
+            },
+            "personal_memory": {
+                **manifest["personal_memory"],
+                "active_consents": active_consent_count,
+                "stored_records": personal_memory_count,
+                "persistence": persistence_report,
+            },
+            "neural_learning": {
+                **manifest["neural_knowledge"],
+                "core_concepts_loaded": neural_concepts_count,
+                "source_files": [
+                    "src/artificial_human/neural/knowledge/engine.py",
+                    "src/artificial_human/neural/knowledge/catalog.py",
+                    "src/artificial_human/learning/system.py",
+                ],
+            },
+            "github": {
+                **manifest["github_integration"],
+                "authorized_repos": list(authorized_repos),
+            },
+            "self_development": {
+                "can_inspect_repository": manifest["can_inspect_repository"],
+                "can_analyze_ast_and_impact": manifest["can_analyze_ast_and_impact"],
+                "can_prepare_isolated_patch": manifest["can_prepare_isolated_patch"],
+                "can_run_validation_checks": manifest["can_run_validation_checks"],
+                "can_prepare_draft_pr": manifest["can_prepare_draft_pr"],
+                "requires_owner_approval_to_merge": manifest["requires_owner_approval_to_merge"],
+                "can_push_directly_to_main": manifest["can_push_directly_to_main"],
+                "can_auto_merge_pr": manifest["can_auto_merge_pr"],
+            },
+            "conversation": {
+                "context_budgeted": True,
+                "provider_count": provider_count,
+                "supports_429_and_413_fallback": True,
+                "scrubs_secrets_before_memory": True,
+            },
+        },
+        "capability_manifest": manifest,
+    }
+
+
 def _basic_workspace_syntax_check(ws_root: Path) -> tuple[bool, str]:
     import ast as _ast
 

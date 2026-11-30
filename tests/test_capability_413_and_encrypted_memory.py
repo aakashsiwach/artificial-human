@@ -314,3 +314,27 @@ def test_api_recovers_from_http_413_via_compact_retry_and_fallback(monkeypatch, 
     # Bob has only an Always413 provider -> endpoint returns clear HTTP 413 (not misleading 502).
     resp3 = bob.post("/brain/respond", headers=headers, json={"message": "Hello Sky"})
     assert resp3.status_code == 413
+
+    # Unified /capabilities registry exposes all 6 subsystems and live account execution context.
+    caps_res = alice.get("/capabilities", headers=headers)
+    assert caps_res.status_code == 200
+    caps = caps_res.json()
+    assert set(caps["subsystems"]) == {
+        "account_management",
+        "personal_memory",
+        "neural_learning",
+        "github",
+        "self_development",
+        "conversation",
+    }
+    assert caps["account_context"]["authenticated_username"] == "alice_413"
+    assert caps["account_context"]["account_service_active"] is True
+    assert caps["account_context"]["never_accept_or_store_passwords_in_chat"] is True
+
+    # Large-input handling: an 18,000-character message is compacted safely instead of failing 413.
+    large_msg = "Explain this codebase module: " + ("def helper(): pass\n" * 900)
+    assert 15_000 < len(large_msg) <= 20_000
+    large_res = alice.post("/brain/respond", headers=headers, json={"message": large_msg})
+    assert large_res.status_code == 200
+    assert estimate_tokens("".join(m.content for m in adapters["key-413-ok"].last_messages)) <= 6900
+    assert "account_profile" in adapters["key-413-ok"].last_messages[1].content

@@ -51,6 +51,8 @@ from artificial_human.brain.providers.base import (
 )
 from artificial_human.brain.service import BrainMode
 from artificial_human.autonomy.repo_awareness import (
+    build_account_chat_context,
+    build_capability_registry,
     inspect_live_repository,
     prepare_controlled_self_development,
 )
@@ -752,6 +754,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 request.url.path in {
                     "/brain/respond",
                     "/brain/status",
+                    "/capabilities",
                     "/settings/provider",
                     "/settings/providers",
                     "/settings/providers/catalog",
@@ -792,6 +795,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or request.url.path.startswith("/integrations/")
             or request.url.path.startswith("/workspace/repositories/")
             or (request.method == "GET" and request.url.path == "/brain/status")
+            or (request.method == "GET" and request.url.path == "/capabilities")
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method == "GET" and request.url.path == "/development/learning")
             or (request.method == "POST" and request.url.path.startswith("/development/proposals/"))
@@ -2029,6 +2033,17 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         )
         turn_count = (len(session_turns) // 2) if isinstance(session_turns, list) else 0
         neural_hits = organism_ref.neural_knowledge.recall(payload.message, top_k=4)
+        pm_persistence = organism_ref.personal_memory_persistence_status()
+        active_consents = organism_ref.personal_memory.list_consents(actor, active_only=True)
+        total_pm_records = len(organism_ref.personal_memory.inspect_memories(actor, limit=500))
+        account_profile = build_account_chat_context(
+            actor=actor,
+            owner_actor=is_owner,
+            account_store_active=account_store is not None,
+            active_consent_count=len(active_consents),
+            personal_memory_count=total_pm_records,
+            encrypted_at_rest=bool(pm_persistence.get("encrypted_at_rest", False)),
+        )
         repo_awareness_chat = {
             "repository": repo_report["repository"],
             "existing_files": repo_report["existing_files"],
@@ -2048,6 +2063,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "constitutional_creator": FOUNDER_NAME if is_owner else None,
             "creator_identity": organism_ref.creator_identity.as_dict(),
             "sky_identity": dict(ENTITY_SELF_MODEL),
+            "account_profile": account_profile,
             "conversation_turn_count": turn_count,
             "identity_enrollments": identity_enrollments[:3],
             "recent_camera_perception": getattr(organism_ref, "last_vision_state", None),
@@ -3505,6 +3521,32 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "approval_reference": approval.approval_reference,
             "scope": approval.scope,
         }
+
+    @app.get("/capabilities")
+    def runtime_capabilities(request: Request) -> dict[str, Any]:
+        """Return Sky's live 6-subsystem self-awareness & operational capability registry."""
+        actor, is_owner = _provider_actor(request)
+        organism_ref = get_organism()
+        candidates = _resolve_actor_provider_candidates(request, None)
+        gh_rec = _actor_github_record(actor)
+        github_connected = bool(gh_rec)
+        authorized_repos = list(gh_rec.get("allowed_repos") or []) if gh_rec else []
+        pm_persistence = organism_ref.personal_memory_persistence_status()
+        active_consents = organism_ref.personal_memory.list_consents(actor, active_only=True)
+        total_pm_records = len(organism_ref.personal_memory.inspect_memories(actor, limit=500))
+        nk_status = organism_ref.neural_knowledge.status()
+        return build_capability_registry(
+            actor=actor,
+            owner_actor=is_owner,
+            account_store_active=account_store is not None,
+            active_consent_count=len(active_consents),
+            personal_memory_count=total_pm_records,
+            persistence_report=pm_persistence,
+            provider_count=len(candidates),
+            github_connected=github_connected,
+            authorized_repos=authorized_repos,
+            neural_concepts_count=int(nk_status.get("concepts_total", 0)),
+        )
 
     @app.get("/autonomy/status")
     def autonomy_status() -> dict[str, Any]:
