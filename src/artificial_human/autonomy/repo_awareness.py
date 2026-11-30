@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import hashlib
+import os
 from pathlib import Path
 from typing import Any
 
@@ -21,8 +22,36 @@ from artificial_human.development.self_development import (
     SafeSelfDevelopment,
 )
 
+_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_REPOSITORY_SLUG = "aakashsiwach/artificial-human"
+
+
+def resolve_repo_root(repo_root: Path | None = None) -> tuple[Path | None, str]:
+    """Locate the real repository checkout cleanly (works in both editable and pip-installed runtimes)."""
+    if repo_root is not None:
+        candidate = Path(repo_root).resolve()
+        if candidate.is_dir():
+            return candidate, "explicit_repo_root"
+        return None, "missing_explicit_repo_root"
+
+    candidates: list[Path] = []
+    env_root = os.getenv("ARTIFICIAL_HUMAN_REPO_ROOT", "").strip()
+    if env_root:
+        candidates.append(Path(env_root).resolve())
+    candidates.append(DEFAULT_REPO_ROOT.resolve())
+    cwd = Path.cwd().resolve()
+    candidates.append(cwd)
+    candidates.extend(list(cwd.parents)[:3])
+
+    seen: set[Path] = set()
+    for cand in candidates:
+        if cand in seen:
+            continue
+        seen.add(cand)
+        if (cand / "pyproject.toml").is_file() and (cand / "src" / "artificial_human").is_dir():
+            return cand, "verified_local_checkout"
+    return None, "packaged_runtime_without_checkout"
 
 
 def capability_manifest(*, github_connected: bool = False, owner_actor: bool = False) -> dict[str, Any]:
@@ -77,44 +106,48 @@ def inspect_live_repository(
     index_python_if_empty: bool = False,
 ) -> dict[str, Any]:
     """Inspect real repository files, package layout, and verified runtime gaps."""
-    root = Path(repo_root or DEFAULT_REPO_ROOT).resolve()
-    checks = {
-        "README.md": (root / "README.md").is_file(),
-        "CONTRIBUTING.md": (root / "CONTRIBUTING.md").is_file(),
-        "CODE_OF_CONDUCT.md": (root / "CODE_OF_CONDUCT.md").is_file(),
-        "LICENSE": (root / "LICENSE").is_file(),
-        "pyproject.toml": (root / "pyproject.toml").is_file(),
-        "render.yaml": (root / "render.yaml").is_file(),
-        "vercel.json": (root / "vercel.json").is_file(),
-        ".github/workflows": (root / ".github" / "workflows").is_dir(),
-        ".github/ISSUE_TEMPLATE": (root / ".github" / "ISSUE_TEMPLATE").exists(),
-        ".github/pull_request_template.md": (root / ".github" / "pull_request_template.md").is_file(),
-    }
+    root, inspection_mode = resolve_repo_root(repo_root)
+    checks: dict[str, bool] = {}
     workflow_files: list[str] = []
-    wf_dir = root / ".github" / "workflows"
-    if wf_dir.is_dir():
-        workflow_files = sorted(p.name for p in wf_dir.iterdir() if p.is_file())
+    test_file_count = 0
+    if root is not None:
+        checks = {
+            "README.md": (root / "README.md").is_file(),
+            "CONTRIBUTING.md": (root / "CONTRIBUTING.md").is_file(),
+            "CODE_OF_CONDUCT.md": (root / "CODE_OF_CONDUCT.md").is_file(),
+            "LICENSE": (root / "LICENSE").is_file(),
+            "pyproject.toml": (root / "pyproject.toml").is_file(),
+            "render.yaml": (root / "render.yaml").is_file(),
+            "vercel.json": (root / "vercel.json").is_file(),
+            ".github/workflows": (root / ".github" / "workflows").is_dir(),
+            ".github/ISSUE_TEMPLATE": (root / ".github" / "ISSUE_TEMPLATE").exists(),
+            ".github/pull_request_template.md": (root / ".github" / "pull_request_template.md").is_file(),
+        }
+        wf_dir = root / ".github" / "workflows"
+        if wf_dir.is_dir():
+            workflow_files = sorted(p.name for p in wf_dir.iterdir() if p.is_file())
+        tests_dir = root / "tests"
+        test_file_count = (
+            sum(1 for p in tests_dir.glob("test_*.py")) if tests_dir.is_dir() else 0
+        )
 
-    src_pkg = root / "src" / "artificial_human"
+    pkg_dir = (root / "src" / "artificial_human") if root is not None and (root / "src" / "artificial_human").is_dir() else _PACKAGE_ROOT
     packages = (
-        sorted(p.name for p in src_pkg.iterdir() if p.is_dir() and not p.name.startswith("__"))
-        if src_pkg.is_dir()
+        sorted(p.name for p in pkg_dir.iterdir() if p.is_dir() and not p.name.startswith("__"))
+        if pkg_dir.is_dir()
         else []
     )
     core_modules = (
-        sorted(p.name for p in src_pkg.glob("*.py") if not p.name.startswith("__"))
-        if src_pkg.is_dir()
+        sorted(p.name for p in pkg_dir.glob("*.py") if not p.name.startswith("__"))
+        if pkg_dir.is_dir()
         else []
     )
-    tests_dir = root / "tests"
-    test_file_count = (
-        sum(1 for p in tests_dir.glob("test_*.py")) if tests_dir.is_dir() else 0
-    )
 
-    if index_python_if_empty and autonomy is not None and not autonomy.index.files and src_pkg.is_dir():
+    if index_python_if_empty and autonomy is not None and not autonomy.index.files and pkg_dir.is_dir():
         file_map: dict[str, str] = {}
-        for py_path in sorted(src_pkg.rglob("*.py"))[:80]:
-            rel = py_path.relative_to(root).as_posix()
+        rel_base = root if root is not None else pkg_dir.parent
+        for py_path in sorted(pkg_dir.rglob("*.py"))[:80]:
+            rel = py_path.relative_to(rel_base).as_posix()
             try:
                 file_map[rel] = py_path.read_text(encoding="utf-8")
             except OSError:
@@ -123,24 +156,25 @@ def inspect_live_repository(
             autonomy.index.index_files(file_map)
 
     verified_gaps: list[dict[str, str]] = []
-    if not checks["CODE_OF_CONDUCT.md"]:
-        verified_gaps.append({
-            "id": "missing-code-of-conduct",
-            "area": "community_docs",
-            "detail": "CODE_OF_CONDUCT.md is not present at the repository root.",
-        })
-    if not checks[".github/ISSUE_TEMPLATE"]:
-        verified_gaps.append({
-            "id": "missing-issue-templates",
-            "area": "github_templates",
-            "detail": ".github/ISSUE_TEMPLATE is not present.",
-        })
-    if not checks[".github/pull_request_template.md"]:
-        verified_gaps.append({
-            "id": "missing-pr-template",
-            "area": "github_templates",
-            "detail": ".github/pull_request_template.md is not present.",
-        })
+    if checks:
+        if not checks["CODE_OF_CONDUCT.md"]:
+            verified_gaps.append({
+                "id": "missing-code-of-conduct",
+                "area": "community_docs",
+                "detail": "CODE_OF_CONDUCT.md is not present at the repository root.",
+            })
+        if not checks[".github/ISSUE_TEMPLATE"]:
+            verified_gaps.append({
+                "id": "missing-issue-templates",
+                "area": "github_templates",
+                "detail": ".github/ISSUE_TEMPLATE is not present.",
+            })
+        if not checks[".github/pull_request_template.md"]:
+            verified_gaps.append({
+                "id": "missing-pr-template",
+                "area": "github_templates",
+                "detail": ".github/pull_request_template.md is not present.",
+            })
     if provider_count < 2:
         verified_gaps.append({
             "id": "single-or-zero-providers",
@@ -165,7 +199,8 @@ def inspect_live_repository(
     arch_map = autonomy.index.architecture_map() if autonomy is not None else {}
     return {
         "repository": DEFAULT_REPOSITORY_SLUG,
-        "verified_on_disk": root.is_dir(),
+        "inspection_mode": inspection_mode,
+        "verified_on_disk": bool(root is not None and root.is_dir()),
         "existing_files": {k: v for k, v in checks.items() if v},
         "missing_files": [k for k, v in checks.items() if not v],
         "workflow_files": workflow_files,

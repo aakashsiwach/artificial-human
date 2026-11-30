@@ -237,6 +237,8 @@ def run_java_learning_experiment(
         unapproved_blocked = True
 
     scorecard = {
+        "persisted_to_disk": bool(checkpoint_dir is not None),
+        "self_development_uses_synthetic_fixture": True,
         "neural": {
             "synaptic_adaptation_shift": neural_adapt["max_weight_shift"],
             "stability_ok": neural_adapt["stability_ok"],

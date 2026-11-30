@@ -65,6 +65,9 @@ class ArtificialOrganism:
         embedding_provider: EmbeddingProvider | Literal["env"] | None = None,
         search_config: SearchConfig | None = None,
         personal_memory_path: str | Path | None = None,
+        neural_knowledge_path: str | Path | None = None,
+        semantic_graph_path: str | Path | None = None,
+        learning_events_path: str | Path | None = None,
     ) -> None:
         self.owner_id: str = (
             owner_id or os.getenv("ARTIFICIAL_HUMAN_OWNER_ID") or "local-owner"
@@ -81,7 +84,10 @@ class ArtificialOrganism:
         self.identity_repository: IdentityRepository | None = None
         self.identity = core_identity_profile(self.owner_id)
         self.creator_identity = core_creator_record()
-        self.neural_knowledge = CoreNeuralKnowledgeNetwork()
+        resolved_nk_path = neural_knowledge_path or (
+            os.getenv("ARTIFICIAL_HUMAN_NEURAL_KNOWLEDGE_CHECKPOINT_PATH", "").strip() or None
+        )
+        self.neural_knowledge = CoreNeuralKnowledgeNetwork(checkpoint_path=resolved_nk_path)
         self.memory: MemoryStore
         if backend == "sqlite":
             configured_path = database_path or os.getenv(
@@ -149,8 +155,12 @@ class ArtificialOrganism:
         self.circulation = WorkScheduler()
         self.metabolism = ResourceGovernor()
         self.nervous_system = EventBus()
-        events_db = os.getenv("ARTIFICIAL_HUMAN_LEARNING_EVENTS_DB_PATH", "").strip() or None
-        semantic_db = os.getenv("ARTIFICIAL_HUMAN_SEMANTIC_GRAPH_DB_PATH", "").strip() or None
+        events_db = learning_events_path or (
+            os.getenv("ARTIFICIAL_HUMAN_LEARNING_EVENTS_DB_PATH", "").strip() or None
+        )
+        semantic_db = semantic_graph_path or (
+            os.getenv("ARTIFICIAL_HUMAN_SEMANTIC_GRAPH_DB_PATH", "").strip() or None
+        )
         resolved_personal_db = personal_memory_path or (
             os.getenv("ARTIFICIAL_HUMAN_PERSONAL_MEMORY_DB_PATH", "").strip() or None
         )

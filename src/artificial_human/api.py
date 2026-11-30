@@ -72,6 +72,10 @@ from artificial_human.memory.personal_identity import (
     PersonalMemoryCategory,
     redact_sensitive_secrets,
 )
+from artificial_human.learning.study_pipeline import (
+    detect_study_intent,
+    ingest_study_material,
+)
 from artificial_human.neural.knowledge import NeuralDomainGroup
 from artificial_human.development.learning_pr import GitHubPullRequestPublisher
 from artificial_human.development.measured_improvement import build_noise_floor_proposal
@@ -588,6 +592,17 @@ class NeuralKnowledgeLearnRequest(BaseModel):
     related_ids: list[str] = Field(default_factory=list, max_length=12)
     tags: list[str] = Field(default_factory=list, max_length=10)
     source: str = Field(default="experience_learning", min_length=1, max_length=120)
+
+
+class NeuralKnowledgeStudyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    material: str = Field(min_length=1, max_length=20_000)
+    source: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class NeuralKnowledgeRestoreRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    checkpoint: dict[str, Any]
 
 
 class LearningProposalRequest(BaseModel):
@@ -2032,6 +2047,16 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             else []
         )
         turn_count = (len(session_turns) // 2) if isinstance(session_turns, list) else 0
+        study_outcome_dict: dict[str, Any] | None = None
+        study_intent = detect_study_intent(payload.message)
+        if study_intent.has_study_intent:
+            study_outcome = ingest_study_material(
+                organism_ref,
+                message=payload.message,
+                actor=actor,
+                is_owner=is_owner,
+            )
+            study_outcome_dict = study_outcome.as_dict()
         neural_hits = organism_ref.neural_knowledge.recall(payload.message, top_k=4)
         pm_persistence = organism_ref.personal_memory_persistence_status()
         active_consents = organism_ref.personal_memory.list_consents(actor, active_only=True)
@@ -2074,6 +2099,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "personal_memories": personal_dicts[:4],
             "personal_memory_citations": personal_citations[:4],
             "neural_knowledge_recall": [h.as_dict() for h in neural_hits[:3]],
+            "study_ingestion": study_outcome_dict,
             "authorized_github_login": authorized_gh_login,
             "authorized_github_repos": authorized_gh_repos,
             "repository_awareness": repo_awareness_chat,
@@ -2256,6 +2282,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "personal_memory_saved": len(saved_personal_turns),
             "personal_memory_citations": personal_citations,
             "neural_knowledge_hits": len(neural_hits),
+            "study_ingestion": study_outcome_dict,
             "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
             "perception_health": perception_summary["health"],
             "provider_used": provider_used,
@@ -4496,6 +4523,36 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         if not is_owner:
             raise HTTPException(status_code=403, detail="Exporting neural knowledge checkpoints is owner-only.")
         return get_organism().neural_knowledge.export_checkpoint()
+
+    @app.post("/neural/knowledge/study", status_code=201)
+    def study_neural_knowledge_material(
+        payload: NeuralKnowledgeStudyRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        actor, is_owner = _provider_actor(request)
+        if not is_owner:
+            raise HTTPException(status_code=403, detail="Studying core knowledge material requires owner authorization.")
+        outcome = ingest_study_material(
+            get_organism(),
+            message=payload.material,
+            actor=actor,
+            is_owner=is_owner,
+            source_override=payload.source,
+        )
+        if not outcome.has_material or not outcome.executed:
+            raise HTTPException(status_code=400, detail=outcome.error or "No study material extracted.")
+        return outcome.as_dict()
+
+    @app.post("/neural/knowledge/restore")
+    def restore_neural_knowledge_checkpoint(
+        payload: NeuralKnowledgeRestoreRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        _, is_owner = _provider_actor(request)
+        if not is_owner:
+            raise HTTPException(status_code=403, detail="Restoring neural knowledge checkpoints is owner-only.")
+        restored = get_organism().neural_knowledge.restore_checkpoint(payload.checkpoint)
+        return {"restored": True, **restored}
 
     return app
 

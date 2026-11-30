@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+import json
+from pathlib import Path
 import re
 from threading import RLock
 from typing import Any
@@ -96,12 +98,21 @@ class CoreNeuralKnowledgeNetwork:
         *,
         seed_concepts: tuple[SourceConcept, ...] = NEURAL_KNOWLEDGE_SEED,
         max_concepts: int = 512,
+        checkpoint_path: str | Path | None = None,
     ) -> None:
         self._lock = RLock()
         self._max_concepts = max(64, max_concepts)
+        self._checkpoint_path: Path | None = Path(checkpoint_path) if checkpoint_path else None
         self._units: dict[str, NeuralConceptUnit] = {}
         self._synapses: dict[tuple[str, str], SynapticLink] = {}
         self._load_seed(seed_concepts)
+        if self._checkpoint_path is not None and self._checkpoint_path.is_file():
+            try:
+                raw = json.loads(self._checkpoint_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    self.restore_checkpoint(raw, persist=False)
+            except (OSError, ValueError):
+                pass
 
     def _load_seed(self, seed_concepts: tuple[SourceConcept, ...]) -> None:
         with self._lock:
@@ -187,6 +198,7 @@ class CoreNeuralKnowledgeNetwork:
                 if rel_clean in self._units and rel_clean != cid:
                     self._add_bidirectional_synapse(cid, rel_clean, weight=0.50)
                     self.reinforce_association(cid, rel_clean, delta=0.05)
+            self._save_checkpoint_locked()
             return unit
 
     def reinforce_association(self, source_id: str, target_id: str, *, delta: float = 0.04) -> None:
@@ -303,7 +315,27 @@ class CoreNeuralKnowledgeNetwork:
                 ],
             }
 
-    def restore_checkpoint(self, checkpoint: dict[str, Any]) -> dict[str, int]:
+    def _save_checkpoint_locked(self) -> bool:
+        if self._checkpoint_path is None:
+            return False
+        self._checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = self.export_checkpoint()
+        tmp = self._checkpoint_path.with_suffix(self._checkpoint_path.suffix + ".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(self._checkpoint_path)
+        return True
+
+    def save_checkpoint(self) -> bool:
+        """Persist current neural units & synaptic weights when checkpoint_path is set."""
+        with self._lock:
+            return self._save_checkpoint_locked()
+
+    def restore_checkpoint(
+        self,
+        checkpoint: dict[str, Any],
+        *,
+        persist: bool = True,
+    ) -> dict[str, int]:
         """Restore learned neural knowledge units & synaptic weights from a checkpoint dict."""
         concepts = checkpoint.get("concepts") or []
         synapses = checkpoint.get("synapses") or []
@@ -340,6 +372,8 @@ class CoreNeuralKnowledgeNetwork:
                         co_activations=int(syn.get("co_activations") or 0),
                     )
                     restored_synapses += 1
+            if persist:
+                self._save_checkpoint_locked()
         return {"restored_concepts": restored_concepts, "restored_synapses": restored_synapses}
 
     def status(self) -> dict[str, Any]:
@@ -350,6 +384,7 @@ class CoreNeuralKnowledgeNetwork:
             return {
                 "architecture": "option_c_source_seeded_neural_plasticity",
                 "external_database_required": False,
+                "checkpoint_persisted": self._checkpoint_path is not None,
                 "concept_count": len(self._units),
                 "synapse_count": len(self._synapses),
                 "total_activations": total_activations,
