@@ -505,6 +505,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method == "GET" and request.url.path == "/development/learning")
             or (request.method == "POST" and request.url.path.startswith("/development/proposals/"))
+            or (request.method == "GET" and request.url.path == "/monitor/durability")
             or (request.method == "GET" and request.url.path == "/auth/passkey/public")
             or (request.method == "GET" and request.url.path == "/identity/constitution")
             or (request.method == "POST" and request.url.path == "/identity/constitution/propose-pr")
@@ -2554,7 +2555,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         event = SensoryEvent(
             modality=Modality(payload.modality),
             values=tuple(float(v) for v in payload.features),
-            timestamp=payload.timestamp_ms,
+            timestamp=organism_ref.organism_loop.tick_index,
             confidence=payload.confidence,
         )
         accepted = organism_ref.runtime.submit_event(event)
@@ -2570,7 +2571,37 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "modality": payload.modality,
             "feature_count": len(payload.features),
             "mean_signal": mean_signal,
+            "client_timestamp_ms": payload.timestamp_ms,
             "pending_sensory_events": organism_ref.runtime.snapshot().pending_events,
+        }
+
+    @app.get("/monitor/durability")
+    def get_deployment_durability() -> dict[str, Any]:
+        return get_organism().deployment_durability_status()
+
+    @app.post("/development/proposals/{proposal_id}/approve")
+    def approve_learning_proposal(
+        proposal_id: str, payload: TrainingReviewRequest
+    ) -> dict[str, Any]:
+        if payload.decision != "approved":
+            raise HTTPException(status_code=400, detail="Use decision='approved' to record owner approval.")
+        organism_ref = get_organism()
+        try:
+            approval = organism_ref.learning_proposals.approve(
+                proposal_id,
+                approval_reference=payload.note.strip() or f"owner:{organism_ref.owner_id}",
+            )
+        except KeyError as error:
+            raise HTTPException(status_code=404, detail="Learning proposal not found.") from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return {
+            "approved": True,
+            "proposal_id": approval.proposal_id,
+            "proposal_digest": approval.proposal_digest,
+            "evidence_digest": approval.evidence_digest,
+            "approval_reference": approval.approval_reference,
+            "scope": approval.scope,
         }
 
     return app

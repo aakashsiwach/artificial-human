@@ -42,6 +42,12 @@ from artificial_human.neural.episodic import EpisodicNeuralCircuit
 from artificial_human.neural.integration import MultisensoryIntegrator, SensoryEstimate
 from artificial_human.neural.sensory import SensoryModality
 from artificial_human.neural.thalamocortical import ThalamocorticalCircuit
+from artificial_human.neural.activity_controller import ActivityBudgetController
+from artificial_human.neural.regions import (
+    MultiRegionSubstrate,
+    default_sensorimotor_projections,
+    default_sensorimotor_regions,
+)
 from artificial_human.neural.distributed_brain import DistributedBrain, SleepStage
 from artificial_human.cognition.episodic_replay import EpisodicEvent, EpisodicReplayMemory
 
@@ -345,6 +351,14 @@ class OrganismLoop:
     multisensory: MultisensoryIntegrator = field(default_factory=MultisensoryIntegrator)
     sensory_estimates: dict[SensoryModality, SensoryEstimate] = field(default_factory=dict)
     config: OrganismIntegrationConfig = field(default_factory=OrganismIntegrationConfig)
+    multi_region: MultiRegionSubstrate = field(
+        default_factory=lambda: MultiRegionSubstrate(
+            default_sensorimotor_regions(),
+            projections=default_sensorimotor_projections(),
+            seed=17,
+        )
+    )
+    activity_controller: ActivityBudgetController = field(default_factory=ActivityBudgetController)
     tick_index: int = 0
     episode_count: int = 0
     paused: bool = False
@@ -702,6 +716,15 @@ class OrganismLoop:
             replayed_ids = ()
         threshold = self.homeostat.update(min(1.0, abs(delta) * 2))
         stage = self.neural_development.stage
+        sensory_drive = [
+            min(20.0, max(0.0, abs(float(v)) * 8.0 + 2.0 * event.confidence))
+            for v in event.values
+        ]
+        multi_region_outcome = self.multi_region.step(
+            sensory_drive,
+            controller=self.activity_controller,
+            task_demand=min(1.0, abs(error)),
+        )
         result: dict[str, object] = {
             "tick": self.tick_index,
             "modality": event.modality.value,
@@ -780,6 +803,10 @@ class OrganismLoop:
                 "exploration_drive": modulation_state.exploration_drive,
                 "consolidation_bias": modulation_state.consolidation_bias,
             },
+            "multi_region": {
+                k: v for k, v in multi_region_outcome.items() if k != "spiked_indices"
+            },
+            "activity_controller": self.activity_controller.snapshot(),
         }
         observed_spikes = neural_outcome.get("spikes", ())
         spike_ids = (
@@ -836,6 +863,8 @@ class OrganismLoop:
         self.cerebellar_controller.reset()
         self.homeostat = Homeostat()
         self.neural_development = _default_neural_development()
+        self.multi_region.reset()
+        self.activity_controller.reset()
         self.last_activity = {}
         self.tick_index, self.episode_count, self.paused = 0, 0, False
 
@@ -870,6 +899,11 @@ class OrganismLoop:
             "episodic_replay": self.episodic_replay.snapshot(),
             "replay_strengthenings": self.replay_strengthenings,
             "multisensory": {"retained_modalities": sorted(item.value for item in self.sensory_estimates), "capacity": 5},
+            "multi_region": {
+                "total_neurons": self.multi_region.total_neurons,
+                "region_ids": list(self.multi_region.region_ids),
+            },
+            "activity_controller": self.activity_controller.snapshot(),
             "neural": {
                 "simulation_step": development.simulation_step,
                 "neuron_count": development.neuron_count,

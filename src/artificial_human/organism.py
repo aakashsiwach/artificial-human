@@ -182,6 +182,42 @@ class ArtificialOrganism:
             ),
         }
 
+    def deployment_durability_status(self) -> dict[str, Any]:
+        """Inspect restart/redeploy durability across memory, accounts, encryption keys, and proposals."""
+        volume_raw = os.getenv("ARTIFICIAL_HUMAN_PERSISTENT_VOLUME", "").strip()
+        volume = Path(volume_raw).resolve() if volume_raw else None
+        volume_ready = bool(volume is not None and volume.is_dir() and os.access(volume, os.W_OK))
+
+        acc_path_raw = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_DB_PATH", "").strip()
+        acc_path = Path(acc_path_raw).resolve() if acc_path_raw else None
+        acc_durable = bool(
+            acc_path is not None
+            and volume_ready
+            and volume is not None
+            and acc_path.is_relative_to(volume)
+        )
+
+        enc_key = os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_ENCRYPTION_KEY", "")
+        sess_secret = os.getenv("ARTIFICIAL_HUMAN_AUTH_SESSION_SECRET", "")
+        prop_path = self.learning_proposals.storage_path
+        prop_durable = bool(
+            prop_path is not None
+            and volume_ready
+            and volume is not None
+            and prop_path.resolve().is_relative_to(volume)
+        )
+        return {
+            "memory_persistence": self.persistence_status(),
+            "persistent_volume_configured": volume is not None,
+            "persistent_volume_writable": volume_ready,
+            "account_db_path": str(acc_path) if acc_path else None,
+            "account_db_durable": acc_durable,
+            "encryption_key_configured": len(enc_key) >= 32,
+            "session_secret_configured": len(sess_secret) >= 32,
+            "proposal_store_path": str(prop_path) if prop_path else None,
+            "proposal_store_durable": prop_durable,
+        }
+
     @staticmethod
     def _load_research_sources() -> tuple[dict[str, Any], ...]:
         research_path = Path(__file__).resolve().parents[2] / "knowledge" / "research" / "brain_research.json"

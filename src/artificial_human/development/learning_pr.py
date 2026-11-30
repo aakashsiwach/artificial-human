@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import base64
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+import json
 import os
+from pathlib import Path
 import re
 from typing import Any
 from urllib.parse import quote
@@ -22,9 +24,12 @@ from urllib.parse import quote
 import httpx
 
 from artificial_human.development.self_development import (
+    HumanApprovalRecord,
     ImprovementProposal,
     SafeSelfDevelopment,
+    SandboxCheckResult,
     SandboxEvidence,
+    RollbackPlan,
 )
 
 
@@ -139,15 +144,140 @@ def apply_unified_diff_to_files(
 
 
 class LearningProposalRegistry:
-    """Bounded in-memory store for learning-triggered ImprovementProposals."""
+    """Bounded store for learning-triggered ImprovementProposals.
 
-    def __init__(self, *, max_proposals: int = 32) -> None:
+    Defaults to RAM-only state; optional ``storage_path`` enables owner-configured
+    JSON persistence across restarts without auto-merging or mutating code.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_proposals: int = 32,
+        storage_path: str | Path | None = None,
+    ) -> None:
         if isinstance(max_proposals, bool) or max_proposals < 1:
             raise ValueError("max_proposals must be a positive integer")
         self._order: deque[str] = deque(maxlen=max_proposals)
         self._proposals: dict[str, ImprovementProposal] = {}
         self._evidence: dict[str, SandboxEvidence] = {}
+        self._approvals: dict[str, HumanApprovalRecord] = {}
         self._prs: dict[str, PullRequestResult] = {}
+        configured_path = storage_path or os.getenv("ARTIFICIAL_HUMAN_PROPOSAL_STORE_PATH", "").strip()
+        self.storage_path: Path | None = Path(configured_path) if configured_path else None
+        if self.storage_path is not None:
+            self._load_from_disk()
+
+    def _save_to_disk(self) -> None:
+        if self.storage_path is None:
+            return
+        self.storage_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "order": list(self._order),
+            "proposals": {
+                pid: {
+                    **asdict(prop),
+                    "checks": list(prop.checks),
+                    "file_paths": list(prop.file_paths),
+                    "rollback_plan": asdict(prop.rollback_plan),
+                }
+                for pid, prop in self._proposals.items()
+            },
+            "evidence": {
+                pid: {
+                    **asdict(ev),
+                    "results": [asdict(r) for r in ev.results],
+                }
+                for pid, ev in self._evidence.items()
+            },
+            "approvals": {pid: asdict(app) for pid, app in self._approvals.items()},
+            "prs": {
+                pid: {
+                    **asdict(pr),
+                    "reviewers_requested": list(pr.reviewers_requested),
+                }
+                for pid, pr in self._prs.items()
+            },
+        }
+        self.storage_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    def _load_from_disk(self) -> None:
+        if self.storage_path is None or not self.storage_path.is_file():
+            return
+        try:
+            raw = json.loads(self.storage_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        guard = SafeSelfDevelopment()
+        proposals_map = raw.get("proposals") or {}
+        evidence_map = raw.get("evidence") or {}
+        approvals_map = raw.get("approvals") or {}
+        prs_map = raw.get("prs") or {}
+        for pid in raw.get("order", []):
+            pdata = proposals_map.get(pid)
+            if not isinstance(pdata, dict):
+                continue
+            try:
+                rb = pdata["rollback_plan"]
+                proposal = ImprovementProposal(
+                    identifier=pdata["identifier"],
+                    hypothesis=pdata["hypothesis"],
+                    base_revision=pdata["base_revision"],
+                    diff=pdata["diff"],
+                    file_paths=tuple(pdata["file_paths"]),
+                    checks=tuple(pdata["checks"]),
+                    patch_digest=pdata["patch_digest"],
+                    rollback_plan=RollbackPlan(
+                        base_revision=rb["base_revision"],
+                        proposal_digest=rb["proposal_digest"],
+                        instructions=tuple(rb["instructions"]),
+                    ),
+                    trigger_benchmark_id=pdata.get("trigger_benchmark_id"),
+                    trigger_evidence_digest=pdata.get("trigger_evidence_digest"),
+                    author_model=pdata.get("author_model"),
+                    status=pdata.get("status", "proposed"),
+                )
+                guard._validate_proposal(proposal)
+                self._order.append(pid)
+                self._proposals[pid] = proposal
+            except (KeyError, TypeError, ValueError):
+                continue
+            ev_data = evidence_map.get(pid)
+            if isinstance(ev_data, dict):
+                try:
+                    self._evidence[pid] = SandboxEvidence(
+                        proposal_id=ev_data["proposal_id"],
+                        base_revision=ev_data["base_revision"],
+                        results=tuple(SandboxCheckResult(**r) for r in ev_data.get("results", [])),
+                        verified=bool(ev_data["verified"]),
+                        status=str(ev_data["status"]),
+                        failure_reason=ev_data.get("failure_reason"),
+                        evidence_digest=str(ev_data["evidence_digest"]),
+                    )
+                except (KeyError, TypeError, ValueError):
+                    pass
+            app_data = approvals_map.get(pid)
+            if isinstance(app_data, dict):
+                try:
+                    self._approvals[pid] = HumanApprovalRecord(**app_data)
+                except (TypeError, ValueError):
+                    pass
+            pr_data = prs_map.get(pid)
+            if isinstance(pr_data, dict):
+                try:
+                    self._prs[pid] = PullRequestResult(
+                        proposal_id=pr_data["proposal_id"],
+                        repository=pr_data["repository"],
+                        branch=pr_data["branch"],
+                        base_branch=pr_data["base_branch"],
+                        pr_number=int(pr_data["pr_number"]),
+                        pr_url=pr_data["pr_url"],
+                        commit_sha=pr_data["commit_sha"],
+                        reviewers_requested=tuple(pr_data.get("reviewers_requested", ())),
+                        merged=bool(pr_data.get("merged", False)),
+                    )
+                except (KeyError, TypeError, ValueError):
+                    pass
 
     def record(
         self,
@@ -160,12 +290,14 @@ class LearningProposalRegistry:
             evicted = self._order.popleft()
             self._proposals.pop(evicted, None)
             self._evidence.pop(evicted, None)
+            self._approvals.pop(evicted, None)
             self._prs.pop(evicted, None)
         if proposal.identifier not in self._proposals:
             self._order.append(proposal.identifier)
         self._proposals[proposal.identifier] = proposal
         if evidence is not None:
             self._evidence[proposal.identifier] = evidence
+        self._save_to_disk()
         return proposal
 
     def get(self, proposal_id: str) -> ImprovementProposal | None:
@@ -174,9 +306,44 @@ class LearningProposalRegistry:
     def evidence_for(self, proposal_id: str) -> SandboxEvidence | None:
         return self._evidence.get(proposal_id)
 
+    def approve(
+        self,
+        proposal_id: str,
+        *,
+        approval_reference: str,
+        scope: str = "commit_only",
+    ) -> HumanApprovalRecord:
+        proposal = self._proposals.get(proposal_id)
+        if proposal is None:
+            raise KeyError(f"Unknown proposal_id: {proposal_id}")
+        if not approval_reference.strip():
+            raise ValueError("approval_reference is required")
+        ev = self._evidence.get(proposal_id)
+        if ev is not None and not ev.verified:
+            raise ValueError("Cannot approve a proposal with failed/unverified sandbox evidence")
+        evidence_digest = (
+            ev.evidence_digest
+            if ev is not None
+            else (proposal.trigger_evidence_digest or proposal.patch_digest)
+        )
+        record = HumanApprovalRecord(
+            proposal_id=proposal.identifier,
+            proposal_digest=proposal.patch_digest,
+            evidence_digest=evidence_digest,
+            approval_reference=approval_reference.strip(),
+            scope=scope,
+        )
+        self._approvals[proposal_id] = record
+        self._save_to_disk()
+        return record
+
+    def approval_for(self, proposal_id: str) -> HumanApprovalRecord | None:
+        return self._approvals.get(proposal_id)
+
     def record_pr(self, result: PullRequestResult) -> None:
         if result.proposal_id in self._proposals:
             self._prs[result.proposal_id] = result
+            self._save_to_disk()
 
     def pr_for(self, proposal_id: str) -> PullRequestResult | None:
         return self._prs.get(proposal_id)
@@ -186,6 +353,7 @@ class LearningProposalRegistry:
         for pid in reversed(self._order):
             proposal = self._proposals[pid]
             ev = self._evidence.get(pid)
+            app = self._approvals.get(pid)
             pr = self._prs.get(pid)
             entries.append({
                 "identifier": proposal.identifier,
@@ -198,6 +366,8 @@ class LearningProposalRegistry:
                 "author_model": proposal.author_model,
                 "status": "pr_opened_awaiting_merge" if pr else proposal.status,
                 "sandbox_verified": bool(ev and ev.verified),
+                "owner_approved": app is not None,
+                "approval_reference": app.approval_reference if app is not None else None,
                 "diff": proposal.diff,
                 "rollback": list(proposal.rollback_plan.instructions),
                 "pull_request": (
@@ -349,6 +519,8 @@ class GitHubPullRequestPublisher:
         evidence: SandboxEvidence | None = None,
     ) -> PullRequestResult:
         SafeSelfDevelopment()._validate_proposal(proposal)
+        if evidence is not None and not evidence.verified:
+            raise ValueError("Cannot open a Pull Request when sandbox verification failed")
         branch = f"learning/{proposal.identifier}"
         repo_path = f"/repos/{self.repository}"
 

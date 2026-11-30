@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "monitor",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- monitor/ vercel.json"
+}

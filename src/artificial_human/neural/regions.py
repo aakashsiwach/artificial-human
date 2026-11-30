@@ -7,6 +7,10 @@ import math
 import random
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from artificial_human.neural.activity_controller import ActivityBudgetController
 
 
 MAX_REGION_SIZE = 256
@@ -113,6 +117,28 @@ class RegionPopulationState:
         self.recurrent_edges = fresh.recurrent_edges
 
 
+@dataclass(frozen=True, slots=True)
+class InterRegionProjection:
+    """Directed excitatory/inhibitory projection connecting two regions."""
+
+    source_region: str
+    target_region: str
+    density: float = 0.25
+    weight: float = 2.4
+    delay_steps: int = 1
+    inhibitory_weight: float = -1.6
+
+    def __post_init__(self) -> None:
+        if not self.source_region.strip() or not self.target_region.strip():
+            raise ValueError("source_region and target_region are required")
+        if self.source_region == self.target_region:
+            raise ValueError("inter-region projection requires distinct regions")
+        if not 0.0 < self.density <= 1.0:
+            raise ValueError("density must be in (0, 1]")
+        if self.weight <= 0 or self.inhibitory_weight > 0 or self.delay_steps < 1:
+            raise ValueError("invalid projection weight or delay")
+
+
 class MultiRegionSubstrate:
     """Bounded container holding isolated, named LIF neuron populations."""
 
@@ -121,6 +147,8 @@ class MultiRegionSubstrate:
         regions: Sequence[RegionSpec],
         seed: int = 17,
         max_total_neurons: int = MAX_TOTAL_NEURONS,
+        *,
+        projections: Sequence[InterRegionProjection] = (),
     ) -> None:
         if not isinstance(seed, int) or isinstance(seed, bool):
             raise ValueError("seed must be an integer.")
@@ -152,6 +180,133 @@ class MultiRegionSubstrate:
         self._max_total_neurons = max_total_neurons
         self._populations = populations
         self._populations_view: Mapping[str, RegionPopulationState] = MappingProxyType(populations)
+        self._projections = tuple(projections)
+        self._inter_edges: dict[tuple[str, str], tuple[tuple[int, int, float], ...]] = {}
+        self._delayed_inputs: dict[tuple[str, int], list[float]] = {}
+        self._step_index = 0
+        self._build_inter_edges(root_rng)
+
+    def _build_inter_edges(self, rng: random.Random) -> None:
+        self._inter_edges.clear()
+        for proj in self._projections:
+            if proj.source_region not in self._populations or proj.target_region not in self._populations:
+                raise ValueError(
+                    f"Projection {proj.source_region}->{proj.target_region} references unknown region"
+                )
+            src_pop = self._populations[proj.source_region]
+            dst_pop = self._populations[proj.target_region]
+            edges: list[tuple[int, int, float]] = []
+            # Feedforward cortico-cortical tracts originate from excitatory projection
+            # neurons while preserving topographic left/right functional pools.
+            half_src = max(1, src_pop.spec.excitatory_count // 2)
+            half_dst = max(1, dst_pop.spec.excitatory_count // 2)
+            for s in range(src_pop.spec.excitatory_count):
+                w = proj.weight
+                same_hemi = (
+                    range(0, half_dst)
+                    if s < half_src
+                    else range(half_dst, dst_pop.spec.excitatory_count)
+                )
+                for d in same_hemi:
+                    if rng.random() < proj.density:
+                        edges.append((s, d, w))
+            self._inter_edges[(proj.source_region, proj.target_region)] = tuple(edges)
+
+    def reset(self) -> None:
+        root_rng = random.Random(self._seed)
+        for pop in self._populations.values():
+            pop.reset(root_rng.randint(0, 2**31 - 1))
+        self._delayed_inputs.clear()
+        self._step_index = 0
+        self._build_inter_edges(root_rng)
+
+    def step(
+        self,
+        sensory_drive: Sequence[float],
+        *,
+        controller: ActivityBudgetController | None = None,
+        task_demand: float = 0.0,
+    ) -> dict[str, Any]:
+        """Advance all regions 1ms, propagate inter-region spikes, and enforce optional 10% budget."""
+        first_region = next(iter(self._populations))
+        first_size = self._populations[first_region].spec.size
+        drive_vec = [0.0] * first_size
+        for idx, val in enumerate(sensory_drive):
+            drive_vec[idx % first_size] += float(val)
+
+        if controller is not None:
+            controller.update_demand(task_demand)
+
+        step = self._step_index
+        spiked_indices: dict[str, tuple[int, ...]] = {}
+        region_fractions: dict[str, float] = {}
+        inter_region_spikes = 0
+
+        for rid, pop in self._populations.items():
+            ext = drive_vec if rid == first_region else [0.0] * pop.spec.size
+            delayed = self._delayed_inputs.pop((rid, step), None)
+            syn = list(delayed) if delayed else [0.0] * pop.spec.size
+            for s, d, w in pop.recurrent_edges:
+                if pop.spiked[s]:
+                    syn[d] += w
+
+            scores = [ext[i] + syn[i] + (pop.membrane_v[i] - pop.spec.v_rest) * 0.25 for i in range(pop.spec.size)]
+            allowed = (
+                controller.select_recruitment_mask(rid, scores)
+                if controller is not None
+                else (True,) * pop.spec.size
+            )
+            fired: list[int] = []
+            decay = math.exp(-1.0 / pop.spec.tau_m_ms)
+            for i in range(pop.spec.size):
+                if pop.refractory_remaining[i] > 0:
+                    pop.refractory_remaining[i] -= 1
+                    pop.spiked[i] = False
+                    pop.membrane_v[i] = pop.spec.v_reset
+                    continue
+                if not allowed[i]:
+                    pop.membrane_v[i] = pop.spec.v_rest + (pop.membrane_v[i] - pop.spec.v_rest) * decay
+                    pop.spiked[i] = False
+                    continue
+                drive = ext[i] + syn[i]
+                pop.membrane_v[i] = pop.spec.v_rest + (pop.membrane_v[i] - pop.spec.v_rest) * decay + drive
+                if pop.membrane_v[i] >= pop.spec.v_threshold:
+                    pop.membrane_v[i] = pop.spec.v_reset
+                    pop.refractory_remaining[i] = pop.spec.refractory_steps
+                    pop.spiked[i] = True
+                    fired.append(i)
+                else:
+                    pop.spiked[i] = False
+            spiked_indices[rid] = tuple(fired)
+            region_fractions[rid] = round(len(fired) / pop.spec.size, 6)
+
+        # Deliver inter-region currents to future steps cleanly within bounded buckets.
+        for proj in self._projections:
+            src_pop = self._populations[proj.source_region]
+            dst_size = self._populations[proj.target_region].spec.size
+            edges = self._inter_edges.get((proj.source_region, proj.target_region), ())
+            target_step = step + proj.delay_steps
+            bucket = self._delayed_inputs.setdefault((proj.target_region, target_step), [0.0] * dst_size)
+            for s, d, w in edges:
+                if src_pop.spiked[s]:
+                    bucket[d] += w
+                    inter_region_spikes += 1
+
+        total_spiked = sum(len(v) for v in spiked_indices.values())
+        global_fraction = round(total_spiked / self.total_neurons, 6)
+        if controller is not None:
+            controller.record_step(region_fractions, global_fraction)
+
+        self._step_index += 1
+        return {
+            "step": step,
+            "total_neurons": self.total_neurons,
+            "total_spikes": total_spiked,
+            "global_active_fraction": global_fraction,
+            "region_active_fraction": region_fractions,
+            "inter_region_spikes": inter_region_spikes,
+            "spiked_indices": spiked_indices,
+        }
 
     @property
     def region_ids(self) -> tuple[str, ...]:
@@ -180,4 +335,14 @@ def default_sensorimotor_regions() -> tuple[RegionSpec, ...]:
         RegionSpec("associative", 48, inhibitory_ratio=0.20, tau_m_ms=25.0, recurrent_density=0.20),
         RegionSpec("premotor", 32, inhibitory_ratio=0.20, tau_m_ms=20.0, recurrent_density=0.15),
         RegionSpec("primary_motor", 32, inhibitory_ratio=0.25, tau_m_ms=15.0, recurrent_density=0.10),
+    )
+
+
+def default_sensorimotor_projections() -> tuple[InterRegionProjection, ...]:
+    """Inter-region sensorimotor hierarchy + top-down associative feedback."""
+    return (
+        InterRegionProjection("sensory", "associative", density=0.45, weight=7.5, delay_steps=1),
+        InterRegionProjection("associative", "premotor", density=0.45, weight=7.5, delay_steps=1),
+        InterRegionProjection("premotor", "primary_motor", density=0.45, weight=8.0, delay_steps=1),
+        InterRegionProjection("premotor", "associative", density=0.15, weight=1.6, delay_steps=1),
     )

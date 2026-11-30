@@ -501,6 +501,11 @@
     <label class="consent-check"><input id="identity-assertion" type="checkbox"> This is me. I am the signed-in owner and I confirm this identity information.</label>
     <label class="consent-check"><input id="identity-consent" type="checkbox"> I consent to storing only this text as volatile owner memory. Camera frames are not uploaded or retained.</label>
     <button id="identity-enroll" class="secondary-button" type="button" disabled>Save my owner-asserted identity</button>
+    <div class="admin-action-row">
+      <button id="send-camera-features-btn" class="secondary-button compact-button" type="button" disabled>Send numeric vision stats (no image)</button>
+      <button id="send-mic-features-btn" class="secondary-button compact-button" type="button">Send numeric mic stats (no audio)</button>
+    </div>
+    <p id="sensory-feature-state" class="camera-note" role="status" aria-live="polite"></p>
     <p id="identity-enrollment-state" class="camera-note" role="status" aria-live="polite"></p>
     <div id="identity-enrollment-list" class="identity-enrollment-list"></div>
   </div></details>

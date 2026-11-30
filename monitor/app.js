@@ -999,6 +999,123 @@
   const perceptionStatusNote = byId("perception-status-note");
   const refreshPerceptionButton = byId("refresh-perception-btn");
   const researchPillarsGrid = byId("research-pillars-grid");
+  const sendCameraFeaturesButton = byId("send-camera-features-btn");
+  const sendMicFeaturesButton = byId("send-mic-features-btn");
+  const sensoryFeatureState = byId("sensory-feature-state");
+  let sensoryConsentId = null;
+
+  const ensureSensoryConsent = async () => {
+    if (sensoryConsentId) return sensoryConsentId;
+    const response = await apiFetch("/consents", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({purpose: "sensory_perception"}),
+    });
+    const payload = await responsePayload(response);
+    if (!response.ok || !payload.id) throw new Error(payload.detail || "Unable to grant sensory perception consent.");
+    sensoryConsentId = payload.id;
+    return sensoryConsentId;
+  };
+
+  sendCameraFeaturesButton?.addEventListener("click", async () => {
+    if (!activeSession || !cameraStream || !cameraVideo.videoWidth) return;
+    sendCameraFeaturesButton.disabled = true;
+    try {
+      const consentId = await ensureSensoryConsent();
+      const canvas = document.createElement("canvas");
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas context unavailable.");
+      ctx.drawImage(cameraVideo, 0, 0, 16, 16);
+      const data = ctx.getImageData(0, 0, 16, 16).data;
+      const means = [];
+      for (let gy = 0; gy < 4; gy += 1) {
+        for (let gx = 0; gx < 4; gx += 1) {
+          let sum = 0;
+          for (let y = gy * 4; y < (gy + 1) * 4; y += 1) {
+            for (let x = gx * 4; x < (gx + 1) * 4; x += 1) {
+              const offset = (y * 16 + x) * 4;
+              sum += (0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2]) / 255.0;
+            }
+          }
+          means.push(Number((sum / 16).toFixed(4)));
+        }
+      }
+      const res = await apiFetch("/perception/features", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          modality: "vision",
+          features: means,
+          timestamp_ms: Date.now(),
+          confidence: 0.9,
+          consent_id: consentId,
+          source: "browser_local_4x4_luminance",
+        }),
+      });
+      const out = await responsePayload(res);
+      if (!res.ok) throw new Error(out.detail || "Failed to send numeric vision stats.");
+      if (sensoryFeatureState) sensoryFeatureState.textContent = "Sent 16 numeric luminance stats (no image bytes). Mean=" + out.mean_signal;
+      await loadPerceptionStatus();
+    } catch (err) {
+      if (sensoryFeatureState) sensoryFeatureState.textContent = err instanceof Error ? err.message : "Vision stats failed.";
+    } finally {
+      sendCameraFeaturesButton.disabled = !(activeSession && cameraStream);
+    }
+  });
+
+  sendMicFeaturesButton?.addEventListener("click", async () => {
+    if (!activeSession || !navigator.mediaDevices?.getUserMedia) return;
+    sendMicFeaturesButton.disabled = true;
+    let stream = null;
+    try {
+      const consentId = await ensureSensoryConsent();
+      stream = await navigator.mediaDevices.getUserMedia({audio: true, video: false});
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) throw new Error("WebAudio is unavailable in this browser.");
+      const ctx = new AudioCtx();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(buf);
+      let sq = 0;
+      let peak = 0;
+      let crossings = 0;
+      for (let i = 0; i < buf.length; i += 1) {
+        const s = buf[i];
+        sq += s * s;
+        peak = Math.max(peak, Math.abs(s));
+        if (i > 0 && ((buf[i - 1] >= 0 && s < 0) || (buf[i - 1] < 0 && s >= 0))) crossings += 1;
+      }
+      await ctx.close();
+      const rms = Math.min(1, Math.sqrt(sq / buf.length));
+      const zcr = Math.min(1, crossings / buf.length);
+      const res = await apiFetch("/perception/features", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          modality: "audition",
+          features: [Number(rms.toFixed(4)), Number(Math.min(1, peak).toFixed(4)), Number(zcr.toFixed(4))],
+          timestamp_ms: Date.now(),
+          confidence: 0.85,
+          consent_id: consentId,
+          source: "browser_local_webaudio_stats",
+        }),
+      });
+      const out = await responsePayload(res);
+      if (!res.ok) throw new Error(out.detail || "Failed to send numeric audio stats.");
+      if (sensoryFeatureState) sensoryFeatureState.textContent = "Sent 3 numeric mic stats (no audio bytes). Mean=" + out.mean_signal;
+      await loadPerceptionStatus();
+    } catch (err) {
+      if (sensoryFeatureState) sensoryFeatureState.textContent = err instanceof Error ? err.message : "Mic stats failed.";
+    } finally {
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      sendMicFeaturesButton.disabled = false;
+    }
+  });
 
   if (passkeyAutopromptToggle) {
     passkeyAutopromptToggle.checked = localStorage.getItem("ah_passkey_autoprompt") === "1";
@@ -1341,6 +1458,9 @@
   function updateIdentityEnrollEnabled() {
     identityEnroll.disabled = !(activeSession && cameraStream && capturedImageUrl
       && identityName.value.trim() && identityAssertion.checked && identityConsent.checked);
+    if (sendCameraFeaturesButton) {
+      sendCameraFeaturesButton.disabled = !(activeSession && cameraStream);
+    }
   }
   [identityName, identityDescription, identityAssertion, identityConsent].forEach((control) => {
     control.addEventListener("input", updateIdentityEnrollEnabled);
