@@ -212,3 +212,12 @@ For every mechanism, document the empirical constraint, competing explanations, 
 - [ ] Merge only green, reviewed PRs; verify the deployed commit after each merge.
 
 **Final release gate:** acceptance suites pass, intended PRs are merged, deployment health and browser smoke tests pass on the merged commit, privacy/security controls are reviewed, and documentation distinguishes implemented capabilities from research goals. “Complete human brain” or “all research” is not a scientifically meaningful finite release claim; the deliverable is a versioned, evidence-backed computational model with explicit limits and ongoing research.
+
+## Personal Identity and Relationship Memory — P0
+
+Added under Milestone 1 to guarantee account-scoped cross-session and cross-day continuity without fabricated familiarity or cross-user leakage:
+
+- **Account-scoped personal memory (`PersonalMemoryManager`):** Explicit consent-gated records separated into `identity`, `profile`, `relationship`, `preference`, `conversation_history`, `shared_experience`, and `project_memory`, strictly isolated per authenticated account (`account_id`).
+- **RAM-only default + opt-in persistence:** `ArtificialOrganism()` remains RAM-only by default; opt-in SQLite durability via `ARTIFICIAL_HUMAN_PERSONAL_MEMORY_DB_PATH` (or `personal_memory_path`) reloads consents, active facts, and correction chains across cold restarts.
+- **Intent-aware + lexical retrieval & LLM-free recall:** Continuity questions such as *"Do you know me?"* or *"What were we working on?"* retrieve relevant stored records even without exact lexical keyword overlap, explain answers with `memory_id` / `source` / `category` citations, and operate without calling an external LLM (`GET /memory/personal/recall`).
+- **Inspection, versioned correction, and deletion:** `/memory/personal*` endpoints let authenticated users inspect their own records, update/correct facts with preserved revision chains, delete individual memories, and revoke consent cleanly.

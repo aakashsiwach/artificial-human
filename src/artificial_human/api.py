@@ -51,6 +51,7 @@ from artificial_human.brain.providers.base import (
 from artificial_human.brain.service import BrainMode
 from artificial_human.cognition.schema_extraction import SchemaProposal
 from artificial_human.core.models import MemoryKind
+from artificial_human.memory.personal_identity import PersonalMemoryCategory
 from artificial_human.development.learning_pr import GitHubPullRequestPublisher
 from artificial_human.development.measured_improvement import build_noise_floor_proposal
 from artificial_human.development.self_development import (
@@ -487,6 +488,30 @@ class SemanticConceptUpsertRequest(BaseModel):
     correction_reason: str = Field(default="", max_length=400)
 
 
+class PersonalConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scope: str = Field(default="personal_memory", min_length=1, max_length=100)
+    note: str = Field(default="", max_length=500)
+
+
+class PersonalMemoryUpsertRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    category: PersonalMemoryCategory
+    content: str = Field(min_length=1, max_length=8_000)
+    consent_id: str | None = Field(default=None, max_length=120)
+    fact_key: str | None = Field(default=None, max_length=160)
+    source: str = Field(default="explicit_user_statement", min_length=1, max_length=200)
+    epistemic_status: Literal["asserted", "inferred"] = "asserted"
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+
+
+class PersonalMemoryCorrectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    content: str = Field(min_length=1, max_length=8_000)
+    reason: str = Field(default="", max_length=500)
+    source: str = Field(default="explicit_user_correction", min_length=1, max_length=200)
+
+
 class LearningProposalRequest(BaseModel):
     mode: Literal["measured_gap", "provider_gap"] = "measured_gap"
     base_revision: str | None = Field(default=None, min_length=40, max_length=40)
@@ -657,11 +682,15 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                     "/settings/providers/usage",
                     "/integrations",
                     "/integrations/audit",
+                    "/memory/personal",
+                    "/memory/personal/consent",
+                    "/memory/personal/recall",
                 }
                 or request.url.path.startswith("/settings/providers/")
                 or request.url.path.startswith("/integrations/")
                 or request.url.path.startswith("/workspace/repositories/")
                 or request.url.path.startswith("/brain/sessions/")
+                or request.url.path.startswith("/memory/personal/")
             )
             if not user_routes:
                 return JSONResponse(status_code=403, content={"detail": "This resource is private to the project owner."})
@@ -694,6 +723,8 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "POST" and request.url.path == "/runtime/recover")
             or (request.method in {"GET", "POST"} and request.url.path == "/identity/enrollment")
             or (request.method == "DELETE" and request.url.path.startswith("/identity/enrollment/"))
+            or request.url.path == "/memory/personal"
+            or request.url.path.startswith("/memory/personal/")
             or (
                 # GET restores the owner's volatile working-memory session after a
                 # page reload; DELETE clears it. Both remain behind authentication.
@@ -1724,6 +1755,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             _, evicted = workspaces.popitem(last=False)
             _close_workspace_provider(evicted)
         workspace = ArtificialOrganism(owner_id=f"user:{key}", brain_provider=provider)
+        workspace.personal_memory = get_organism().personal_memory
         workspaces[key] = workspace
         return workspace
 
@@ -1764,12 +1796,26 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             for item in organism_ref.memory.list(organism_ref.owner_id, limit=20)
             if item.metadata.get("identity_enrollment") is True
         ]
+        personal_hits = organism_ref.personal_memory.retrieve_for_query(actor, payload.message, top_k=6)
+        personal_citations = [
+            {
+                "memory_id": rec.memory_id,
+                "category": rec.category,
+                "fact_key": rec.fact_key,
+                "source": rec.source,
+                "epistemic_status": rec.epistemic_status,
+                "version": rec.version,
+            }
+            for rec in personal_hits
+        ]
         session_context: dict[str, Any] = {
             "authenticated_actor": actor,
             "is_creator_owner": is_owner,
             "constitutional_creator": FOUNDER_NAME if is_owner else None,
             "identity_enrollments": identity_enrollments[:3],
             "recent_camera_perception": getattr(organism_ref, "last_vision_state", None),
+            "personal_memories": [rec.as_dict() for rec in personal_hits],
+            "personal_memory_citations": personal_citations,
         }
         try:
             # Long-term memory is retrieved inside the cognitive cycle by the
@@ -1796,6 +1842,12 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             raise HTTPException(status_code=502, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
+        saved_personal_turns = organism_ref.personal_memory.ingest_conversation_turn(
+            actor,
+            user_message=payload.message,
+            assistant_reply=result.answer,
+            session_id=result.session_id,
+        )
         return {
             "answer": result.answer,
             "model": result.model,
@@ -1810,7 +1862,9 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 "prompt_tokens": result.prompt_tokens,
                 "completion_tokens": result.completion_tokens,
             },
-            "conversation_saved": False,
+            "conversation_saved": bool(saved_personal_turns),
+            "personal_memory_saved": len(saved_personal_turns),
+            "personal_memory_citations": personal_citations,
         }
 
 
@@ -3266,6 +3320,142 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     @app.get("/knowledge/concepts/answer")
     def answer_concept_without_llm(q: str) -> dict[str, Any]:
         return get_organism().semantic_graph.answer_without_llm(q).as_dict()
+
+    @app.post("/memory/personal/consent", status_code=201)
+    def grant_personal_memory_consent(
+        payload: PersonalConsentRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        grant = organism_ref.personal_memory.grant_consent(
+            actor,
+            scope=payload.scope,
+            granted_by=actor,
+            note=payload.note,
+        )
+        return grant.as_dict()
+
+    @app.get("/memory/personal/consent")
+    def list_personal_memory_consents(
+        request: Request,
+        active_only: bool = False,
+    ) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        grants = organism_ref.personal_memory.list_consents(actor, active_only=active_only)
+        return {
+            "account_id": actor,
+            "persistent": organism_ref.personal_memory.persistent,
+            "consents": [g.as_dict() for g in grants],
+        }
+
+    @app.delete("/memory/personal/consent/{consent_id}")
+    def revoke_personal_memory_consent(
+        consent_id: str,
+        request: Request,
+    ) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        try:
+            return organism_ref.personal_memory.revoke_consent(actor, consent_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/memory/personal")
+    def inspect_personal_memories(
+        request: Request,
+        category: PersonalMemoryCategory | None = None,
+        include_superseded: bool = False,
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        items = organism_ref.personal_memory.inspect_memories(
+            actor,
+            category=category,
+            include_superseded=include_superseded,
+            limit=limit,
+        )
+        return {
+            "account_id": actor,
+            "persistent": organism_ref.personal_memory.persistent,
+            "memories": [item.as_dict() for item in items],
+        }
+
+    @app.post("/memory/personal", status_code=201)
+    def store_personal_memory(
+        payload: PersonalMemoryUpsertRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        try:
+            record = organism_ref.personal_memory.store_memory(
+                actor,
+                category=payload.category,
+                content=payload.content,
+                consent_id=payload.consent_id,
+                fact_key=payload.fact_key,
+                source=payload.source,
+                epistemic_status=payload.epistemic_status,
+                confidence=payload.confidence,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return record.as_dict()
+
+    @app.patch("/memory/personal/{memory_id}")
+    def correct_personal_memory(
+        memory_id: str,
+        payload: PersonalMemoryCorrectionRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        try:
+            record = organism_ref.personal_memory.correct_memory(
+                actor,
+                memory_id,
+                payload.content,
+                reason=payload.reason,
+                source=payload.source,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return record.as_dict()
+
+    @app.delete("/memory/personal/{memory_id}")
+    def delete_personal_memory(
+        memory_id: str,
+        request: Request,
+    ) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        deleted = organism_ref.personal_memory.delete_memory(actor, memory_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Personal memory not found for this account.")
+        return {"deleted": True, "memory_id": memory_id}
+
+    @app.get("/memory/personal/recall")
+    def recall_personal_memory_without_llm(
+        request: Request,
+        q: str = Query(min_length=1, max_length=2_000),
+        top_k: int = Query(default=6, ge=1, le=20),
+    ) -> dict[str, Any]:
+        organism_ref = workspace_for(request)
+        actor, _ = _provider_actor(request)
+        return organism_ref.personal_memory.answer_personal_query_without_llm(
+            actor,
+            q,
+            top_k=top_k,
+        )
 
     return app
 

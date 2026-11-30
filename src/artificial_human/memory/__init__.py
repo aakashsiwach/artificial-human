@@ -8,6 +8,12 @@ from artificial_human.memory.cognitive import (
     SemanticMemoryStore,
     SpatialMemoryStore,
 )
+from artificial_human.memory.personal_identity import (
+    PersonalConsentGrant,
+    PersonalMemoryCategory,
+    PersonalMemoryManager,
+    PersonalMemoryRecord,
+)
 from artificial_human.memory.volatile_repository import InMemoryMemoryRepository
 
 __all__ = [
@@ -15,6 +21,10 @@ __all__ = [
     "EpisodicMemoryStore",
     "InMemoryCognitiveMemory",
     "InMemoryMemoryRepository",
+    "PersonalConsentGrant",
+    "PersonalMemoryCategory",
+    "PersonalMemoryManager",
+    "PersonalMemoryRecord",
     "ProceduralMemoryStore",
     "SemanticMemoryStore",
     "SpatialMemoryStore",

@@ -33,6 +33,7 @@ from artificial_human.learning.learning_events import LearningEventLog
 from artificial_human.neural.checkpointing import NeuralCheckpointManager
 from artificial_human.memory.embeddings import EmbeddingProvider, embedding_provider_from_env
 from artificial_human.memory.cognitive import InMemoryCognitiveMemory
+from artificial_human.memory.personal_identity import PersonalMemoryManager
 from artificial_human.memory.volatile_repository import InMemoryMemoryRepository
 from artificial_human.memory.contracts import MemoryStore
 from artificial_human.memory.repository import MemoryRepository
@@ -59,6 +60,7 @@ class ArtificialOrganism:
         brain_provider: ChatProvider | None = None,
         embedding_provider: EmbeddingProvider | Literal["env"] | None = None,
         search_config: SearchConfig | None = None,
+        personal_memory_path: str | Path | None = None,
     ) -> None:
         self.owner_id: str = (
             owner_id or os.getenv("ARTIFICIAL_HUMAN_OWNER_ID") or "local-owner"
@@ -140,8 +142,12 @@ class ArtificialOrganism:
         self.nervous_system = EventBus()
         events_db = os.getenv("ARTIFICIAL_HUMAN_LEARNING_EVENTS_DB_PATH", "").strip() or None
         semantic_db = os.getenv("ARTIFICIAL_HUMAN_SEMANTIC_GRAPH_DB_PATH", "").strip() or None
+        resolved_personal_db = personal_memory_path or (
+            os.getenv("ARTIFICIAL_HUMAN_PERSONAL_MEMORY_DB_PATH", "").strip() or None
+        )
         self.learning_events = LearningEventLog(bus=self.nervous_system, storage_path=events_db)
         self.semantic_graph = SemanticKnowledgeGraph(storage_path=semantic_db)
+        self.personal_memory = PersonalMemoryManager(storage_path=resolved_personal_db)
         self.procedural_memory = ProceduralMemoryStore()
         self.assessment_engine = LearningAssessmentEngine(graph=self.semantic_graph, events=self.learning_events)
         self.checkpoint_manager = NeuralCheckpointManager(events=self.learning_events)
