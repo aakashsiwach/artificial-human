@@ -194,15 +194,28 @@ def test_github_oauth_flow_explorer_permissions_and_neural_endpoints(monkeypatch
 
     start_resp = alice.get("/integrations/github/oauth/start").json()
     assert start_resp["configured"] is True
+    assert start_resp["mode"] == "oauth"
     assert "github.com/login/oauth/authorize" in start_resp["authorize_url"]
 
-    # Bob replaying Alice's OAuth state must be rejected with 403
+    # Bob replaying Alice's OAuth state on GET or POST callback must be rejected with 403
     bob_replay = bob.post(
         "/integrations/github/oauth/callback",
         headers=headers,
         json={"code": "code123", "state": start_resp["state"]},
     )
     assert bob_replay.status_code == 403
+    bob_get_replay = bob.get(
+        "/integrations/github/oauth/callback",
+        params={"code": "code123", "state": start_resp["state"]},
+        follow_redirects=False,
+    )
+    assert bob_get_replay.status_code == 403
+
+    # Device flow mode works automatically when client_id is set without client_secret
+    monkeypatch.delenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_SECRET", raising=False)
+    dev_start = alice.get("/integrations/github/oauth/start").json()
+    assert dev_start["configured"] is True
+    assert dev_start["mode"] == "device_flow"
 
     # Neural knowledge offline recall works cleanly without LLM and enforces owner write gates
     nk_status = alice.get("/neural/knowledge/status").json()

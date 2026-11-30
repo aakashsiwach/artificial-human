@@ -1040,6 +1040,18 @@
     await refresh(true);
     loadProviderSettings().catch(() => {});
     refreshPersonalMemoryConsent().catch(() => {});
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("github_connected") === "1") {
+        params.delete("github_connected");
+        params.delete("repos");
+        const cleanedSearch = params.toString();
+        window.history.replaceState(null, "", window.location.pathname + (cleanedSearch ? "?" + cleanedSearch : ""));
+        window.dispatchEvent(new CustomEvent("organism:open-view", {detail: {view: "settings"}}));
+        showMessage(integrationState, "GitHub connected automatically! Review and select repositories below.");
+        loadIntegrations().then(() => fetchAndRenderGithubRepos()).catch(() => {});
+      }
+    } catch { /* ignore invalid location */ }
   };
   const showSignedOut = (message = "") => {
     activeSession = false;
@@ -2133,47 +2145,142 @@
   const integrationAuditList = byId("integration-audit-list");
   const githubOauthStartBtn = byId("github-oauth-start-btn");
   const githubDiscoverReposBtn = byId("github-discover-repos-btn");
+  const githubSaveReposBtn = byId("github-save-repos-btn");
+  const githubDeviceBox = byId("github-device-box");
   const githubReposPreview = byId("github-repos-preview");
+  let activeGithubIntegrationId = null;
+  let activeGithubAllowedRepos = new Set();
+  let githubDevicePollTimer = 0;
+
+  const stopDevicePoll = () => {
+    if (githubDevicePollTimer) {
+      window.clearInterval(githubDevicePollTimer);
+      githubDevicePollTimer = 0;
+    }
+  };
+
+  const renderGithubRepoPicker = (repos) => {
+    if (!githubReposPreview) return;
+    githubReposPreview.hidden = false;
+    if (!repos.length) {
+      if (githubSaveReposBtn) githubSaveReposBtn.hidden = true;
+      githubReposPreview.replaceChildren(safeNode("p", "empty-state", "No authorized repositories returned for this GitHub connection."));
+      return;
+    }
+    githubReposPreview.replaceChildren(...repos.map((r) => {
+      const full = String(r.full_name || r.name || "");
+      const label = document.createElement("label");
+      label.className = "system-card";
+      label.style.cursor = "pointer";
+      const row = safeNode("div", "connected-provider-top");
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.dataset.repoName = full;
+      check.checked = activeGithubAllowedRepos.size === 0 || activeGithubAllowedRepos.has(full);
+      row.append(check, safeNode("b", "", full), safeNode("span", "subtle-tag", (r.default_branch || "main") + (r.private ? " · private" : " · public")));
+      label.append(row);
+      return label;
+    }));
+    if (githubSaveReposBtn) githubSaveReposBtn.hidden = !activeGithubIntegrationId;
+  };
+
+  const fetchAndRenderGithubRepos = async () => {
+    if (!activeSession || !githubReposPreview) return;
+    if (githubDiscoverReposBtn) githubDiscoverReposBtn.disabled = true;
+    try {
+      const resp = await apiFetch("/integrations/github/repos");
+      const data = await responsePayload(resp);
+      if (!resp.ok) throw new Error(data.detail || "Unable to fetch authorized repositories.");
+      const repos = Array.isArray(data.repositories) ? data.repositories : [];
+      renderGithubRepoPicker(repos);
+    } catch (err) {
+      showMessage(integrationState, err instanceof Error ? err.message : "Failed to list repositories.");
+    } finally {
+      if (githubDiscoverReposBtn) githubDiscoverReposBtn.disabled = false;
+    }
+  };
+
+  githubSaveReposBtn?.addEventListener("click", async () => {
+    if (!activeSession || !activeGithubIntegrationId || !githubReposPreview) return;
+    const selected = Array.from(githubReposPreview.querySelectorAll('input[type="checkbox"][data-repo-name]'))
+      .filter((el) => el.checked)
+      .map((el) => el.dataset.repoName)
+      .filter(Boolean);
+    githubSaveReposBtn.disabled = true;
+    try {
+      const resp = await apiFetch("/integrations/" + encodeURIComponent(activeGithubIntegrationId) + "/permissions", {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({allowed_repos: selected, write_enabled: Boolean(integrationWrite?.checked)}),
+      });
+      const data = await responsePayload(resp);
+      if (!resp.ok) throw new Error(data.detail || "Failed to update repository selection.");
+      showMessage(integrationState, "Updated Sky's GitHub access to " + selected.length + " selected repository(s).");
+      await loadIntegrations();
+    } catch (err) {
+      showMessage(integrationState, err instanceof Error ? err.message : "Failed to save repositories.");
+    } finally {
+      githubSaveReposBtn.disabled = false;
+    }
+  });
 
   githubOauthStartBtn?.addEventListener("click", async () => {
     if (!activeSession) return;
+    stopDevicePoll();
+    if (githubDeviceBox) githubDeviceBox.hidden = true;
+    const writeOn = Boolean(integrationWrite?.checked);
     try {
-      const resp = await apiFetch("/integrations/github/oauth/start");
+      const resp = await apiFetch("/integrations/github/oauth/start?write_enabled=" + (writeOn ? "true" : "false"));
       const data = await responsePayload(resp);
-      if (!resp.ok) throw new Error(data.detail || "GitHub App OAuth is not configured on this server.");
-      if (data.authorize_url) {
-        window.open(data.authorize_url, "_blank", "noopener,noreferrer");
-        showMessage(integrationState, "Opened GitHub authorization. Select repositories and complete OAuth to grant access.");
+      if (!resp.ok) throw new Error(data.detail || "GitHub App OAuth failed to start.");
+      if (data.mode === "oauth" && data.authorize_url) {
+        window.location.assign(data.authorize_url);
+        return;
+      }
+      if (data.mode === "device_flow") {
+        const devResp = await apiFetch("/integrations/github/device/start", {method: "POST"});
+        const devData = await responsePayload(devResp);
+        if (!devResp.ok) throw new Error(devData.detail || "Unable to start GitHub Device Flow.");
+        if (githubDeviceBox) {
+          githubDeviceBox.hidden = false;
+          githubDeviceBox.replaceChildren(
+            safeNode("b", "", "Enter code on GitHub: " + String(devData.user_code || "")),
+            safeNode("span", "", " · Open https://github.com/login/device and click Authorize — waiting automatically...")
+          );
+        }
+        window.open(devData.verification_uri || "https://github.com/login/device", "_blank", "noopener,noreferrer");
+        const intervalMs = Math.max(5000, (Number(devData.interval) || 5) * 1000);
+        githubDevicePollTimer = window.setInterval(async () => {
+          try {
+            const pResp = await apiFetch("/integrations/github/device/poll", {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({device_code: devData.device_code, write_enabled: writeOn}),
+            });
+            const pData = await responsePayload(pResp);
+            if (pResp.ok && pData.status === "connected") {
+              stopDevicePoll();
+              if (githubDeviceBox) githubDeviceBox.hidden = true;
+              showMessage(integrationState, "GitHub connected automatically! Select authorized repositories below.");
+              await loadIntegrations();
+              await fetchAndRenderGithubRepos();
+            }
+          } catch { /* retry next poll */ }
+        }, intervalMs);
+        return;
+      }
+      if (data.install_url) {
+        window.open(data.install_url, "_blank", "noopener,noreferrer");
+        showMessage(integrationState, "Opened GitHub App installation.");
+      } else {
+        showMessage(integrationState, data.detail || "Set ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID on the server to enable one-click GitHub OAuth, or use the manual token section below.");
       }
     } catch (err) {
       showMessage(integrationState, err instanceof Error ? err.message : "Unable to start GitHub OAuth.");
     }
   });
 
-  githubDiscoverReposBtn?.addEventListener("click", async () => {
-    if (!activeSession || !githubReposPreview) return;
-    githubDiscoverReposBtn.disabled = true;
-    try {
-      const resp = await apiFetch("/integrations/github/repos");
-      const data = await responsePayload(resp);
-      if (!resp.ok) throw new Error(data.detail || "Unable to fetch authorized repositories.");
-      const repos = Array.isArray(data.repositories) ? data.repositories : [];
-      githubReposPreview.hidden = false;
-      if (!repos.length) {
-        githubReposPreview.replaceChildren(safeNode("p", "empty-state", "No authorized repositories returned for this connection."));
-      } else {
-        githubReposPreview.replaceChildren(...repos.map((r) => {
-          const item = safeNode("article", "system-card");
-          item.append(safeNode("b", "", r.full_name || r.name || "repo"), safeNode("span", "subtle-tag", (r.default_branch || "main") + (r.private ? " · private" : " · public")));
-          return item;
-        }));
-      }
-    } catch (err) {
-      showMessage(integrationState, err instanceof Error ? err.message : "Failed to list repositories.");
-    } finally {
-      githubDiscoverReposBtn.disabled = false;
-    }
-  });
+  githubDiscoverReposBtn?.addEventListener("click", fetchAndRenderGithubRepos);
 
   const loadIntegrations = async () => {
     if (!activeSession || !integrationsList) return;
@@ -2182,6 +2289,12 @@
       const intData = await responsePayload(intResp);
       const audData = await responsePayload(audResp);
       const items = Array.isArray(intData.integrations) ? intData.integrations : [];
+      const ghItem = items.find((entry) => entry.platform === "github");
+      activeGithubIntegrationId = ghItem?.id || null;
+      activeGithubAllowedRepos = new Set(Array.isArray(ghItem?.allowed_repos) ? ghItem.allowed_repos : []);
+      if (githubSaveReposBtn && githubReposPreview && !githubReposPreview.hidden) {
+        githubSaveReposBtn.hidden = !activeGithubIntegrationId;
+      }
       if (!items.length) {
         integrationsList.replaceChildren(safeNode("p", "empty-state", "No GitHub or Bitbucket accounts connected yet."));
       } else {

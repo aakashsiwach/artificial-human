@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from artificial_human.accounts import AccountError, AccountStore
@@ -60,8 +60,11 @@ from artificial_human.core.models import MemoryKind
 from artificial_human.integrations.github_user import (
     UserGitHubClient,
     UserGitHubPermissions,
+    build_github_app_install_url,
     build_github_oauth_authorize_url,
     exchange_github_oauth_code,
+    poll_github_device_token,
+    request_github_device_code,
 )
 from artificial_human.memory.personal_identity import PersonalMemoryCategory
 from artificial_human.neural.knowledge import NeuralDomainGroup
@@ -558,6 +561,13 @@ class GitHubOAuthCallbackRequest(BaseModel):
     code: str = Field(min_length=1, max_length=500)
     state: str = Field(min_length=8, max_length=500)
     redirect_uri: str | None = Field(default=None, max_length=500)
+    allowed_repos: list[str] = Field(default_factory=list, max_length=50)
+    write_enabled: bool = False
+
+
+class GitHubDevicePollRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_code: str = Field(min_length=4, max_length=300)
     allowed_repos: list[str] = Field(default_factory=list, max_length=50)
     write_enabled: bool = False
 
@@ -3928,33 +3938,106 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             top_k=top_k,
         )
 
+    def _persist_github_oauth_token(
+        actor: str,
+        *,
+        access_token: str,
+        allowed_repos: list[str] | None = None,
+        write_enabled: bool = False,
+        auth_type: str = "oauth",
+    ) -> tuple[dict[str, Any], list[str]]:
+        gh = UserGitHubClient(token=access_token)
+        try:
+            user_info = gh.test_connection()
+            if not user_info.get("ok"):
+                raise HTTPException(status_code=502, detail="GitHub token verification failed.")
+            login = str(user_info.get("login") or actor)
+            repos = [r.full_name for r in gh.discover_authorized_repositories(installation=False)[:25]]
+        finally:
+            gh.close()
+
+        selected_repos = sorted({r.strip() for r in (allowed_repos or repos) if r.strip()})
+        scopes = (
+            ["metadata:read", "contents:read", "pull_requests:read", "issues:read", "contents:write", "pull_requests:write"]
+            if write_enabled
+            else ["metadata:read", "contents:read", "pull_requests:read", "issues:read"]
+        )
+        if account_store is not None:
+            saved = account_store.connect_integration(
+                actor,
+                platform="github",
+                account_login=login,
+                access_token=access_token,
+                workspace_slug="",
+                auth_type=auth_type,
+                scopes=scopes,
+                allowed_repos=selected_repos,
+                write_enabled=write_enabled,
+            )
+        else:
+            from uuid import uuid4
+
+            entries = app.state.local_integrations.setdefault(actor.casefold(), [])
+            saved = {
+                "id": str(uuid4()),
+                "platform": "github",
+                "account_login": login,
+                "workspace_slug": "",
+                "auth_type": auth_type,
+                "access_token": access_token,
+                "refresh_token": "",
+                "scopes": scopes,
+                "allowed_repos": selected_repos,
+                "write_enabled": write_enabled,
+                "token_saved": True,
+            }
+            entries.append(saved)
+            saved = {k: v for k, v in saved.items() if k not in {"access_token", "refresh_token"}}
+        return saved, repos
+
     @app.get("/integrations/github/oauth/start")
     def github_oauth_start(
         request: Request,
         redirect_uri: str | None = None,
+        write_enabled: bool = False,
     ) -> dict[str, Any]:
         actor, _ = _provider_actor(request)
         client_id = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID", "").strip()
+        client_secret = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_SECRET", "").strip()
+        app_slug = os.getenv("ARTIFICIAL_HUMAN_GITHUB_APP_SLUG", "").strip()
+        expected_origin = os.getenv("ARTIFICIAL_HUMAN_AUTH_ORIGIN", "").rstrip("/")
         if not client_id:
             return {
                 "configured": False,
+                "mode": "unconfigured",
                 "authorize_url": None,
                 "install_url": os.getenv("ARTIFICIAL_HUMAN_GITHUB_APP_INSTALL_URL", "").strip() or None,
-                "detail": "Set ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID and ARTIFICIAL_HUMAN_GITHUB_CLIENT_SECRET for one-click OAuth, or connect a scoped token in Settings.",
+                "detail": (
+                    "Automatic GitHub OAuth requires ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID "
+                    "(and ARTIFICIAL_HUMAN_GITHUB_CLIENT_SECRET for redirect flow) on the API server."
+                ),
             }
         resolved_redirect = (
             redirect_uri.strip()
             if redirect_uri and redirect_uri.strip()
             else os.getenv("ARTIFICIAL_HUMAN_GITHUB_REDIRECT_URI", "").strip()
-            or str(request.url_for("github_oauth_callback"))
+            or (f"{expected_origin}/api/integrations/github/oauth/callback" if expected_origin else str(request.url_for("github_oauth_callback_get")))
         )
         signing_secret = get_signing_secret() or f"local-dev-github-oauth-{get_organism().owner_id}".encode()
         state_token = create_challenge_token(
             os.urandom(16),
-            purpose="github_oauth",
+            purpose="github_oauth_write" if write_enabled else "github_oauth",
             username=actor,
             secret=signing_secret,
         )
+        if not client_secret:
+            return {
+                "configured": True,
+                "mode": "device_flow",
+                "authorize_url": None,
+                "install_url": build_github_app_install_url(app_slug=app_slug, state=state_token) if app_slug else None,
+                "state": state_token,
+            }
         url = build_github_oauth_authorize_url(
             client_id=client_id,
             redirect_uri=resolved_redirect,
@@ -3962,10 +4045,48 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         )
         return {
             "configured": True,
+            "mode": "oauth",
             "authorize_url": url,
+            "install_url": build_github_app_install_url(app_slug=app_slug, state=state_token) if app_slug else None,
             "state": state_token,
             "redirect_uri": resolved_redirect,
         }
+
+    @app.get("/integrations/github/oauth/callback", name="github_oauth_callback_get")
+    def github_oauth_callback_get(
+        request: Request,
+        code: str = Query(min_length=1, max_length=500),
+        state: str = Query(min_length=8, max_length=500),
+    ) -> RedirectResponse:
+        actor, _ = _provider_actor(request)
+        signing_secret = get_signing_secret() or f"local-dev-github-oauth-{get_organism().owner_id}".encode()
+        write_enabled = False
+        try:
+            read_challenge_token(state, purpose="github_oauth", username=actor, secret=signing_secret)
+        except InvalidSignedValue:
+            try:
+                read_challenge_token(state, purpose="github_oauth_write", username=actor, secret=signing_secret)
+                write_enabled = True
+            except InvalidSignedValue as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+        client_id = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID", "").strip()
+        client_secret = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_SECRET", "").strip()
+        if not client_id or not client_secret:
+            raise HTTPException(status_code=503, detail="GitHub App OAuth credentials are not configured on this server.")
+        token_data = exchange_github_oauth_code(
+            client_id=client_id,
+            client_secret=client_secret,
+            code=code,
+        )
+        _, repos = _persist_github_oauth_token(
+            actor,
+            access_token=str(token_data["access_token"]),
+            write_enabled=write_enabled,
+        )
+        expected_origin = os.getenv("ARTIFICIAL_HUMAN_AUTH_ORIGIN", "").rstrip("/") or "/"
+        sep = "&" if "?" in expected_origin else "?"
+        return RedirectResponse(url=f"{expected_origin}{sep}github_connected=1&repos={len(repos)}", status_code=302)
 
     @app.post("/integrations/github/oauth/callback", name="github_oauth_callback")
     def github_oauth_callback(
@@ -3981,8 +4102,16 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 username=actor,
                 secret=signing_secret,
             )
-        except InvalidSignedValue as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except InvalidSignedValue:
+            try:
+                read_challenge_token(
+                    payload.state,
+                    purpose="github_oauth_write",
+                    username=actor,
+                    secret=signing_secret,
+                )
+            except InvalidSignedValue as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
 
         client_id = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID", "").strip()
         client_secret = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_SECRET", "").strip()
@@ -3995,59 +4124,55 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 code=payload.code,
                 redirect_uri=payload.redirect_uri,
             )
-            access_token = str(token_data["access_token"])
-            gh = UserGitHubClient(token=access_token)
-            try:
-                user_info = gh.test_connection()
-                if not user_info.get("ok"):
-                    raise HTTPException(status_code=502, detail="GitHub token verification failed.")
-                login = str(user_info.get("login") or actor)
-                repos = [r.full_name for r in gh.discover_authorized_repositories(installation=False)[:25]]
-            finally:
-                gh.close()
+            saved, repos = _persist_github_oauth_token(
+                actor,
+                access_token=str(token_data["access_token"]),
+                allowed_repos=payload.allowed_repos,
+                write_enabled=payload.write_enabled,
+            )
         except HTTPException:
             raise
         except Exception as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-        selected_repos = sorted({r.strip() for r in (payload.allowed_repos or repos) if r.strip()})
-        scopes = (
-            ["metadata:read", "contents:read", "pull_requests:read", "issues:read", "contents:write", "pull_requests:write"]
-            if payload.write_enabled
-            else ["metadata:read", "contents:read", "pull_requests:read", "issues:read"]
-        )
-        if account_store is not None:
-            saved = account_store.connect_integration(
-                actor,
-                platform="github",
-                account_login=login,
-                access_token=access_token,
-                workspace_slug="",
-                auth_type="oauth",
-                scopes=scopes,
-                allowed_repos=selected_repos,
-                write_enabled=payload.write_enabled,
-            )
-        else:
-            from uuid import uuid4
-
-            entries = app.state.local_integrations.setdefault(actor.casefold(), [])
-            saved = {
-                "id": str(uuid4()),
-                "platform": "github",
-                "account_login": login,
-                "workspace_slug": "",
-                "auth_type": "oauth",
-                "access_token": access_token,
-                "refresh_token": "",
-                "scopes": scopes,
-                "allowed_repos": selected_repos,
-                "write_enabled": payload.write_enabled,
-                "token_saved": True,
-            }
-            entries.append(saved)
-            saved = {k: v for k, v in saved.items() if k not in {"access_token", "refresh_token"}}
         return {"connected": True, "integration": saved, "discovered_repos": repos}
+
+    @app.post("/integrations/github/device/start")
+    def github_device_start(request: Request) -> dict[str, Any]:
+        _actor, _ = _provider_actor(request)
+        client_id = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID", "").strip()
+        if not client_id:
+            raise HTTPException(status_code=503, detail="ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID is not configured.")
+        try:
+            return request_github_device_code(client_id=client_id)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.post("/integrations/github/device/poll")
+    def github_device_poll(payload: GitHubDevicePollRequest, request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        client_id = os.getenv("ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID", "").strip()
+        if not client_id:
+            raise HTTPException(status_code=503, detail="ARTIFICIAL_HUMAN_GITHUB_CLIENT_ID is not configured.")
+        try:
+            token_data = poll_github_device_token(client_id=client_id, device_code=payload.device_code)
+            if not token_data.get("access_token"):
+                return {
+                    "status": "pending",
+                    "error": str(token_data.get("error") or "authorization_pending"),
+                    "error_description": str(token_data.get("error_description") or "Waiting for GitHub authorization."),
+                }
+            saved, repos = _persist_github_oauth_token(
+                actor,
+                access_token=str(token_data["access_token"]),
+                allowed_repos=payload.allowed_repos,
+                write_enabled=payload.write_enabled,
+                auth_type="github_device_oauth",
+            )
+            return {"status": "connected", "integration": saved, "discovered_repos": repos}
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @app.get("/integrations/github/repos")
     def list_authorized_github_repos(request: Request, installation: bool = False) -> dict[str, Any]:

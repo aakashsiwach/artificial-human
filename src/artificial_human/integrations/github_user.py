@@ -69,6 +69,60 @@ def build_github_oauth_authorize_url(
     return f"https://github.com/login/oauth/authorize?{query}"
 
 
+def build_github_app_install_url(*, app_slug: str, state: str) -> str:
+    """Construct a GitHub App installation URL letting the user pick exact repositories on GitHub."""
+    clean_slug = app_slug.strip().strip("/")
+    if not clean_slug:
+        raise ValueError("GitHub App slug is required")
+    return f"https://github.com/apps/{quote(clean_slug, safe='')}/installations/new?{urlencode({'state': state.strip()})}"
+
+
+def request_github_device_code(
+    *,
+    client_id: str,
+    scope: str = "read:user repo",
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Start RFC-8628 GitHub Device Authorization Flow (no client secret needed)."""
+    clean_id = client_id.strip()
+    if not clean_id:
+        raise ValueError("GitHub client_id is required")
+    with httpx.Client(timeout=15.0, transport=transport, follow_redirects=False) as client:
+        resp = client.post(
+            "https://github.com/login/device/code",
+            headers={"Accept": "application/json"},
+            json={"client_id": clean_id, "scope": scope.strip()},
+        )
+        if resp.is_error:
+            raise RuntimeError(f"GitHub device authorization start failed (HTTP {resp.status_code}).")
+        data = dict(resp.json())
+        if not data.get("device_code") or not data.get("user_code"):
+            raise RuntimeError("GitHub did not return a device_code/user_code.")
+        return data
+
+
+def poll_github_device_token(
+    *,
+    client_id: str,
+    device_code: str,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Poll GitHub once for Device Flow authorization completion."""
+    with httpx.Client(timeout=15.0, transport=transport, follow_redirects=False) as client:
+        resp = client.post(
+            "https://github.com/login/oauth/access_token",
+            headers={"Accept": "application/json"},
+            json={
+                "client_id": client_id.strip(),
+                "device_code": device_code.strip(),
+                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+            },
+        )
+        if resp.is_error:
+            raise RuntimeError(f"GitHub device polling failed (HTTP {resp.status_code}).")
+        return dict(resp.json())
+
+
 def exchange_github_oauth_code(
     *,
     client_id: str,
@@ -332,6 +386,9 @@ class UserGitHubClient:
 __all__ = [
     "UserGitHubClient",
     "UserGitHubPermissions",
+    "build_github_app_install_url",
     "build_github_oauth_authorize_url",
     "exchange_github_oauth_code",
+    "poll_github_device_token",
+    "request_github_device_code",
 ]
