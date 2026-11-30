@@ -358,6 +358,45 @@ class BrainEvaluationRequest(BaseModel):
     reference_response: str = Field(min_length=1, max_length=20_000)
 
 
+class AutonomyIndexRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    files: dict[str, str] | None = None
+    use_repo_source: bool = False
+
+
+class AutonomySearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=1, max_length=500)
+    top_k: int = Field(default=8, ge=1, le=50)
+    path_prefix: str | None = Field(default=None, max_length=240)
+
+
+class AutonomyLearnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=240)
+    content: str = Field(min_length=1, max_length=24_000)
+    topic: str = Field(default="general", min_length=1, max_length=120)
+    source_url: str = Field(default="", max_length=500)
+    repository: str = Field(default="", max_length=160)
+    license_spdx: str = Field(default="NOASSERTION", max_length=64)
+    attribution: str = Field(default="", max_length=200)
+    logical_key: str | None = Field(default=None, max_length=200)
+    confidence: float = Field(default=0.7, ge=0.05, le=0.99)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class AutonomyTaskPlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    max_tasks: int = Field(default=6, ge=1, le=20)
+    plan_first_task: bool = True
+
+
+class AutonomySecurityScanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    files: dict[str, str]
+    diff: str = Field(default="", max_length=200_000)
+
+
 class LearningProposalRequest(BaseModel):
     mode: Literal["measured_gap", "provider_gap"] = "measured_gap"
     base_revision: str | None = Field(default=None, min_length=40, max_length=40)
@@ -537,6 +576,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method == "GET" and request.url.path == "/development/learning")
             or (request.method == "POST" and request.url.path.startswith("/development/proposals/"))
+            or request.url.path.startswith("/autonomy/")
             or (request.method == "GET" and request.url.path == "/monitor/durability")
             or (request.method == "GET" and request.url.path == "/auth/passkey/public")
             or (request.method == "GET" and request.url.path == "/identity/constitution")
@@ -1413,6 +1453,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 "proposal_count": len(organism_ref.learning_proposals.list_entries()),
                 "persistence_mode": organism_ref.persistence_status().get("mode", "volatile"),
             },
+            "autonomy_milestones": organism_ref.autonomy.status()["milestones"],
         }
 
     @app.get("/monitor/neural")
@@ -2743,6 +2784,78 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "approval_reference": approval.approval_reference,
             "scope": approval.scope,
         }
+
+    @app.get("/autonomy/status")
+    def autonomy_status() -> dict[str, Any]:
+        return get_organism().autonomy.status()
+
+    @app.post("/autonomy/code/index")
+    def autonomy_index_code(payload: AutonomyIndexRequest) -> dict[str, Any]:
+        organism_ref = get_organism()
+        if payload.files is not None:
+            organism_ref.autonomy.index.index_files(payload.files)
+        elif payload.use_repo_source:
+            from artificial_human.autonomy.code_intelligence import CodebaseIndex
+
+            organism_ref.autonomy.index = CodebaseIndex.from_directory(Path.cwd())
+        return organism_ref.autonomy.index.architecture_map()
+
+    @app.post("/autonomy/code/search")
+    def autonomy_search_code(payload: AutonomySearchRequest) -> dict[str, Any]:
+        hits = get_organism().autonomy.index.search(
+            payload.query,
+            top_k=payload.top_k,
+            path_prefix=payload.path_prefix,
+        )
+        return {"hits": [asdict(hit) for hit in hits]}
+
+    @app.post("/autonomy/knowledge", status_code=201)
+    def autonomy_learn_knowledge(payload: AutonomyLearnRequest) -> dict[str, Any]:
+        entry, deduplicated = get_organism().autonomy.knowledge.learn(
+            title=payload.title,
+            content=payload.content,
+            topic=payload.topic,
+            source_url=payload.source_url,
+            repository=payload.repository,
+            license_spdx=payload.license_spdx,
+            attribution=payload.attribution,
+            logical_key=payload.logical_key,
+            confidence=payload.confidence,
+            tags=tuple(payload.tags),
+        )
+        return {"deduplicated": deduplicated, "entry": entry.as_dict()}
+
+    @app.get("/autonomy/knowledge/search")
+    def autonomy_search_knowledge(
+        q: str = "",
+        top_k: int = 5,
+        min_confidence: float = 0.0,
+    ) -> dict[str, Any]:
+        results = get_organism().autonomy.knowledge.retrieve(
+            q,
+            top_k=min(50, max(1, top_k)),
+            min_confidence=min_confidence,
+        )
+        return {"results": results}
+
+    @app.post("/autonomy/tasks/identify")
+    def autonomy_identify_tasks(payload: AutonomyTaskPlanRequest) -> dict[str, Any]:
+        auto = get_organism().autonomy
+        tasks = auto.coder.identify_tasks(auto.index, max_tasks=payload.max_tasks)
+        plan = (
+            auto.coder.create_change_plan(tasks[0], auto.index).as_dict()
+            if payload.plan_first_task and tasks
+            else None
+        )
+        return {"tasks": [t.as_dict() for t in tasks], "top_plan": plan}
+
+    @app.post("/autonomy/security/scan")
+    def autonomy_security_scan(payload: AutonomySecurityScanRequest) -> dict[str, Any]:
+        report = get_organism().autonomy.validator.scanner.scan(
+            candidate_files=payload.files,
+            diff_text=payload.diff,
+        )
+        return report.as_dict()
 
     return app
 

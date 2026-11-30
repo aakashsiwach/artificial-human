@@ -7,6 +7,7 @@ import re
 from typing import Any, Literal
 
 from artificial_human import __version__
+from artificial_human.autonomy import AutonomyPipeline
 from artificial_human.brain.planner import Planner
 from artificial_human.brain.providers.base import ChatProvider
 from artificial_human.brain.providers.openai_compatible import OpenAICompatibleProvider
@@ -85,6 +86,12 @@ class ArtificialOrganism:
         self.adaptive_evolution = AdaptiveEvolution()
         # Bounded registry for measured learning -> code PR proposals (never auto-applied).
         self.learning_proposals = LearningProposalRegistry()
+        # Opt-in persistent knowledge path; remains strictly RAM-only by default.
+        knowledge_db_path = os.getenv("ARTIFICIAL_HUMAN_KNOWLEDGE_DB_PATH", "").strip() or None
+        self.autonomy = AutonomyPipeline(
+            knowledge_path=knowledge_db_path,
+            registry=self.learning_proposals,
+        )
         self.long_term_memory = LongTermMemory(
             self.memory, self.embedding_provider, search_config or SearchConfig.from_env()
         )

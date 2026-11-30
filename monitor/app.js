@@ -457,6 +457,19 @@
     if (lmTag) {
       lmTag.textContent = String(lm.persistence_mode || runtime.storage_mode || "RAM-ONLY DEFAULT").toUpperCase();
     }
+    const autoGrid = byId("autonomy-milestones-grid");
+    const autoTag = byId("autonomy-status-tag");
+    const milestones = payload.autonomy_milestones || {};
+    if (autoGrid) {
+      const entries = Object.entries(milestones);
+      if (entries.length) {
+        autoGrid.replaceChildren();
+        entries.forEach(([name, state]) => appendTile(autoGrid, pretty(name), pretty(state)));
+      }
+    }
+    if (autoTag && milestones.m6_controlled_autonomy) {
+      autoTag.textContent = pretty(milestones.m6_controlled_autonomy).toUpperCase();
+    }
     byId("last-updated").textContent = "UPDATED " + new Date(payload.observed_at || Date.now()).toLocaleString();
     setConnection("connected", " CONNECTED");
     window.dispatchEvent(new CustomEvent("organism:overview", {detail: payload}));
