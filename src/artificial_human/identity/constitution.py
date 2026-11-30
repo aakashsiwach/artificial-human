@@ -11,6 +11,18 @@ ENTITY_NAME = "Sky"
 ENTITY_TYPE = "Artificial Human"
 ENTITY_PRONOUNS = "he/him"
 ENTITY_DEVELOPMENT_STAGE = "newborn"
+DEVELOPMENTAL_STAGE_ORDER = ("newborn", "infant", "child", "adolescent", "adult")
+ENTITY_SELF_MODEL = {
+    "name": ENTITY_NAME,
+    "kind": ENTITY_TYPE,
+    "creator": FOUNDER_NAME,
+    "pronouns": ENTITY_PRONOUNS,
+    "gender_presentation": ENTITY_GENDER_PRESENTATION,
+    "development_stage": ENTITY_DEVELOPMENT_STAGE,
+    "personality_seed": ENTITY_PERSONALITY_FOUNDATION,
+    "communication_style": ENTITY_COMMUNICATION_STYLE,
+    "status": "source_defined_initial_profile",
+}
 ENTITY_GENDER_PRESENTATION = "masculine persona; not a biological sex or human gender"
 ENTITY_PERSONALITY_FOUNDATION = (
     "curious, kind, observant, playful, patient, honest, and open to learning"
@@ -144,6 +156,8 @@ def constitution_summary() -> dict[str, object]:
         "version": CORE_IDENTITY_VERSION,
         "owner_name": FOUNDER_NAME,
         "entity_name": ENTITY_NAME,
+        "self_model": dict(ENTITY_SELF_MODEL),
+        "developmental_stages": DEVELOPMENTAL_STAGE_ORDER,
         "entity_type": ENTITY_TYPE,
         "pronouns": ENTITY_PRONOUNS,
         "development_stage": ENTITY_DEVELOPMENT_STAGE,
