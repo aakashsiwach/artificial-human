@@ -26,16 +26,32 @@ SUPPORTED_PROVIDER_KINDS = frozenset({
     "openai",
     "gemini",
     "anthropic",
+    "bedrock",
     "groq",
     "openrouter",
+    "mistral",
+    "cohere",
+    "together",
+    "fireworks",
+    "cerebras",
+    "huggingface",
+    "azure_foundry",
 })
 
 PROVIDER_DEFAULT_BASE_URLS: dict[str, str] = {
     "openai": "https://api.openai.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "anthropic": "https://api.anthropic.com/v1",
+    "bedrock": "https://bedrock-runtime.us-east-1.amazonaws.com",
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
+    "mistral": "https://api.mistral.ai/v1",
+    "cohere": "https://api.cohere.com/v2",
+    "together": "https://api.together.xyz/v1",
+    "fireworks": "https://api.fireworks.ai/inference/v1",
+    "cerebras": "https://api.cerebras.ai/v1",
+    "huggingface": "https://router.huggingface.co/v1",
+    "azure_foundry": "https://models.inference.ai.azure.com",
     "openai_compatible": "http://127.0.0.1:11434/v1",
 }
 
@@ -292,7 +308,19 @@ class OpenAICompatibleProvider:
             model_path = self.settings.model.removeprefix("models/")
             return f"{base}/models/{model_path}:generateContent", headers, payload, "gemini"
 
-        # OpenAI / Groq / OpenRouter / Gemini-OpenAI / custom OpenAI-compatible
+        # Native Cohere v2 Chat API (unless using OpenAI compatibility endpoint)
+        if (kind == "cohere" or provider_host == "api.cohere.com") and base.endswith("/v2"):
+            if self.settings.api_key:
+                headers["Authorization"] = f"Bearer {self.settings.api_key}"
+            payload = {
+                "model": self.settings.model,
+                "messages": [{"role": item.role, "content": item.content} for item in messages],
+                "temperature": temperature,
+                "max_tokens": output_limit,
+            }
+            return f"{base}/chat", headers, payload, "cohere"
+
+        # OpenAI / Mistral / Together / Groq / OpenRouter / Fireworks / Cerebras / HuggingFace / Ollama
         if self.settings.api_key:
             headers["Authorization"] = f"Bearer {self.settings.api_key}"
         payload = {
@@ -335,6 +363,17 @@ class OpenAICompatibleProvider:
                 prompt_tokens = usage.get("promptTokenCount")
                 completion_tokens = usage.get("candidatesTokenCount")
                 model_name = str(result.get("modelVersion") or self.settings.model)
+            elif wire_format == "cohere":
+                content_blocks = (result.get("message") or {}).get("content") or []
+                content = "".join(
+                    block.get("text", "")
+                    for block in content_blocks
+                    if isinstance(block, dict)
+                )
+                tokens = (result.get("usage") or {}).get("tokens") or {}
+                prompt_tokens = tokens.get("input_tokens")
+                completion_tokens = tokens.get("output_tokens")
+                model_name = str(self.settings.model)
             else:
                 choice = result["choices"][0]
                 content = choice["message"]["content"]

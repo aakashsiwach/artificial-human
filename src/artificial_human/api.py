@@ -41,6 +41,8 @@ from artificial_human.auth import (
 )
 from artificial_human.brain.evaluation import evaluate_text_similarity
 from artificial_human.brain.providers.openai_compatible import OpenAICompatibleProvider, ProviderSettings
+from artificial_human.brain.providers.registry import ProviderRegistry, ProviderUsageLedger
+from artificial_human.workspace import TenantWorkspaceManager
 from artificial_human.brain.providers.base import (
     ProviderNotConfiguredError,
     ProviderRateLimitError,
@@ -340,7 +342,20 @@ class ProviderSettingsRequest(BaseModel):
 class ProviderConnectionRequest(BaseModel):
     label: str = Field(default="", max_length=80)
     provider_kind: Literal[
-        "openai_compatible", "openai", "gemini", "anthropic", "groq", "openrouter"
+        "openai_compatible",
+        "openai",
+        "gemini",
+        "anthropic",
+        "bedrock",
+        "groq",
+        "openrouter",
+        "mistral",
+        "cohere",
+        "together",
+        "fireworks",
+        "cerebras",
+        "huggingface",
+        "azure_foundry",
     ] = "openai_compatible"
     base_url: str = Field(min_length=8, max_length=500)
     model: str = Field(min_length=1, max_length=200)
@@ -410,6 +425,46 @@ class SleepConsolidateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     verification_targets: dict[str, str] | None = None
     simulate_fast_interference: dict[str, str] | None = None
+
+
+class IntegrationConnectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform: Literal["github", "bitbucket"]
+    account_login: str = Field(min_length=1, max_length=120)
+    access_token: str = Field(min_length=4, max_length=4096)
+    workspace_slug: str = Field(default="", max_length=120)
+    auth_type: str = Field(default="oauth", max_length=40)
+    refresh_token: str = Field(default="", max_length=4096)
+    scopes: list[str] = Field(default_factory=list, max_length=20)
+    allowed_repos: list[str] = Field(default_factory=list, max_length=100)
+    write_enabled: bool = False
+
+
+class IntegrationPermissionsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    allowed_repos: list[str] | None = Field(default=None, max_length=100)
+    write_enabled: bool | None = None
+    scopes: list[str] | None = Field(default=None, max_length=20)
+
+
+class TenantRepoIndexRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repo_key: str = Field(min_length=1, max_length=160)
+    files: dict[str, str]
+
+
+class TenantRepoSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repo_key: str = Field(min_length=1, max_length=160)
+    query: str = Field(min_length=1, max_length=400)
+    top_k: int = Field(default=8, ge=1, le=50)
+
+
+class TenantPatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repo_key: str = Field(min_length=1, max_length=160)
+    goal: str = Field(min_length=1, max_length=500)
+    edits: dict[str, str]
 
 
 class LearningProposalRequest(BaseModel):
@@ -573,8 +628,19 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
 
         if authenticated_username and (not owner_name or authenticated_username.casefold() != owner_name):
             user_routes = (
-                request.url.path in {"/brain/respond", "/brain/status", "/settings/provider", "/settings/providers"}
+                request.url.path in {
+                    "/brain/respond",
+                    "/brain/status",
+                    "/settings/provider",
+                    "/settings/providers",
+                    "/settings/providers/catalog",
+                    "/settings/providers/usage",
+                    "/integrations",
+                    "/integrations/audit",
+                }
                 or request.url.path.startswith("/settings/providers/")
+                or request.url.path.startswith("/integrations/")
+                or request.url.path.startswith("/workspace/repositories/")
                 or request.url.path.startswith("/brain/sessions/")
             )
             if not user_routes:
@@ -586,7 +652,12 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         interactive_route = interactive_enabled and (
             (request.method in {"GET", "PUT"} and request.url.path == "/settings/provider")
             or (request.method in {"GET", "POST"} and request.url.path == "/settings/providers")
-            or (request.method in {"PUT", "DELETE"} and request.url.path.startswith("/settings/providers/"))
+            or (request.method == "GET" and request.url.path == "/settings/providers/catalog")
+            or (request.method == "GET" and request.url.path == "/settings/providers/usage")
+            or (request.method in {"PUT", "DELETE", "POST"} and request.url.path.startswith("/settings/providers/"))
+            or request.url.path == "/integrations"
+            or request.url.path.startswith("/integrations/")
+            or request.url.path.startswith("/workspace/repositories/")
             or (request.method == "GET" and request.url.path == "/brain/status")
             or (request.method == "POST" and request.url.path == "/brain/respond")
             or (request.method == "GET" and request.url.path == "/development/learning")
@@ -631,6 +702,10 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     app.state.account_store = account_store
     app.state.user_workspaces = OrderedDict()
     app.state.local_providers = {}
+    app.state.local_integrations = {}
+    app.state.local_audit = {}
+    app.state.tenant_workspaces = TenantWorkspaceManager()
+    app.state.usage_ledger = ProviderUsageLedger()
     app.state.provider_clients = OrderedDict()
 
     def get_organism() -> ArtificialOrganism:
@@ -782,7 +857,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         active = next((item["id"] for item in items if item["is_default"]), items[0]["id"] if items else None)
         return items, active
 
-    def _resolve_provider_override(request: Request, provider_id: str | None) -> OpenAICompatibleProvider | None:
+    def _resolve_provider_override(request: Request, provider_id: str | None) -> Any:
         actor, is_owner = _provider_actor(request)
         if provider_id == "env-default":
             if not is_owner:
@@ -802,18 +877,16 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 raise HTTPException(status_code=404, detail="Selected AI provider connection was not found.")
             return None
         cache_key = (actor.casefold(), str(creds["id"]))
-        clients: OrderedDict[tuple[str, str], OpenAICompatibleProvider] = app.state.provider_clients
+        clients = app.state.provider_clients
         if cache_key in clients:
             clients.move_to_end(cache_key)
             return clients[cache_key]
-        client = OpenAICompatibleProvider(
-            ProviderSettings(
-                base_url=str(creds["base_url"]),
-                model=str(creds["model"]),
-                api_key=str(creds["api_key"]),
-                provider_kind=str(creds.get("provider_kind") or "openai_compatible"),
-                allow_private_network=not public_deployment,
-            )
+        client = ProviderRegistry.build_provider(
+            provider_kind=str(creds.get("provider_kind") or "openai_compatible"),
+            base_url=str(creds["base_url"]),
+            model=str(creds["model"]),
+            api_key=str(creds["api_key"]),
+            allow_private_network=not public_deployment,
         )
         while len(clients) >= MAX_PROVIDER_CLIENTS:
             _, evicted = clients.popitem(last=False)
@@ -2928,6 +3001,183 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         from artificial_human.neural.unified_mind_eval import evaluate_unified_artificial_mind
 
         return evaluate_unified_artificial_mind()
+
+    @app.get("/settings/providers/catalog")
+    def get_provider_catalog() -> dict[str, Any]:
+        return {"catalog": list(ProviderRegistry.catalog())}
+
+    @app.get("/settings/providers/usage")
+    def get_provider_usage(request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        ledger: ProviderUsageLedger = app.state.usage_ledger
+        return ledger.summary(actor)
+
+    @app.post("/settings/providers/{provider_id}/test")
+    def test_saved_provider(provider_id: str, request: Request) -> dict[str, Any]:
+        provider = _resolve_provider_override(request, provider_id)
+        if provider is None:
+            provider = get_organism().chat_provider
+        return ProviderRegistry.test_connection(provider)
+
+    @app.get("/integrations")
+    def list_user_integrations(request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        if account_store is not None:
+            items = account_store.list_integrations(actor)
+        else:
+            raw = app.state.local_integrations.get(actor.casefold(), [])
+            items = [{k: v for k, v in item.items() if k not in {"access_token", "refresh_token"}} for item in raw]
+        return {"integrations": items}
+
+    @app.post("/integrations", status_code=201)
+    def connect_user_integration(payload: IntegrationConnectRequest, request: Request) -> dict[str, Any]:
+        from uuid import uuid4
+
+        actor, _ = _provider_actor(request)
+        if account_store is not None:
+            try:
+                created = account_store.connect_integration(
+                    actor,
+                    platform=payload.platform,
+                    account_login=payload.account_login,
+                    access_token=payload.access_token,
+                    workspace_slug=payload.workspace_slug,
+                    auth_type=payload.auth_type,
+                    refresh_token=payload.refresh_token,
+                    scopes=payload.scopes,
+                    allowed_repos=payload.allowed_repos,
+                    write_enabled=payload.write_enabled,
+                )
+            except AccountError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            return {"integration": created}
+
+        entries = app.state.local_integrations.setdefault(actor.casefold(), [])
+        allowed_list = sorted({r.strip() for r in payload.allowed_repos if r.strip()})
+        entry: dict[str, Any] = {
+            "id": str(uuid4()),
+            "platform": payload.platform,
+            "account_login": payload.account_login.strip(),
+            "workspace_slug": payload.workspace_slug.strip(),
+            "auth_type": payload.auth_type,
+            "access_token": payload.access_token.strip(),
+            "refresh_token": payload.refresh_token.strip(),
+            "scopes": sorted({s.strip() for s in payload.scopes if s.strip()}),
+            "allowed_repos": allowed_list,
+            "write_enabled": bool(payload.write_enabled),
+            "token_saved": True,
+        }
+        entries.append(entry)
+        app.state.local_audit.setdefault(actor.casefold(), []).append({
+            "action": "connect_integration",
+            "platform": payload.platform,
+            "repository": ",".join(allowed_list[:3]),
+            "detail": f"Connected {payload.platform} account '{entry['account_login']}'.",
+            "outcome": "ok",
+        })
+        return {"integration": {k: v for k, v in entry.items() if k not in {"access_token", "refresh_token"}}}
+
+    @app.patch("/integrations/{integration_id}/permissions")
+    def update_user_integration_permissions(
+        integration_id: str,
+        payload: IntegrationPermissionsRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        if account_store is not None:
+            try:
+                updated = account_store.update_integration_permissions(
+                    actor,
+                    integration_id,
+                    allowed_repos=payload.allowed_repos,
+                    write_enabled=payload.write_enabled,
+                    scopes=payload.scopes,
+                )
+            except AccountError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            return {"integration": updated}
+
+        entries = app.state.local_integrations.get(actor.casefold(), [])
+        target = next((e for e in entries if e["id"] == integration_id), None)
+        if target is None:
+            raise HTTPException(status_code=404, detail="Integration connection not found.")
+        if payload.allowed_repos is not None:
+            target["allowed_repos"] = sorted({r.strip() for r in payload.allowed_repos if r.strip()})
+        if payload.write_enabled is not None:
+            target["write_enabled"] = bool(payload.write_enabled)
+        if payload.scopes is not None:
+            target["scopes"] = sorted({s.strip() for s in payload.scopes if s.strip()})
+        return {"integration": {k: v for k, v in target.items() if k not in {"access_token", "refresh_token"}}}
+
+    @app.delete("/integrations/{integration_id}")
+    def disconnect_user_integration(integration_id: str, request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        if account_store is not None:
+            try:
+                account_store.disconnect_integration(actor, integration_id)
+            except AccountError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            return {"deleted": True}
+
+        entries = app.state.local_integrations.get(actor.casefold(), [])
+        before = len(entries)
+        entries[:] = [e for e in entries if e["id"] != integration_id]
+        if len(entries) == before:
+            raise HTTPException(status_code=404, detail="Integration connection not found.")
+        return {"deleted": True}
+
+    @app.get("/integrations/audit")
+    def get_integration_audit(request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        if account_store is not None:
+            return {"audit": account_store.list_audit_logs(actor)}
+        return {"audit": list(reversed(app.state.local_audit.get(actor.casefold(), [])))}
+
+    @app.post("/workspace/repositories/index")
+    def index_tenant_repository(payload: TenantRepoIndexRequest, request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        mgr: TenantWorkspaceManager = app.state.tenant_workspaces
+        try:
+            res = mgr.index_repository(actor, repo_key=payload.repo_key, files=payload.files)
+        except PermissionError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        if account_store is not None:
+            account_store.record_audit(actor, action="index_repository", repository=payload.repo_key, detail=f"Indexed {len(payload.files)} files.")
+        return res
+
+    @app.post("/workspace/repositories/search")
+    def search_tenant_repository(payload: TenantRepoSearchRequest, request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        mgr: TenantWorkspaceManager = app.state.tenant_workspaces
+        try:
+            hits = mgr.search_repository(actor, repo_key=payload.repo_key, query=payload.query, top_k=payload.top_k)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"hits": hits}
+
+    @app.post("/workspace/repositories/propose-patch")
+    def propose_tenant_patch(payload: TenantPatchRequest, request: Request) -> dict[str, Any]:
+        actor, _ = _provider_actor(request)
+        mgr: TenantWorkspaceManager = app.state.tenant_workspaces
+        try:
+            res = mgr.develop_patch_in_isolation(
+                actor,
+                repo_key=payload.repo_key,
+                edits=payload.edits,
+                goal=payload.goal,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if account_store is not None:
+            account_store.record_audit(
+                actor,
+                action="propose_patch",
+                repository=payload.repo_key,
+                detail=f"Prepared isolated patch across {len(payload.edits)} file(s).",
+            )
+        return res
 
     return app
 

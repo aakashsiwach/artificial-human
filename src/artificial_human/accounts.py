@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sqlite3
 from pathlib import Path
@@ -53,6 +54,35 @@ class AccountStore:
                     model TEXT NOT NULL,
                     api_key BLOB NOT NULL,
                     is_default INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS user_integrations (
+                    id TEXT PRIMARY KEY,
+                    username TEXT NOT NULL COLLATE NOCASE,
+                    platform TEXT NOT NULL,
+                    account_login TEXT NOT NULL,
+                    workspace_slug TEXT NOT NULL DEFAULT '',
+                    auth_type TEXT NOT NULL DEFAULT 'oauth',
+                    access_token BLOB NOT NULL,
+                    refresh_token BLOB,
+                    scopes_json TEXT NOT NULL,
+                    allowed_repos_json TEXT NOT NULL,
+                    write_enabled INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS user_audit_logs (
+                    id TEXT PRIMARY KEY,
+                    username TEXT NOT NULL COLLATE NOCASE,
+                    action TEXT NOT NULL,
+                    platform TEXT NOT NULL DEFAULT '',
+                    repository TEXT NOT NULL DEFAULT '',
+                    detail TEXT NOT NULL DEFAULT '',
+                    outcome TEXT NOT NULL DEFAULT 'ok',
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
             """)
@@ -414,3 +444,255 @@ class AccountStore:
             "model": active["model"],
             "api_key_saved": active["api_key_saved"],
         }
+
+    # ------------------------------------------------- user GitHub / Bitbucket integrations & audit
+
+    def connect_integration(
+        self,
+        username: str,
+        *,
+        platform: str,
+        account_login: str,
+        access_token: str,
+        workspace_slug: str = "",
+        auth_type: str = "oauth",
+        refresh_token: str = "",
+        scopes: tuple[str, ...] | list[str] = (),
+        allowed_repos: tuple[str, ...] | list[str] = (),
+        write_enabled: bool = False,
+    ) -> dict[str, Any]:
+        name = username.strip()
+        plat = platform.strip().lower()
+        if not name or plat not in {"github", "bitbucket"}:
+            raise AccountError("Platform must be 'github' or 'bitbucket' for an authenticated user.")
+        if not account_login.strip() or not access_token.strip():
+            raise AccountError("account_login and access_token are required.")
+        clean_scopes = sorted({s.strip() for s in scopes if s.strip()})
+        clean_repos = sorted({r.strip() for r in allowed_repos if r.strip()})
+        enc_access = self._cipher.encrypt(access_token.strip().encode("utf-8"))
+        enc_refresh = (
+            self._cipher.encrypt(refresh_token.strip().encode("utf-8"))
+            if refresh_token.strip()
+            else None
+        )
+        integration_id = str(uuid4())
+        with self._connect() as db:
+            cnt = db.execute(
+                "SELECT COUNT(*) AS cnt FROM user_integrations WHERE username=? COLLATE NOCASE",
+                (name,),
+            ).fetchone()["cnt"]
+            if cnt >= 12:
+                raise AccountError("Maximum of 12 developer integrations reached.")
+            db.execute(
+                """INSERT INTO user_integrations
+                   (id, username, platform, account_login, workspace_slug, auth_type,
+                    access_token, refresh_token, scopes_json, allowed_repos_json, write_enabled)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    integration_id,
+                    name,
+                    plat,
+                    account_login.strip()[:120],
+                    workspace_slug.strip()[:120],
+                    auth_type.strip()[:40] or "oauth",
+                    enc_access,
+                    enc_refresh,
+                    json.dumps(clean_scopes),
+                    json.dumps(clean_repos),
+                    1 if write_enabled else 0,
+                ),
+            )
+        self.record_audit(
+            name,
+            action="connect_integration",
+            platform=plat,
+            repository=",".join(clean_repos[:3]),
+            detail=f"Connected {plat} account '{account_login.strip()}' (write={bool(write_enabled)}).",
+        )
+        return {
+            "id": integration_id,
+            "platform": plat,
+            "account_login": account_login.strip()[:120],
+            "workspace_slug": workspace_slug.strip()[:120],
+            "auth_type": auth_type.strip()[:40] or "oauth",
+            "scopes": clean_scopes,
+            "allowed_repos": clean_repos,
+            "write_enabled": bool(write_enabled),
+            "token_saved": True,
+        }
+
+    def list_integrations(self, username: str) -> list[dict[str, Any]]:
+        name = username.strip()
+        if not name:
+            return []
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT id, platform, account_login, workspace_slug, auth_type,
+                          scopes_json, allowed_repos_json, write_enabled, created_at
+                   FROM user_integrations
+                   WHERE username=? COLLATE NOCASE
+                   ORDER BY created_at ASC""",
+                (name,),
+            ).fetchall()
+        return [
+            {
+                "id": str(r["id"]),
+                "platform": str(r["platform"]),
+                "account_login": str(r["account_login"]),
+                "workspace_slug": str(r["workspace_slug"]),
+                "auth_type": str(r["auth_type"]),
+                "scopes": json.loads(str(r["scopes_json"])),
+                "allowed_repos": json.loads(str(r["allowed_repos_json"])),
+                "write_enabled": bool(r["write_enabled"]),
+                "token_saved": True,
+            }
+            for r in rows
+        ]
+
+    def get_integration_credentials(self, username: str, integration_id: str) -> dict[str, Any] | None:
+        name = username.strip()
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT id, platform, account_login, workspace_slug, auth_type,
+                          access_token, refresh_token, scopes_json, allowed_repos_json, write_enabled
+                   FROM user_integrations
+                   WHERE id=? AND username=? COLLATE NOCASE""",
+                (integration_id, name),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            token = self._cipher.decrypt(bytes(row["access_token"])).decode("utf-8")
+            refresh = (
+                self._cipher.decrypt(bytes(row["refresh_token"])).decode("utf-8")
+                if row["refresh_token"]
+                else None
+            )
+        except (InvalidToken, ValueError) as exc:
+            raise AccountError("Stored integration credentials cannot be decrypted.") from exc
+        return {
+            "id": str(row["id"]),
+            "platform": str(row["platform"]),
+            "account_login": str(row["account_login"]),
+            "workspace_slug": str(row["workspace_slug"]),
+            "auth_type": str(row["auth_type"]),
+            "access_token": token,
+            "refresh_token": refresh,
+            "scopes": json.loads(str(row["scopes_json"])),
+            "allowed_repos": json.loads(str(row["allowed_repos_json"])),
+            "write_enabled": bool(row["write_enabled"]),
+        }
+
+    def update_integration_permissions(
+        self,
+        username: str,
+        integration_id: str,
+        *,
+        allowed_repos: list[str] | None = None,
+        write_enabled: bool | None = None,
+        scopes: list[str] | None = None,
+    ) -> dict[str, Any]:
+        name = username.strip()
+        current = self.get_integration_credentials(name, integration_id)
+        if current is None:
+            raise AccountError("Integration connection not found.")
+        next_repos = sorted({r.strip() for r in allowed_repos if r.strip()}) if allowed_repos is not None else current["allowed_repos"]
+        next_scopes = sorted({s.strip() for s in scopes if s.strip()}) if scopes is not None else current["scopes"]
+        next_write = current["write_enabled"] if write_enabled is None else bool(write_enabled)
+        with self._connect() as db:
+            db.execute(
+                """UPDATE user_integrations
+                   SET scopes_json=?, allowed_repos_json=?, write_enabled=?, updated_at=CURRENT_TIMESTAMP
+                   WHERE id=? AND username=? COLLATE NOCASE""",
+                (json.dumps(next_scopes), json.dumps(next_repos), 1 if next_write else 0, integration_id, name),
+            )
+        self.record_audit(
+            name,
+            action="update_integration_permissions",
+            platform=current["platform"],
+            repository=",".join(next_repos[:3]),
+            detail=f"Updated permissions (write={next_write}, repos={len(next_repos)}).",
+        )
+        return {
+            "id": integration_id,
+            "platform": current["platform"],
+            "account_login": current["account_login"],
+            "workspace_slug": current["workspace_slug"],
+            "auth_type": current["auth_type"],
+            "scopes": next_scopes,
+            "allowed_repos": next_repos,
+            "write_enabled": next_write,
+            "token_saved": True,
+        }
+
+    def disconnect_integration(self, username: str, integration_id: str) -> None:
+        name = username.strip()
+        existing = self.get_integration_credentials(name, integration_id)
+        with self._connect() as db:
+            cur = db.execute(
+                "DELETE FROM user_integrations WHERE id=? AND username=? COLLATE NOCASE",
+                (integration_id, name),
+            )
+            if cur.rowcount == 0:
+                raise AccountError("Integration connection not found.")
+        if existing:
+            self.record_audit(
+                name,
+                action="disconnect_integration",
+                platform=existing["platform"],
+                detail=f"Disconnected {existing['platform']} account '{existing['account_login']}'.",
+            )
+
+    def record_audit(
+        self,
+        username: str,
+        *,
+        action: str,
+        platform: str = "",
+        repository: str = "",
+        detail: str = "",
+        outcome: str = "ok",
+    ) -> None:
+        name = username.strip()
+        if not name:
+            return
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO user_audit_logs
+                   (id, username, action, platform, repository, detail, outcome)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(uuid4()),
+                    name,
+                    action[:80],
+                    platform[:40],
+                    repository[:200],
+                    detail[:500],
+                    outcome[:40],
+                ),
+            )
+
+    def list_audit_logs(self, username: str, *, limit: int = 50) -> list[dict[str, Any]]:
+        name = username.strip()
+        if not name:
+            return []
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT id, action, platform, repository, detail, outcome, created_at
+                   FROM user_audit_logs
+                   WHERE username=? COLLATE NOCASE
+                   ORDER BY created_at DESC LIMIT ?""",
+                (name, min(200, max(1, limit))),
+            ).fetchall()
+        return [
+            {
+                "id": str(r["id"]),
+                "action": str(r["action"]),
+                "platform": str(r["platform"]),
+                "repository": str(r["repository"]),
+                "detail": str(r["detail"]),
+                "outcome": str(r["outcome"]),
+                "created_at": str(r["created_at"]),
+            }
+            for r in rows
+        ]

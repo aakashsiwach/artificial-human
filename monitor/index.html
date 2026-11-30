@@ -302,6 +302,11 @@
         <section class="panel" aria-labelledby="presets-title">
           <div class="panel-heading"><div><p class="eyebrow">QUICK PRESETS</p><h2 id="presets-title">Choose a provider</h2></div><span class="subtle-tag">ENCRYPTED AT REST</span></div>
           <div id="provider-presets" class="provider-preset-grid">
+            <button type="button" class="provider-preset-card" data-kind="bedrock">
+              <span class="provider-badge badge-anthropic">BEDROCK</span>
+              <b>Amazon Bedrock</b>
+              <small>Claude · Nova · Llama (AWS SigV4)</small>
+            </button>
             <button type="button" class="provider-preset-card" data-kind="gemini">
               <span class="provider-badge badge-gemini">GEMINI</span>
               <b>Google Gemini</b>
@@ -327,6 +332,21 @@
               <b>OpenRouter</b>
               <small>Multi-model gateway</small>
             </button>
+            <button type="button" class="provider-preset-card" data-kind="mistral">
+              <span class="provider-badge badge-custom">MISTRAL</span>
+              <b>Mistral AI</b>
+              <small>codestral-latest · mistral-large</small>
+            </button>
+            <button type="button" class="provider-preset-card" data-kind="cohere">
+              <span class="provider-badge badge-custom">COHERE</span>
+              <b>Cohere</b>
+              <small>command-a · embed · rerank</small>
+            </button>
+            <button type="button" class="provider-preset-card" data-kind="together">
+              <span class="provider-badge badge-custom">TOGETHER</span>
+              <b>Together AI</b>
+              <small>Hosted open-weight models</small>
+            </button>
             <button type="button" class="provider-preset-card" data-kind="openai_compatible">
               <span class="provider-badge badge-custom">CUSTOM</span>
               <b>Custom / Ollama</b>
@@ -341,12 +361,16 @@
             <form id="provider-settings-form" class="provider-settings-form">
               <label>Provider type
                 <select id="provider-kind">
+                  <option value="bedrock">Amazon Bedrock (User AWS IAM)</option>
                   <option value="gemini">Google Gemini</option>
                   <option value="anthropic">Anthropic Claude</option>
                   <option value="openai">OpenAI / ChatGPT</option>
                   <option value="groq">Groq</option>
                   <option value="openrouter">OpenRouter</option>
-                  <option value="openai_compatible">Custom OpenAI-compatible</option>
+                  <option value="mistral">Mistral AI</option>
+                  <option value="cohere">Cohere</option>
+                  <option value="together">Together AI</option>
+                  <option value="openai_compatible">Custom / Ollama</option>
                 </select>
               </label>
               <label>Connection name
@@ -377,6 +401,39 @@
             </div>
           </section>
         </div>
+
+        <section id="integrations-panel" class="panel" aria-labelledby="integrations-title">
+          <div class="panel-heading"><div><p class="eyebrow">USER-OWNED REPOSITORIES · GITHUB &amp; BITBUCKET</p><h2 id="integrations-title">Developer integrations</h2></div><span class="subtle-tag">ISOLATED PER ACCOUNT</span></div>
+          <form id="integration-form" class="provider-settings-form">
+            <label>Platform
+              <select id="integration-platform">
+                <option value="github">GitHub App / OAuth</option>
+                <option value="bitbucket">Bitbucket Cloud OAuth 2.0</option>
+              </select>
+            </label>
+            <label>Account login / username
+              <input id="integration-login" type="text" placeholder="e.g. your-username" required>
+            </label>
+            <label>Workspace / organization (optional for Bitbucket)
+              <input id="integration-workspace" type="text" placeholder="e.g. my-workspace">
+            </label>
+            <label>Authorized repositories (comma-separated)
+              <input id="integration-repos" type="text" placeholder="owner/repo-a, owner/repo-b">
+            </label>
+            <label>OAuth / Installation token (encrypted at rest; never sent back to browser)
+              <input id="integration-token" type="password" autocomplete="new-password" placeholder="Paste scoped token" required>
+            </label>
+            <label class="consent-check">
+              <input id="integration-write" type="checkbox"> Enable write permissions for branches &amp; pull requests (owner approval still required to merge)
+            </label>
+            <button class="primary-button" type="submit">Connect repository host</button>
+            <p id="integration-state" class="chat-note" role="status" aria-live="polite" hidden></p>
+          </form>
+          <div id="integrations-list" class="connected-providers-list" style="margin-top:14px;">
+            <p class="empty-state">No GitHub or Bitbucket accounts connected yet.</p>
+          </div>
+          <div id="integration-audit-list" class="systems-grid" style="margin-top:12px;"></div>
+        </section>
 
         <section class="panel" aria-labelledby="passkey-title">
           <div class="panel-heading"><div><p class="eyebrow">DEVICE SECURITY &amp; HARDWARE BIOMETRICS</p><h2 id="passkey-title">Face ID · Windows Hello · Passkeys</h2></div><span id="passkey-state" class="subtle-tag">NOT REGISTERED</span></div>

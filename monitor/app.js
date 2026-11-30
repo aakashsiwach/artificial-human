@@ -34,6 +34,13 @@
   const runtimeAdminState = byId("runtime-admin-state");
 
   const PROVIDER_PRESETS = {
+    bedrock: {
+      name: "Amazon Bedrock",
+      badge: "BEDROCK",
+      badgeClass: "badge-anthropic",
+      baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com",
+      models: ["anthropic.claude-3-7-sonnet-20250219-v1:0", "amazon.nova-pro-v1:0", "meta.llama3-3-70b-instruct-v1:0"]
+    },
     gemini: {
       name: "Google Gemini",
       badge: "GEMINI",
@@ -68,6 +75,27 @@
       badgeClass: "badge-openrouter",
       baseUrl: "https://openrouter.ai/api/v1",
       models: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.5-flash"]
+    },
+    mistral: {
+      name: "Mistral AI",
+      badge: "MISTRAL",
+      badgeClass: "badge-custom",
+      baseUrl: "https://api.mistral.ai/v1",
+      models: ["codestral-latest", "mistral-large-latest"]
+    },
+    cohere: {
+      name: "Cohere",
+      badge: "COHERE",
+      badgeClass: "badge-custom",
+      baseUrl: "https://api.cohere.com/v2",
+      models: ["command-a-03-2025", "command-r-plus"]
+    },
+    together: {
+      name: "Together AI",
+      badge: "TOGETHER",
+      badgeClass: "badge-custom",
+      baseUrl: "https://api.together.xyz/v1",
+      models: ["Qwen/Qwen2.5-Coder-32B-Instruct", "meta-llama/Llama-3.3-70B-Instruct-Turbo"]
     },
     openai_compatible: {
       name: "Custom / Ollama",
@@ -1795,6 +1823,98 @@
   window.addEventListener("pagehide", () => {
     if (speechRecognition) speechRecognition.abort();
     stopCamera();
+  });
+
+  const integrationForm = byId("integration-form");
+  const integrationPlatform = byId("integration-platform");
+  const integrationLogin = byId("integration-login");
+  const integrationWorkspace = byId("integration-workspace");
+  const integrationRepos = byId("integration-repos");
+  const integrationToken = byId("integration-token");
+  const integrationWrite = byId("integration-write");
+  const integrationState = byId("integration-state");
+  const integrationsList = byId("integrations-list");
+  const integrationAuditList = byId("integration-audit-list");
+
+  const loadIntegrations = async () => {
+    if (!activeSession || !integrationsList) return;
+    try {
+      const [intResp, audResp] = await Promise.all([apiFetch("/integrations"), apiFetch("/integrations/audit")]);
+      const intData = await responsePayload(intResp);
+      const audData = await responsePayload(audResp);
+      const items = Array.isArray(intData.integrations) ? intData.integrations : [];
+      if (!items.length) {
+        integrationsList.replaceChildren(safeNode("p", "empty-state", "No GitHub or Bitbucket accounts connected yet."));
+      } else {
+        integrationsList.replaceChildren(...items.map((item) => {
+          const card = safeNode("article", "connected-provider-card");
+          const top = safeNode("div", "connected-provider-top");
+          const title = safeNode("div", "connected-provider-title");
+          title.append(
+            safeNode("span", "provider-badge badge-custom", String(item.platform || "").toUpperCase()),
+            safeNode("b", "", item.account_login + (item.workspace_slug ? " · " + item.workspace_slug : ""))
+          );
+          top.append(title, safeNode("span", "default-pill", item.write_enabled ? "READ + PR WRITE" : "READ-ONLY"));
+          const meta = safeNode("div", "connected-provider-meta");
+          meta.append(
+            safeNode("span", "", "Repos: " + ((item.allowed_repos || []).join(", ") || "All authorized")),
+            safeNode("span", "", "Encrypted token saved")
+          );
+          const actions = safeNode("div", "connected-provider-actions");
+          const delBtn = safeNode("button", "secondary-button compact-button danger-button", "Disconnect");
+          delBtn.type = "button";
+          delBtn.addEventListener("click", async () => {
+            delBtn.disabled = true;
+            await apiFetch("/integrations/" + encodeURIComponent(item.id), {method: "DELETE"});
+            await loadIntegrations();
+          });
+          actions.append(delBtn);
+          card.append(top, meta, actions);
+          return card;
+        }));
+      }
+      if (integrationAuditList) {
+        const logs = Array.isArray(audData.audit) ? audData.audit : [];
+        integrationAuditList.replaceChildren();
+        logs.slice(0, 6).forEach((entry) => appendTile(integrationAuditList, pretty(entry.action), entry.detail || entry.platform || "ok"));
+      }
+    } catch { /* panel remains usable */ }
+  };
+
+  integrationForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!activeSession) return;
+    const repos = (integrationRepos?.value || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const writeOn = Boolean(integrationWrite?.checked);
+    const plat = integrationPlatform?.value || "github";
+    const scopes = plat === "bitbucket"
+      ? (writeOn ? ["repository", "pullrequest", "repository:write", "pullrequest:write"] : ["repository", "pullrequest"])
+      : (writeOn ? ["metadata:read", "contents:read", "contents:write", "pull_requests:write"] : ["metadata:read", "contents:read", "pull_requests:read"]);
+    try {
+      const resp = await apiFetch("/integrations", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          platform: plat,
+          account_login: integrationLogin?.value.trim() || "",
+          workspace_slug: integrationWorkspace?.value.trim() || "",
+          access_token: integrationToken?.value || "",
+          scopes,
+          allowed_repos: repos,
+          write_enabled: writeOn,
+        }),
+      });
+      const data = await responsePayload(resp);
+      if (!resp.ok) throw new Error(data.detail || "Unable to save integration.");
+      if (integrationToken) integrationToken.value = "";
+      showMessage(integrationState, "Connected " + plat + " repository access cleanly.");
+      await loadIntegrations();
+    } catch (err) {
+      showMessage(integrationState, err instanceof Error ? err.message : "Failed to connect integration.");
+    }
+  });
+  window.addEventListener("organism:view", (ev) => {
+    if (ev.detail?.view === "settings") loadIntegrations().catch(() => {});
   });
 
   resetChatLog();
