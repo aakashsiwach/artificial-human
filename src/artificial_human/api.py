@@ -66,7 +66,10 @@ from artificial_human.integrations.github_user import (
     poll_github_device_token,
     request_github_device_code,
 )
-from artificial_human.memory.personal_identity import PersonalMemoryCategory
+from artificial_human.memory.personal_identity import (
+    PersonalMemoryCategory,
+    redact_sensitive_secrets,
+)
 from artificial_human.neural.knowledge import NeuralDomainGroup
 from artificial_human.development.learning_pr import GitHubPullRequestPublisher
 from artificial_human.development.measured_improvement import build_noise_floor_proposal
@@ -2026,6 +2029,19 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
         )
         turn_count = (len(session_turns) // 2) if isinstance(session_turns, list) else 0
         neural_hits = organism_ref.neural_knowledge.recall(payload.message, top_k=4)
+        repo_awareness_chat = {
+            "repository": repo_report["repository"],
+            "existing_files": repo_report["existing_files"],
+            "missing_files": repo_report["missing_files"],
+            "core_modules": repo_report.get("core_modules", []),
+            "verified_gaps": repo_report["verified_gaps"],
+        }
+        ci_summary = repo_report.get("code_intelligence")
+        if isinstance(ci_summary, dict):
+            repo_awareness_chat["code_intelligence"] = {
+                "python_files": ci_summary.get("python_files"),
+                "total_symbols": ci_summary.get("total_symbols"),
+            }
         session_context: dict[str, Any] = {
             "authenticated_actor": actor,
             "is_creator_owner": is_owner,
@@ -2039,28 +2055,61 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             "multimodal_perception": perception_summary,
             "social_dialogue": social_dialogue,
             "curiosity_prompt": curiosity_prompt.as_dict() if curiosity_prompt else None,
-            "personal_memories": personal_dicts,
-            "personal_memory_citations": personal_citations,
-            "neural_knowledge_recall": [h.as_dict() for h in neural_hits],
+            "personal_memories": personal_dicts[:4],
+            "personal_memory_citations": personal_citations[:4],
+            "neural_knowledge_recall": [h.as_dict() for h in neural_hits[:3]],
             "authorized_github_login": authorized_gh_login,
             "authorized_github_repos": authorized_gh_repos,
-            "repository_awareness": repo_report,
+            "repository_awareness": repo_awareness_chat,
             "capability_manifest": repo_report["capability_manifest"],
         }
+        minimal_413_context: dict[str, Any] = {
+            "authenticated_actor": actor,
+            "is_creator_owner": is_owner,
+            "constitutional_creator": FOUNDER_NAME if is_owner else None,
+            "creator_identity": organism_ref.creator_identity.as_dict(),
+            "sky_identity": dict(ENTITY_SELF_MODEL),
+            "conversation_turn_count": turn_count,
+            "personal_memories": personal_dicts[:2],
+            "authorized_github_login": authorized_gh_login,
+            "authorized_github_repos": authorized_gh_repos,
+            "capability_manifest": repo_report["capability_manifest"],
+        }
+
+        def _is_payload_too_large(exc: Exception) -> bool:
+            msg = str(exc).casefold()
+            return "413" in msg or "payload too large" in msg or "request too large" in msg
+
         failed_providers: list[dict[str, Any]] = []
         provider_used: str | None = None
         result = None
         try:
             if not provider_candidates:
-                result = organism_ref.cognitive_brain.respond(
-                    owner_id=organism_ref.owner_id,
-                    query=payload.message,
-                    profile=organism_ref.identity,
-                    mode=payload.mode,
-                    session_id=payload.session_id,
-                    provider_override=None,
-                    session_context=session_context,
-                )
+                try:
+                    result = organism_ref.cognitive_brain.respond(
+                        owner_id=organism_ref.owner_id,
+                        query=payload.message,
+                        profile=organism_ref.identity,
+                        mode=payload.mode,
+                        session_id=payload.session_id,
+                        provider_override=None,
+                        session_context=session_context,
+                    )
+                except ProviderRequestError as err:
+                    if not _is_payload_too_large(err):
+                        raise
+                    result = organism_ref.cognitive_brain.respond(
+                        owner_id=organism_ref.owner_id,
+                        query=payload.message,
+                        profile=organism_ref.identity,
+                        mode=payload.mode,
+                        session_id=payload.session_id,
+                        provider_override=None,
+                        session_context=minimal_413_context,
+                        max_memories=2,
+                        max_demonstrations=1,
+                        compact_mode=True,
+                    )
             else:
                 last_rate_limit: ProviderRateLimitError | None = None
                 last_request_error: ProviderRequestError | None = None
@@ -2092,11 +2141,46 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                         })
                         last_rate_limit = err
                     except ProviderRequestError as err:
+                        if _is_payload_too_large(err):
+                            try:
+                                result = organism_ref.cognitive_brain.respond(
+                                    owner_id=organism_ref.owner_id,
+                                    query=payload.message,
+                                    profile=organism_ref.identity,
+                                    mode=payload.mode,
+                                    session_id=payload.session_id,
+                                    provider_override=cand["client"],
+                                    session_context=minimal_413_context,
+                                    max_memories=2,
+                                    max_demonstrations=1,
+                                    compact_mode=True,
+                                )
+                                provider_used = cand["provider_id"]
+                                break
+                            except ProviderRateLimitError as retry_rl:
+                                cooldown_s = max(
+                                    1.0, min(60.0, float(retry_rl.retry_after_seconds or 15.0))
+                                )
+                                app.state.provider_cooldowns[(actor.casefold(), cand["provider_id"])] = (
+                                    monotonic() + cooldown_s
+                                )
+                                failed_providers.append({
+                                    "provider_id": cand["provider_id"],
+                                    "label": cand["label"],
+                                    "model": cand["model"],
+                                    "status_code": 429,
+                                    "reason": str(retry_rl),
+                                    "retry_after_seconds": retry_rl.retry_after_seconds,
+                                })
+                                last_rate_limit = retry_rl
+                                continue
+                            except ProviderRequestError as retry_err:
+                                err = retry_err
                         failed_providers.append({
                             "provider_id": cand["provider_id"],
                             "label": cand["label"],
                             "model": cand["model"],
-                            "status_code": 502,
+                            "status_code": 413 if _is_payload_too_large(err) else 502,
                             "reason": str(err),
                         })
                         last_request_error = err
@@ -2120,14 +2204,22 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             )
             raise HTTPException(status_code=429, detail=str(error), headers=headers) from error
         except ProviderRequestError as error:
+            if _is_payload_too_large(error):
+                raise HTTPException(
+                    status_code=413,
+                    detail="Prompt exceeded the active provider context budget even after compacting. "
+                    "Start a fresh session or select a higher-limit model/provider.",
+                ) from error
             raise HTTPException(status_code=502, detail=str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         assert result is not None
+        safe_user_turn, _ = redact_sensitive_secrets(payload.message)
+        safe_assistant_turn, _ = redact_sensitive_secrets(result.answer)
         saved_personal_turns = organism_ref.personal_memory.ingest_conversation_turn(
             actor,
-            user_message=payload.message,
-            assistant_reply=result.answer,
+            user_message=safe_user_turn,
+            assistant_reply=safe_assistant_turn,
             session_id=result.session_id,
         )
         return {

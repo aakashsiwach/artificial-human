@@ -154,9 +154,17 @@ class ArtificialOrganism:
         resolved_personal_db = personal_memory_path or (
             os.getenv("ARTIFICIAL_HUMAN_PERSONAL_MEMORY_DB_PATH", "").strip() or None
         )
+        personal_enc_key = (
+            os.getenv("ARTIFICIAL_HUMAN_ACCOUNT_ENCRYPTION_KEY", "").strip()
+            or os.getenv("ARTIFICIAL_HUMAN_AUTH_SESSION_SECRET", "").strip()
+            or None
+        )
         self.learning_events = LearningEventLog(bus=self.nervous_system, storage_path=events_db)
         self.semantic_graph = SemanticKnowledgeGraph(storage_path=semantic_db)
-        self.personal_memory = PersonalMemoryManager(storage_path=resolved_personal_db)
+        self.personal_memory = PersonalMemoryManager(
+            storage_path=resolved_personal_db,
+            encryption_key=personal_enc_key,
+        )
         self.procedural_memory = ProceduralMemoryStore()
         self.assessment_engine = LearningAssessmentEngine(graph=self.semantic_graph, events=self.learning_events)
         self.checkpoint_manager = NeuralCheckpointManager(events=self.learning_events)
@@ -222,10 +230,12 @@ class ArtificialOrganism:
     def personal_memory_persistence_status(self) -> dict[str, Any]:
         """Verify whether personal identity continuity storage resides on a real persistent volume."""
         pm_path = getattr(self.personal_memory, "_storage_path", None)
+        encrypted_at_rest = bool(getattr(self.personal_memory, "encrypted_at_rest", False))
         if pm_path is None:
             return {
                 "mode": "volatile",
                 "backend": "memory",
+                "encrypted_at_rest": False,
                 "survives_process_restart": False,
                 "survives_redeploy": False,
                 "durability_verified": False,
@@ -240,6 +250,7 @@ class ArtificialOrganism:
         return {
             "mode": "durable" if verified else "file_backed_unverified",
             "backend": "sqlite",
+            "encrypted_at_rest": encrypted_at_rest,
             "database_path": str(resolved),
             "declared_persistent_volume": str(volume) if volume else None,
             "inside_declared_volume": inside_volume,

@@ -9,14 +9,18 @@ for cross-restart continuity.
 
 from __future__ import annotations
 
+import base64
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+import hashlib
 from pathlib import Path
 import re
 import sqlite3
 from threading import RLock
 from typing import Any, Literal
 from uuid import uuid4
+
+from cryptography.fernet import Fernet, InvalidToken
 
 PersonalMemoryCategory = Literal[
     "identity",
@@ -72,6 +76,24 @@ _LOW_SIGNAL_TURN_RE = re.compile(
     r"^(hi|hello|hey|ok|okay|thanks|thank you|yes|no|do you know me\??|who am i\??|what were we working on\??)$",
     re.IGNORECASE,
 )
+
+_SECRET_ASSIGN_RE = re.compile(
+    r"\b(password|passcode|passphrase|pin|secret|api[_\s-]?key|access[_\s-]?token|oauth[_\s-]?token)"
+    r"(\s*(?:is|was|=|:)\s*)([^\s,;\"'`]{3,})",
+    re.IGNORECASE,
+)
+_KNOWN_TOKEN_RE = re.compile(
+    r"\b((?:ghp|ghu|gho|ghs|ghr|github_pat)_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{16,})\b"
+)
+
+
+def redact_sensitive_secrets(text: str) -> tuple[str, bool]:
+    """Scrub plaintext passwords, passphrases, and API/OAuth tokens before memory storage."""
+    if not text:
+        return text, False
+    redacted, count_a = _SECRET_ASSIGN_RE.subn(r"\1\2[REDACTED_SECRET]", text)
+    redacted, count_b = _KNOWN_TOKEN_RE.subn("[REDACTED_SECRET]", redacted)
+    return redacted, (count_a + count_b) > 0
 
 
 def _utc_now() -> str:
@@ -132,15 +154,41 @@ class PersonalMemoryManager:
         *,
         storage_path: str | Path | None = None,
         max_records_per_account: int = 500,
+        encryption_key: str | None = None,
     ) -> None:
         self._lock = RLock()
         self._max_records_per_account = max(20, max_records_per_account)
         self._storage_path: Path | None = Path(storage_path) if storage_path else None
+        self._cipher: Fernet | None = None
+        if encryption_key and encryption_key.strip():
+            derived = hashlib.sha256(encryption_key.strip().encode("utf-8")).digest()
+            self._cipher = Fernet(base64.urlsafe_b64encode(derived))
         self._consents: dict[str, PersonalConsentGrant] = {}
         self._records: dict[str, PersonalMemoryRecord] = {}
         if self._storage_path is not None:
             self._init_sqlite()
             self._load_sqlite()
+
+    @property
+    def encrypted_at_rest(self) -> bool:
+        return bool(self._cipher is not None and self._storage_path is not None)
+
+    def _encrypt_text(self, value: str) -> str:
+        if self._cipher is None or not value:
+            return value
+        token = self._cipher.encrypt(value.encode("utf-8")).decode("ascii")
+        return f"enc:v1:{token}"
+
+    def _decrypt_text(self, value: str) -> str:
+        if not value or not value.startswith("enc:v1:"):
+            return value
+        if self._cipher is None:
+            return "[UNREADABLE_ENCRYPTED_MEMORY]"
+        token = value[len("enc:v1:") :]
+        try:
+            return self._cipher.decrypt(token.encode("ascii")).decode("utf-8")
+        except InvalidToken:
+            return "[UNREADABLE_ENCRYPTED_MEMORY]"
 
     @property
     def persistent(self) -> bool:
@@ -216,14 +264,14 @@ class PersonalMemoryManager:
                     account_id=row["account_id"],
                     category=row["category"],
                     fact_key=row["fact_key"],
-                    content=row["content"],
+                    content=self._decrypt_text(row["content"]),
                     source=row["source"],
                     epistemic_status=row["epistemic_status"],
                     confidence=float(row["confidence"]),
                     version=int(row["version"]),
                     supersedes_id=row["supersedes_id"],
                     superseded_by=row["superseded_by"],
-                    correction_reason=row["correction_reason"],
+                    correction_reason=self._decrypt_text(row["correction_reason"]),
                     consent_id=row["consent_id"],
                     supporting_refs=tuple(str(item) for item in raw_refs),
                     created_at=row["created_at"],
@@ -271,14 +319,14 @@ class PersonalMemoryManager:
                     record.account_id,
                     record.category,
                     record.fact_key,
-                    record.content,
+                    self._encrypt_text(record.content),
                     record.source,
                     record.epistemic_status,
                     record.confidence,
                     record.version,
                     record.supersedes_id,
                     record.superseded_by,
-                    record.correction_reason,
+                    self._encrypt_text(record.correction_reason),
                     record.consent_id,
                     json.dumps(list(record.supporting_refs), ensure_ascii=False),
                     record.created_at,
@@ -409,7 +457,7 @@ class PersonalMemoryManager:
         if category not in VALID_PERSONAL_CATEGORIES:
             raise ValueError(f"Unsupported personal memory category: {category!r}")
         norm = _normalize_account(account_id)
-        cleaned_content = content.strip()
+        cleaned_content, _ = redact_sensitive_secrets(content.strip())
         if not cleaned_content:
             raise ValueError("content must be non-empty")
         resolved_consent = self.active_consent_id(norm, consent_id)
@@ -497,7 +545,7 @@ class PersonalMemoryManager:
         epistemic_status: Literal["asserted", "inferred"] = "asserted",
     ) -> PersonalMemoryRecord:
         norm = _normalize_account(account_id)
-        cleaned = new_content.strip()
+        cleaned, _ = redact_sensitive_secrets(new_content.strip())
         if not cleaned:
             raise ValueError("new_content must be non-empty")
         with self._lock:
@@ -605,7 +653,7 @@ class PersonalMemoryManager:
         if active_consent is None:
             return []
 
-        cleaned_user = " ".join(user_message.strip().split())
+        cleaned_user, _ = redact_sensitive_secrets(" ".join(user_message.strip().split()))
         if not cleaned_user:
             return []
 
@@ -690,7 +738,8 @@ class PersonalMemoryManager:
         if len(cleaned_user) >= 12 and not is_pure_recall_question and not stored:
             summary = cleaned_user[:240]
             if assistant_reply and assistant_reply.strip():
-                summary = f"{summary} | Assistant summary: {' '.join(assistant_reply.strip().split())[:180]}"
+                safe_reply, _ = redact_sensitive_secrets(" ".join(assistant_reply.strip().split()))
+                summary = f"{summary} | Assistant summary: {safe_reply[:180]}"
             stored.append(
                 self.store_memory(
                     norm,

@@ -40,6 +40,29 @@ def capability_manifest(*, github_connected: bool = False, owner_actor: bool = F
         "can_auto_merge_pr": False,
         "can_auto_deploy": False,
         "can_expose_secrets": False,
+        "account_management": {
+            "built_in": True,
+            "routes": ["/accounts/register", "/accounts/login", "/auth/password", "/auth/passkey/register/options", "/auth/passkey/options"],
+            "source_files": ["src/artificial_human/accounts.py", "src/artificial_human/auth.py"],
+            "security": ["PBKDF2 password hashing", "encrypted SQLite vault", "per-account isolation", "WebAuthn passkeys"],
+        },
+        "personal_memory": {
+            "built_in": True,
+            "routes": ["/memory/personal/consent", "/memory/personal", "/memory/personal/recall"],
+            "source_files": ["src/artificial_human/memory/personal_identity.py"],
+            "never_stores_passwords": True,
+        },
+        "neural_knowledge": {
+            "built_in": True,
+            "routes": ["/neural/knowledge/status", "/neural/knowledge/recall", "/neural/knowledge/learn", "/neural/knowledge/checkpoint"],
+            "source_files": ["src/artificial_human/neural/knowledge/engine.py", "src/artificial_human/neural/knowledge/catalog.py"],
+        },
+        "github_integration": {
+            "built_in": True,
+            "connected": github_connected,
+            "routes": ["/integrations/github/oauth/start", "/integrations/github/oauth/callback", "/integrations/github/repos"],
+            "source_files": ["src/artificial_human/integrations/github_user.py"],
+        },
     }
 
 
@@ -75,6 +98,11 @@ def inspect_live_repository(
     src_pkg = root / "src" / "artificial_human"
     packages = (
         sorted(p.name for p in src_pkg.iterdir() if p.is_dir() and not p.name.startswith("__"))
+        if src_pkg.is_dir()
+        else []
+    )
+    core_modules = (
+        sorted(p.name for p in src_pkg.glob("*.py") if not p.name.startswith("__"))
         if src_pkg.is_dir()
         else []
     )
@@ -141,6 +169,7 @@ def inspect_live_repository(
         "existing_files": {k: v for k, v in checks.items() if v},
         "missing_files": [k for k, v in checks.items() if not v],
         "workflow_files": workflow_files,
+        "core_modules": core_modules,
         "python_packages": packages,
         "test_file_count": test_file_count,
         "indexed_files": len(autonomy.index.files) if autonomy is not None else 0,
