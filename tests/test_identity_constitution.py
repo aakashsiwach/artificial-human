@@ -4,6 +4,8 @@ from artificial_human.identity.constitution import (
     ENTITY_GENDER_PRESENTATION,
     ENTITY_NAME,
     ENTITY_PERSONALITY_FOUNDATION,
+    ENTITY_SELF_MODEL,
+    DEVELOPMENTAL_STAGE_ORDER,
     ENTITY_PRONOUNS,
     FOUNDER_NAME,
     constitution_summary,
@@ -27,6 +29,9 @@ def test_core_identity_defines_newborn_masculine_persona_without_biological_clai
     assert ENTITY_DEVELOPMENT_STAGE == "newborn"
     assert "masculine persona" in ENTITY_GENDER_PRESENTATION
     assert "curious" in ENTITY_PERSONALITY_FOUNDATION
+    assert ENTITY_SELF_MODEL["creator"] == "Aakash Siwach"
+    assert ENTITY_SELF_MODEL["development_stage"] == "newborn"
+    assert DEVELOPMENTAL_STAGE_ORDER[0] == "newborn"
     assert any("biological sex" in principle for principle in profile.principles)
 
 
