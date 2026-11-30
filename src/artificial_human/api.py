@@ -397,6 +397,21 @@ class AutonomySecurityScanRequest(BaseModel):
     diff: str = Field(default="", max_length=200_000)
 
 
+class SocialObserveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    agent_id: str = Field(min_length=1, max_length=80)
+    position: float = Field(ge=-1.0, le=1.0)
+    action: Literal[-1, 0, 1]
+    candidate_goals: dict[str, float]
+    cooperative: bool | None = None
+
+
+class SleepConsolidateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    verification_targets: dict[str, str] | None = None
+    simulate_fast_interference: dict[str, str] | None = None
+
+
 class LearningProposalRequest(BaseModel):
     mode: Literal["measured_gap", "provider_gap"] = "measured_gap"
     base_revision: str | None = Field(default=None, min_length=40, max_length=40)
@@ -577,6 +592,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             or (request.method == "GET" and request.url.path == "/development/learning")
             or (request.method == "POST" and request.url.path.startswith("/development/proposals/"))
             or request.url.path.startswith("/autonomy/")
+            or request.url.path.startswith("/cognition/")
             or (request.method == "GET" and request.url.path == "/monitor/durability")
             or (request.method == "GET" and request.url.path == "/auth/passkey/public")
             or (request.method == "GET" and request.url.path == "/identity/constitution")
@@ -1454,6 +1470,14 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 "persistence_mode": organism_ref.persistence_status().get("mode", "volatile"),
             },
             "autonomy_milestones": organism_ref.autonomy.status()["milestones"],
+            "unified_mind": {
+                "metacognition": loop_snap.get("metacognition", {}),
+                "social_cognition": loop_snap.get("social_cognition", {}),
+                "interoception_affect": loop_snap.get("interoception_affect", {}),
+                "executive": loop_snap.get("executive", {}),
+                "lifecycle": loop_snap.get("lifecycle", {}),
+                "allen_circuit": loop_snap.get("allen_circuit", {}),
+            },
         }
 
     @app.get("/monitor/neural")
@@ -2856,6 +2880,54 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             diff_text=payload.diff,
         )
         return report.as_dict()
+
+    @app.get("/cognition/mind-state")
+    def get_unified_mind_state() -> dict[str, Any]:
+        organism_ref = get_organism()
+        loop = organism_ref.organism_loop
+        return {
+            "metacognition": loop.metacognition.learning_progress(),
+            "social_cognition": loop.social_cognition.snapshot(),
+            "interoception_affect": loop.interoception_affect.snapshot(),
+            "executive": loop.executive.snapshot(),
+            "lifecycle": loop.lifecycle.snapshot(),
+            "allen_circuit": loop.allen_circuit.snapshot(),
+            "research_findings": len(organism_ref.research_engine.findings),
+            "research_gap_proposals": len(organism_ref.research_engine.gap_proposals),
+        }
+
+    @app.post("/cognition/social/observe")
+    def observe_social_agent(payload: SocialObserveRequest) -> dict[str, Any]:
+        sc = get_organism().organism_loop.social_cognition
+        model = sc.observe_agent_action(
+            agent_id=payload.agent_id,
+            position=payload.position,
+            action=payload.action,
+            candidate_goals=payload.candidate_goals,
+            cooperative=payload.cooperative,
+        )
+        predicted_action, confidence = sc.predict_next_action(payload.agent_id, payload.candidate_goals)
+        return {
+            "agent": model.as_dict(),
+            "predicted_next_action": predicted_action,
+            "confidence": confidence,
+            "recommended_stance": sc.recommend_interaction_stance(payload.agent_id),
+        }
+
+    @app.post("/cognition/sleep/consolidate")
+    def trigger_sleep_consolidation(payload: SleepConsolidateRequest) -> dict[str, Any]:
+        lc = get_organism().organism_loop.lifecycle
+        report = lc.run_sleep_consolidation(
+            verification_targets=payload.verification_targets,
+            simulate_fast_interference=payload.simulate_fast_interference,
+        )
+        return report.as_dict()
+
+    @app.post("/cognition/evaluate")
+    def evaluate_mind_benchmarks() -> dict[str, Any]:
+        from artificial_human.neural.unified_mind_eval import evaluate_unified_artificial_mind
+
+        return evaluate_unified_artificial_mind()
 
     return app
 

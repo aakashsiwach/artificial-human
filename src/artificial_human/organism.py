@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from artificial_human import __version__
 from artificial_human.autonomy import AutonomyPipeline
+from artificial_human.autonomy.research_engine import ResearchKnowledgeEngine
 from artificial_human.brain.planner import Planner
 from artificial_human.brain.providers.base import ChatProvider
 from artificial_human.brain.providers.openai_compatible import OpenAICompatibleProvider
@@ -92,6 +93,7 @@ class ArtificialOrganism:
             knowledge_path=knowledge_db_path,
             registry=self.learning_proposals,
         )
+        self.research_engine = ResearchKnowledgeEngine(knowledge_store=self.autonomy.knowledge)
         self.long_term_memory = LongTermMemory(
             self.memory, self.embedding_provider, search_config or SearchConfig.from_env()
         )

@@ -470,6 +470,23 @@
     if (autoTag && milestones.m6_controlled_autonomy) {
       autoTag.textContent = pretty(milestones.m6_controlled_autonomy).toUpperCase();
     }
+    const umGrid = byId("unified-mind-grid");
+    const phaseTag = byId("lifecycle-phase-tag");
+    const um = payload.unified_mind || {};
+    if (umGrid) {
+      umGrid.replaceChildren();
+      [
+        ["metacognition accuracy", Number((um.metacognition || {}).accuracy ?? 0).toFixed(2) + " · ECE " + Number((um.metacognition || {}).ece ?? 0).toFixed(3)],
+        ["social theory of mind", String((um.social_cognition || {}).tracked_agents ?? 0) + " agents"],
+        ["interoception energy", ((Number(((um.interoception_affect || {}).interoception || {}).energy_budget ?? 1)) * 100).toFixed(0) + "%"],
+        ["affect regulation", pretty(((um.interoception_affect || {}).affect || {}).regulation_mode || "balanced")],
+        ["executive replans", String((um.executive || {}).replans ?? 0) + " replans · " + String((um.executive || {}).inhibitions ?? 0) + " inhibited"],
+        ["sleep consolidated", String((um.lifecycle || {}).consolidated_semantic_keys ?? 0) + " semantic keys"]
+      ].forEach(([name, val]) => appendTile(umGrid, name, val));
+    }
+    if (phaseTag && um.lifecycle?.phase) {
+      phaseTag.textContent = "PHASE " + String(um.lifecycle.phase).toUpperCase();
+    }
     byId("last-updated").textContent = "UPDATED " + new Date(payload.observed_at || Date.now()).toLocaleString();
     setConnection("connected", " CONNECTED");
     window.dispatchEvent(new CustomEvent("organism:overview", {detail: payload}));

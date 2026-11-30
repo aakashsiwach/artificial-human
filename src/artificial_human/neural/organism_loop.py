@@ -43,7 +43,13 @@ from artificial_human.neural.integration import MultisensoryIntegrator, SensoryE
 from artificial_human.neural.sensory import SensoryModality
 from artificial_human.neural.thalamocortical import ThalamocorticalCircuit
 from artificial_human.neural.activity_controller import ActivityBudgetController
+from artificial_human.neural.allen_microcircuit import AllenRoutedMicrocircuit
 from artificial_human.neural.motor_decoder import MotorSpikeDecoder
+from artificial_human.cognition.executive import ExecutiveControlSystem
+from artificial_human.cognition.interoception_affect import InteroceptionAffectRegulator
+from artificial_human.cognition.lifecycle_sleep import LifecycleConsolidationEngine
+from artificial_human.cognition.metacognition import MetacognitionEngine
+from artificial_human.cognition.social import SocialCognitionEngine
 from artificial_human.neural.regions import (
     MultiRegionSubstrate,
     default_sensorimotor_projections,
@@ -361,6 +367,12 @@ class OrganismLoop:
     )
     activity_controller: ActivityBudgetController = field(default_factory=ActivityBudgetController)
     motor_decoder: MotorSpikeDecoder = field(default_factory=MotorSpikeDecoder)
+    metacognition: MetacognitionEngine = field(default_factory=MetacognitionEngine)
+    social_cognition: SocialCognitionEngine = field(default_factory=SocialCognitionEngine)
+    interoception_affect: InteroceptionAffectRegulator = field(default_factory=InteroceptionAffectRegulator)
+    executive: ExecutiveControlSystem = field(default_factory=ExecutiveControlSystem)
+    lifecycle: LifecycleConsolidationEngine = field(default_factory=LifecycleConsolidationEngine)
+    allen_circuit: AllenRoutedMicrocircuit = field(default_factory=AllenRoutedMicrocircuit)
     tick_index: int = 0
     episode_count: int = 0
     paused: bool = False
@@ -830,6 +842,38 @@ class OrganismLoop:
             "action": action,
             "reward": reward,
         }
+        intero_state, affect_state = self.interoception_affect.update(
+            reward=reward,
+            prediction_error=error,
+            novelty=modulation_state.surprise,
+            queue_pressure=support_state.metabolic_load,
+        )
+        raw_conf = max(0.05, min(0.99, 1.0 - min(0.9, abs(error))))
+        self.metacognition.observe_outcome(
+            domain="sensorimotor",
+            predicted_confidence=raw_conf,
+            correct=abs(error) <= 0.35 or transition.reached_goal,
+            prediction_error=error,
+        )
+        meta_assessment = self.metacognition.assess(
+            domain="sensorimotor",
+            raw_confidence=raw_conf,
+            evidence_count=max(1, len(ordered_estimates)),
+            conflict_score=min(1.0, abs(error)),
+            recent_error=error,
+        )
+        self.lifecycle.record_experience(
+            cue_key=f"goal:{round(transition.current.goal_position, 2)}",
+            value=f"action:{action}",
+            reward=reward,
+            surprise=modulation_state.surprise,
+        )
+        result["interoception_affect"] = {
+            "interoception": intero_state.as_dict(),
+            "affect": affect_state.as_dict(),
+        }
+        result["metacognition"] = meta_assessment.as_dict()
+        result["lifecycle"] = self.lifecycle.snapshot()
         self.tick_index += 1
         return result
 
@@ -871,6 +915,12 @@ class OrganismLoop:
         self.neural_development = _default_neural_development()
         self.multi_region.reset()
         self.activity_controller.reset()
+        self.metacognition = MetacognitionEngine()
+        self.social_cognition = SocialCognitionEngine()
+        self.interoception_affect = InteroceptionAffectRegulator()
+        self.executive = ExecutiveControlSystem()
+        self.lifecycle = LifecycleConsolidationEngine()
+        self.allen_circuit = AllenRoutedMicrocircuit()
         self.last_activity = {}
         self.tick_index, self.episode_count, self.paused = 0, 0, False
 
@@ -910,6 +960,12 @@ class OrganismLoop:
                 "region_ids": list(self.multi_region.region_ids),
             },
             "activity_controller": self.activity_controller.snapshot(),
+            "metacognition": self.metacognition.learning_progress(),
+            "social_cognition": self.social_cognition.snapshot(),
+            "interoception_affect": self.interoception_affect.snapshot(),
+            "executive": self.executive.snapshot(),
+            "lifecycle": self.lifecycle.snapshot(),
+            "allen_circuit": self.allen_circuit.snapshot(),
             "neural": {
                 "simulation_step": development.simulation_step,
                 "neuron_count": development.neuron_count,
