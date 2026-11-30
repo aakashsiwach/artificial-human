@@ -515,6 +515,19 @@
     if (phaseTag && um.lifecycle?.phase) {
       phaseTag.textContent = "PHASE " + String(um.lifecycle.phase).toUpperCase();
     }
+    const scGrid = byId("scorecard-grid");
+    const scTag = byId("scorecard-events-tag");
+    const sc = payload.developmental_scorecard || {};
+    if (scGrid) {
+      scGrid.replaceChildren();
+      [
+        ["verified concepts", String(sc.verified_concepts ?? 0) + " (" + String(sc.relations_count ?? 0) + " links)"],
+        ["procedural skills", String(sc.procedural_skills ?? 0)],
+        ["shared learning events", String(sc.shared_events ?? 0)],
+        ["neural checkpoint", sc.neural_checkpoint_stable === false ? "check needed" : "stable · finite weights"]
+      ].forEach(([name, val]) => appendTile(scGrid, name, val));
+    }
+    if (scTag) scTag.textContent = String(sc.shared_events ?? 0) + " SHARED EVENTS";
     byId("last-updated").textContent = "UPDATED " + new Date(payload.observed_at || Date.now()).toLocaleString();
     setConnection("connected", " CONNECTED");
     window.dispatchEvent(new CustomEvent("organism:overview", {detail: payload}));

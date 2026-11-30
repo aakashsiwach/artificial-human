@@ -25,7 +25,12 @@ from artificial_human.identity.repository import IdentityRepository
 from artificial_human.immune.engine import ImmuneSystem
 from artificial_human.knowledge.curriculum_graph import CurriculumGraph
 from artificial_human.knowledge.curriculum_sources import build_default_graph
+from artificial_human.knowledge.procedural_memory import ProceduralMemoryStore
+from artificial_human.knowledge.semantic_graph import SemanticKnowledgeGraph
 from artificial_human.learning import AdaptiveEvolution, LearningSystem
+from artificial_human.learning.assessment_engine import LearningAssessmentEngine
+from artificial_human.learning.learning_events import LearningEventLog
+from artificial_human.neural.checkpointing import NeuralCheckpointManager
 from artificial_human.memory.embeddings import EmbeddingProvider, embedding_provider_from_env
 from artificial_human.memory.cognitive import InMemoryCognitiveMemory
 from artificial_human.memory.volatile_repository import InMemoryMemoryRepository
@@ -133,6 +138,13 @@ class ArtificialOrganism:
         self.circulation = WorkScheduler()
         self.metabolism = ResourceGovernor()
         self.nervous_system = EventBus()
+        events_db = os.getenv("ARTIFICIAL_HUMAN_LEARNING_EVENTS_DB_PATH", "").strip() or None
+        semantic_db = os.getenv("ARTIFICIAL_HUMAN_SEMANTIC_GRAPH_DB_PATH", "").strip() or None
+        self.learning_events = LearningEventLog(bus=self.nervous_system, storage_path=events_db)
+        self.semantic_graph = SemanticKnowledgeGraph(storage_path=semantic_db)
+        self.procedural_memory = ProceduralMemoryStore()
+        self.assessment_engine = LearningAssessmentEngine(graph=self.semantic_graph, events=self.learning_events)
+        self.checkpoint_manager = NeuralCheckpointManager(events=self.learning_events)
 
     def reset_volatile_state(self) -> None:
         """Clear all process-local personal memory and derived cognitive state."""

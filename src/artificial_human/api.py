@@ -468,6 +468,25 @@ class TenantPatchRequest(BaseModel):
     edits: dict[str, str]
 
 
+class SemanticConceptUpsertRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    concept_id: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=160)
+    definition: str = Field(min_length=1, max_length=4_000)
+    topic: str = Field(default="general", min_length=1, max_length=100)
+    source: str = Field(min_length=1, max_length=300)
+    source_kind: Literal[
+        "official_docs",
+        "textbook_curriculum",
+        "experiment_result",
+        "user_correction",
+        "ah_hypothesis",
+        "llm_explanation",
+    ] = "official_docs"
+    examples: list[str] = Field(default_factory=list, max_length=8)
+    correction_reason: str = Field(default="", max_length=400)
+
+
 class LearningProposalRequest(BaseModel):
     mode: Literal["measured_gap", "provider_gap"] = "measured_gap"
     base_revision: str | None = Field(default=None, min_length=40, max_length=40)
@@ -1551,6 +1570,12 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 "executive": loop_snap.get("executive", {}),
                 "lifecycle": loop_snap.get("lifecycle", {}),
                 "allen_circuit": loop_snap.get("allen_circuit", {}),
+            },
+            "developmental_scorecard": {
+                **organism_ref.semantic_graph.coverage_stats(),
+                "procedural_skills": len(organism_ref.procedural_memory.list_skills()),
+                "shared_events": len(organism_ref.learning_events.recent(limit=200)),
+                "neural_checkpoint_stable": organism_ref.checkpoint_manager.capture(organism_ref.organism_loop).stability_ok,
             },
         }
 
@@ -3202,6 +3227,45 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 detail=f"Prepared isolated patch across {len(payload.edits)} file(s).",
             )
         return res
+
+    @app.get("/development/scorecard")
+    def get_developmental_scorecard() -> dict[str, Any]:
+        organism_ref = get_organism()
+        cp = organism_ref.checkpoint_manager.capture(organism_ref.organism_loop)
+        return {
+            "neural": cp.as_dict(),
+            "knowledge": organism_ref.semantic_graph.coverage_stats(),
+            "procedural_skills": organism_ref.procedural_memory.list_skills(),
+            "recent_events": [e.as_dict() for e in organism_ref.learning_events.recent(limit=25)],
+            "software_proposals": len(organism_ref.learning_proposals.list_entries()),
+        }
+
+    @app.post("/development/experiments/java-learning")
+    def execute_java_learning_experiment() -> dict[str, Any]:
+        from artificial_human.learning.java_experiment import run_java_learning_experiment
+
+        return run_java_learning_experiment()
+
+    @app.post("/knowledge/concepts/upsert", status_code=201)
+    def upsert_semantic_concept(payload: SemanticConceptUpsertRequest) -> dict[str, Any]:
+        from artificial_human.learning.learning_events import SourceKind
+
+        organism_ref = get_organism()
+        node, deduplicated = organism_ref.semantic_graph.upsert_concept(
+            concept_id=payload.concept_id,
+            name=payload.name,
+            definition=payload.definition,
+            topic=payload.topic,
+            source=payload.source,
+            source_kind=SourceKind(payload.source_kind),
+            examples=tuple(payload.examples),
+            correction_reason=payload.correction_reason,
+        )
+        return {"deduplicated": deduplicated, "concept": node.as_dict()}
+
+    @app.get("/knowledge/concepts/answer")
+    def answer_concept_without_llm(q: str) -> dict[str, Any]:
+        return get_organism().semantic_graph.answer_without_llm(q).as_dict()
 
     return app
 
