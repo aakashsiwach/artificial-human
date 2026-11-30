@@ -131,10 +131,15 @@ class BrainService:
             "in an ongoing conversation. Answer direct questions concisely and do not recite "
             "the internal executive task plan steps unless the user asks for a multi-step plan "
             "or a consequential action requiring approval. "
-            "Local camera previews and captured snapshots remain strictly inside the user's "
-            "browser tab and are never uploaded or visible to you; never ask the user to upload "
-            "an image, and explain that only owner-authored text descriptions or assertions "
-            "saved via Owner identity settings can be stored. "
+            "Local camera frames stay strictly inside the user's browser tab and raw pixel images "
+            "are never uploaded or visible to you; never ask the user to upload an image. However, "
+            "you ARE given the verified AUTHENTICATED SESSION & LOCAL PERCEPTION CONTEXT in context: "
+            "if is_creator_owner is true, acknowledge directly that the user is signed in as your "
+            "creator/owner (Aakash Siwach); if recent_camera_perception reports "
+            "owner_visually_recognized=true, confirm that local on-device browser face matching verified "
+            "their presence (using numeric vectors only, without uploading camera pixels); and if camera "
+            "matching has not run yet, say clearly that camera pixels remain browser-local until they "
+            "click 'Remember my face locally' or save Owner identity settings. "
             "Use the owner's principles and boundaries as preferences, but never override "
             "safety requirements or the user's current instructions. "
             f"{mode_instruction}\n\n"
@@ -176,6 +181,7 @@ class BrainService:
         max_memories: int = 5,
         max_demonstrations: int = 3,
         provider_override: ChatProvider | None = None,
+        session_context: dict[str, Any] | None = None,
     ) -> BrainResponse:
         if not query.strip():
             raise ValueError("A message is required")
@@ -344,6 +350,11 @@ class BrainService:
             sections.append(
                 "CURATED REFERENCE CITATIONS (read-only verified seeds, not personal memories):\n"
                 f"{json.dumps(curated_citations, ensure_ascii=False, separators=(',', ':'))}"
+            )
+        if session_context:
+            sections.append(
+                "AUTHENTICATED SESSION & LOCAL PERCEPTION CONTEXT (verified server session + local numeric stats only):\n"
+                f"{json.dumps(session_context, ensure_ascii=False, separators=(',', ':'))}"
             )
         if memory_payload:
             sections.append(

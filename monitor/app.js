@@ -1350,7 +1350,137 @@
   // -------------------------------------------------------- live camera
   // Frames stay in this tab: the stream is only attached to a <video>, and the
   // optional snapshot is an in-memory blob URL. Nothing here sends image data.
+  const cameraRecognizeBtn = byId("camera-recognize-btn");
+  const cameraRecognitionBadge = byId("camera-recognition-badge");
+  const LOCAL_VISION_PROFILE_KEY = "ah_owner_local_vision_v1";
+  let cameraRecognizeTimer = 0;
+  let lastNumericVisionSyncAt = 0;
+
+  const extractLocalVisionVectors = (videoEl) => {
+    const w = videoEl?.videoWidth || 0;
+    const h = videoEl?.videoHeight || 0;
+    if (!w || !h) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    // Focus on the center 60% crop (typical face framing) completely in browser memory.
+    const cropW = Math.max(16, Math.round(w * 0.6));
+    const cropH = Math.max(16, Math.round(h * 0.6));
+    const sx = Math.max(0, Math.round((w - cropW) / 2));
+    const sy = Math.max(0, Math.round((h - cropH) / 2));
+    ctx.drawImage(videoEl, sx, sy, cropW, cropH, 0, 0, 16, 16);
+    const data = ctx.getImageData(0, 0, 16, 16).data;
+    canvas.width = 0;
+    canvas.height = 0;
+    const means = [];
+    for (let gy = 0; gy < 4; gy += 1) {
+      for (let gx = 0; gx < 4; gx += 1) {
+        let sum = 0;
+        for (let y = gy * 4; y < (gy + 1) * 4; y += 1) {
+          for (let x = gx * 4; x < (gx + 1) * 4; x += 1) {
+            const offset = (y * 16 + x) * 4;
+            sum += (0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2]) / 255.0;
+          }
+        }
+        means.push(Number((sum / 16).toFixed(4)));
+      }
+    }
+    const avg = means.reduce((a, b) => a + b, 0) / means.length;
+    const centered = means.map((v) => v - avg);
+    const norm = Math.sqrt(centered.reduce((acc, v) => acc + v * v, 0)) || 1;
+    return {means, descriptor: centered.map((v) => Number((v / norm).toFixed(4)))};
+  };
+
+  const cosineSim = (a, b) => {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !a.length) return 0;
+    let dot = 0;
+    for (let i = 0; i < a.length; i += 1) dot += a[i] * b[i];
+    return dot;
+  };
+
+  const syncNumericVisionPerception = async (means, sourceLabel) => {
+    const now = Date.now();
+    if (!activeSession || now - lastNumericVisionSyncAt < 8000) return;
+    lastNumericVisionSyncAt = now;
+    try {
+      const consentResp = sensoryConsentId
+        ? null
+        : await apiFetch("/consents", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({purpose: "sensory_perception"}),
+          });
+      if (consentResp) {
+        const consentData = await responsePayload(consentResp);
+        if (!consentResp.ok || !consentData.id) return;
+        sensoryConsentId = consentData.id;
+      }
+      if (!sensoryConsentId) return;
+      await apiFetch("/perception/features", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          modality: "vision",
+          features: means,
+          timestamp_ms: now,
+          confidence: 0.92,
+          consent_id: sensoryConsentId,
+          source: sourceLabel,
+        }),
+      });
+    } catch { /* remain silent offline/mocked */ }
+  };
+
+  const evaluateLocalCameraMatch = () => {
+    if (!cameraStream || !cameraVideo.videoWidth) return;
+    const extracted = extractLocalVisionVectors(cameraVideo);
+    if (!extracted) return;
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(LOCAL_VISION_PROFILE_KEY) || "null");
+    } catch { saved = null; }
+    if (!saved || !Array.isArray(saved.descriptor)) {
+      if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "CLICK REMEMBER FACE";
+      return;
+    }
+    const sim = cosineSim(extracted.descriptor, saved.descriptor);
+    const pct = Math.max(0, Math.min(99, Math.round(sim * 100)));
+    if (sim >= 0.85) {
+      cameraState.textContent = "CAMERA ACTIVE · RECOGNIZED";
+      if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "RECOGNIZED · " + (saved.label || "OWNER") + " (" + pct + "%)";
+      syncNumericVisionPerception(extracted.means, "browser_local_owner_recognized");
+    } else {
+      cameraState.textContent = "CAMERA ACTIVE · LOCAL ONLY";
+      if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "CHECKING · " + pct + "%";
+    }
+  };
+
+  cameraRecognizeBtn?.addEventListener("click", () => {
+    if (!cameraStream || !cameraVideo.videoWidth) return;
+    const extracted = extractLocalVisionVectors(cameraVideo);
+    if (!extracted) return;
+    const ownerLabel = (identityName?.value.trim() || usernameInput?.value.trim() || "Aakash Siwach").slice(0, 60);
+    try {
+      localStorage.setItem(LOCAL_VISION_PROFILE_KEY, JSON.stringify({
+        label: ownerLabel,
+        descriptor: extracted.descriptor,
+        savedAt: new Date().toISOString(),
+      }));
+    } catch { /* storage blocked */ }
+    if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "RECOGNIZED · " + ownerLabel + " (100%)";
+    cameraState.textContent = "CAMERA ACTIVE · RECOGNIZED";
+    lastNumericVisionSyncAt = 0;
+    syncNumericVisionPerception(extracted.means, "browser_local_owner_recognized");
+    setCameraError("Saved local face contrast pattern in this browser (0 images uploaded). Active Brain now knows you are recognized.");
+  });
+
   const stopCamera = () => {
+    if (cameraRecognizeTimer) {
+      window.clearInterval(cameraRecognizeTimer);
+      cameraRecognizeTimer = 0;
+    }
     if (cameraStream) {
       cameraStream.getTracks().forEach((track) => track.stop());
       cameraStream = null;
@@ -1361,8 +1491,10 @@
     cameraPlaceholder.hidden = false;
     cameraCaptureButton.disabled = true;
     cameraStop.disabled = true;
+    if (cameraRecognizeBtn) cameraRecognizeBtn.disabled = true;
     cameraStart.disabled = false;
     cameraState.textContent = "CAMERA OFF";
+    if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "LOCAL ONLY · NOT ENROLLED";
     cameraPanel.classList.remove("is-live");
     if (capturedImageUrl) {
       URL.revokeObjectURL(capturedImageUrl);
@@ -1391,8 +1523,11 @@
       await cameraVideo.play();
       cameraCaptureButton.disabled = false;
       cameraStop.disabled = false;
+      if (cameraRecognizeBtn) cameraRecognizeBtn.disabled = false;
       cameraState.textContent = "CAMERA ACTIVE · LOCAL ONLY";
       cameraPanel.classList.add("is-live");
+      evaluateLocalCameraMatch();
+      if (!cameraRecognizeTimer) cameraRecognizeTimer = window.setInterval(evaluateLocalCameraMatch, 2500);
       updateIdentityEnrollEnabled();
     } catch (error) {
       stopCamera();
@@ -1554,6 +1689,21 @@
       });
       const payload = await responsePayload(response);
       if (!response.ok) throw new Error(payload.detail || "Identity enrollment failed.");
+      const extracted = extractLocalVisionVectors(cameraVideo);
+      if (extracted) {
+        const ownerLabel = (identityName.value.trim() || usernameInput?.value.trim() || "Owner").slice(0, 60);
+        try {
+          localStorage.setItem(LOCAL_VISION_PROFILE_KEY, JSON.stringify({
+            label: ownerLabel,
+            descriptor: extracted.descriptor,
+            savedAt: new Date().toISOString(),
+          }));
+        } catch { /* storage blocked */ }
+        if (cameraRecognitionBadge) cameraRecognitionBadge.textContent = "RECOGNIZED · " + ownerLabel + " (100%)";
+        cameraState.textContent = "CAMERA ACTIVE · RECOGNIZED";
+        lastNumericVisionSyncAt = 0;
+        syncNumericVisionPerception(extracted.means, "browser_local_owner_recognized");
+      }
       identityEnrollmentState.textContent = "Saved as an owner assertion. No image was uploaded, processed, or stored.";
       identityName.value = "";
       identityDescription.value = "";

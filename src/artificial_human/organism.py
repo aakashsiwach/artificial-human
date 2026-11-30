@@ -108,6 +108,7 @@ class ArtificialOrganism:
         self.curriculum_graph: CurriculumGraph = build_default_graph()
         self._research_sources = self._load_research_sources()
         self.perception_adapter = LocalMediaAdapter()
+        self.last_vision_state: dict[str, Any] | None = None
         retriever = MemoryRetriever()
         self.cognitive_brain = BrainService(
             self.chat_provider,

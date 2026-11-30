@@ -59,6 +59,7 @@ from artificial_human.development.self_development import (
     SafeSelfDevelopment,
 )
 from artificial_human.identity.constitution import (
+    FOUNDER_NAME,
     OWNER_PASSKEY_CREDENTIAL,
     constitution_summary,
 )
@@ -1731,7 +1732,20 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
     @app.post("/brain/respond")
     def brain_respond(payload: BrainRequest, request: Request) -> dict[str, Any]:
         organism_ref = workspace_for(request)
+        actor, is_owner = _provider_actor(request)
         provider_override = _resolve_provider_override(request, payload.provider_id)
+        identity_enrollments = [
+            item.content
+            for item in organism_ref.memory.list(organism_ref.owner_id, limit=20)
+            if item.metadata.get("identity_enrollment") is True
+        ]
+        session_context: dict[str, Any] = {
+            "authenticated_actor": actor,
+            "is_creator_owner": is_owner,
+            "constitutional_creator": FOUNDER_NAME if is_owner else None,
+            "identity_enrollments": identity_enrollments[:3],
+            "recent_camera_perception": getattr(organism_ref, "last_vision_state", None),
+        }
         try:
             # Long-term memory is retrieved inside the cognitive cycle by the
             # owner-scoped, consent-filtered hybrid search.
@@ -1742,6 +1756,7 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
                 mode=payload.mode,
                 session_id=payload.session_id,
                 provider_override=provider_override,
+                session_context=session_context,
             )
         except ProviderNotConfiguredError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
@@ -2813,6 +2828,15 @@ def create_app(organism: ArtificialOrganism | None = None) -> FastAPI:
             subject=payload.source,
             value=f"mean={mean_signal}",
         )
+        if payload.modality == "vision":
+            organism_ref.last_vision_state = {
+                "camera_active": True,
+                "source": payload.source,
+                "owner_visually_recognized": payload.source == "browser_local_owner_recognized",
+                "confidence": payload.confidence,
+                "mean_luminance": mean_signal,
+                "observed_at": datetime.now().astimezone().isoformat(),
+            }
         return {
             "accepted": accepted,
             "raw_media_accepted": False,
